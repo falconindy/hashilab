@@ -100,6 +100,37 @@ resource "vault_pki_secret_backend_role" "traefik" {
   depends_on = [vault_pki_secret_backend_intermediate_set_signed.import]
 }
 
+# ── Registry role ────────────────────────────────────────────────────────────
+# The docker-registry job (both its groups) terminates its own TLS on a static
+# port, bypassing Traefik, and issues its cert via pkiCert (Nomad WI role
+# `docker-registry`). Exact names only: this role can't sign anything else.
+# Same lifetime reasoning as `traefik` above.
+resource "vault_pki_secret_backend_role" "registry" {
+  backend = vault_mount.pki_int.path
+  name    = "registry"
+
+  allowed_domains = [
+    "docker-registry.service.home",
+    "docker-registry-cache.service.home",
+  ]
+  allow_bare_domains          = true
+  allow_subdomains            = false
+  allow_wildcard_certificates = false
+  allow_localhost             = false
+  allow_ip_sans               = false
+  server_flag                 = true
+  client_flag                 = false
+
+  key_type = "rsa"
+  key_bits = 2048
+
+  ttl      = 8640000 # 100d
+  max_ttl  = 8640000 # 100d
+  no_store = true
+
+  depends_on = [vault_pki_secret_backend_intermediate_set_signed.import]
+}
+
 # ── ACME (disabled) ──────────────────────────────────────────────────────────
 # Traefik used to issue through ACME here; nothing does now. Kept as a resource
 # rather than deleted because the provider's Delete is a no-op — dropping it

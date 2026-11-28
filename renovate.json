@@ -10,7 +10,7 @@
     },
     {
       "description": "Our own images in the private registry, which Renovate can't reach",
-      "matchPackageNames": ["docker-registry.service.home/**"],
+      "matchPackageNames": ["docker-registry.service.home:5000/**"],
       "enabled": false
     },
     {

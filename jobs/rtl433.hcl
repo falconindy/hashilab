@@ -38,7 +38,7 @@ job "rtl433" {
         # The commented upstream image below is still tracked by Renovate, so a
         # PR bumping it means a new release -- switch back once it has the fix.
         # image = "hertzg/rtl_433:25.12-alpine-linux_amd64"
-        image = "docker-registry.service.home/rtl_433:25.12-mqttfix"
+        image = "docker-registry.service.home:5000/rtl_433:25.12-mqttfix"
 
         args = [
           "-c", "${NOMAD_TASK_DIR}/rtl_433.conf",

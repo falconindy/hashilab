@@ -20,7 +20,7 @@ job "maramon" {
       user   = "1000:1000"
 
       config {
-        image      = "docker-registry.service.home/maramon:latest"
+        image      = "docker-registry.service.home:5000/maramon:latest"
         force_pull = true
 
         cap_drop     = ["all"]

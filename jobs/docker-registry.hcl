@@ -18,9 +18,19 @@ job "docker-registry" {
     }
   }
 
+  # Both registries terminate their own TLS on a static host port and are NOT
+  # behind Traefik. Why: on cluster nodes `.home` resolves through Consul
+  # directly (os/etc/systemd/resolved.conf.d/consul.conf), so
+  # `docker-registry.service.home` is the registry's own node IP; only LAN
+  # clients go via CoreDNS, which rewrites tagged names to Traefik. Without the
+  # traefik.enable tag there's no rewrite, so the name means the same thing
+  # everywhere. The cert comes from Vault pki_int (role `registry`, Nomad WI
+  # role `docker-registry`); nodes trust the home CA.
+  #
   # Read-write registry for our own images. This is the one you `docker push` to
-  # at docker-registry.service.home. It has no `proxy` block, because enabling
-  # pull-through cache mode makes a registry read-only (rejects pushes).
+  # at docker-registry.service.home:5000 (the registry's standard port, so image
+  # refs carry it). It has no `proxy` block, because enabling pull-through
+  # cache mode makes a registry read-only (rejects pushes).
   group "private" {
     network {
       mode = "bridge"
@@ -29,7 +39,7 @@ job "docker-registry" {
         servers = ["172.17.0.1"]
       }
 
-      port "envoy_metrics" { to = 9102 }
+      port "https" { static = 5000 }
     }
 
     task "server" {
@@ -57,12 +67,37 @@ job "docker-registry" {
         OTEL_TRACES_EXPORTER = "none"
       }
 
+      # pki_int/issue/registry signs only the two registry hostnames.
+      vault {
+        role = "docker-registry"
+      }
+
+      # Leaf, issuing CA and key in one PEM (pkiCert issues once per template,
+      # so a single file keeps cert and key paired). The registry loads it as both
+      # `certificate` and `key`. pkiCert re-issues at 90% of the 100d ttl; the
+      # registry can't hot-reload a cert, so a renewal restarts the task.
+      template {
+        data                 = <<-EOF
+          {{- with pkiCert "pki_int/issue/registry" "common_name=docker-registry.service.home" "ttl=2400h" }}
+          {{ .Cert }}
+          {{ .CA }}
+          {{ .Key }}
+          {{- end }}
+        EOF
+        destination          = "secrets/tls.pem"
+        change_mode          = "restart"
+        error_on_missing_key = true
+      }
+
       template {
         data          = <<-EOF
           version: 0.1
           http:
             addr: 0.0.0.0:5000
-            host: https://docker-registry.service.home
+            host: https://docker-registry.service.home:5000
+            tls:
+              certificate: /secrets/tls.pem
+              key: /secrets/tls.pem
             headers:
               X-Content-Type-Option: [nosniff]
           log:
@@ -86,53 +121,24 @@ job "docker-registry" {
 
     service {
       name = "docker-registry"
-      port = 5000
-
-      tags = [
-        "traefik.enable=true",
-        "homelabdash.uri=/v2/_catalog",
-      ]
-
-      meta {
-        envoy_metrics_port = "${NOMAD_HOST_PORT_envoy_metrics}"
-      }
-
-      connect {
-        sidecar_service {
-          proxy {
-            expose {
-              path {
-                path            = "/metrics"
-                protocol        = "http"
-                local_path_port = 9102
-                listener_port   = "envoy_metrics"
-              }
-            }
-          }
-        }
-
-        sidecar_task {
-          resources {
-            cpu    = 50
-            memory = 48
-          }
-        }
-      }
+      port = "https"
 
       check {
-        type     = "http"
-        path     = "/v2/_catalog"
-        interval = "10s"
-        timeout  = "2s"
-        expose   = true
+        type            = "http"
+        protocol        = "https"
+        tls_skip_verify = true
+        path            = "/v2/_catalog"
+        interval        = "10s"
+        timeout         = "2s"
       }
     }
   }
 
   # Pull-through cache (mirror) for docker.io. Docker daemons point their
-  # `registry-mirrors` at docker-registry-cache.service.home (see
+  # `registry-mirrors` at docker-registry-cache.service.home:5001 (see
   # os/etc/docker/daemon.json) so docker.io pulls are cached locally. A registry
-  # in proxy mode is read-only — do NOT push to this one.
+  # in proxy mode is read-only — do NOT push to this one. Mirror URLs may carry a
+  # port, so this one listens on :5001; the Consul A record follows it.
   group "cache" {
     network {
       mode = "bridge"
@@ -141,7 +147,7 @@ job "docker-registry" {
         servers = ["172.17.0.1"]
       }
 
-      port "envoy_metrics" { to = 9102 }
+      port "https" { static = 5001 }
     }
 
     task "server" {
@@ -170,12 +176,32 @@ job "docker-registry" {
         OTEL_TRACES_EXPORTER = "none"
       }
 
+      vault {
+        role = "docker-registry"
+      }
+
+      template {
+        data                 = <<-EOF
+          {{- with pkiCert "pki_int/issue/registry" "common_name=docker-registry-cache.service.home" "ttl=2400h" }}
+          {{ .Cert }}
+          {{ .CA }}
+          {{ .Key }}
+          {{- end }}
+        EOF
+        destination          = "secrets/tls.pem"
+        change_mode          = "restart"
+        error_on_missing_key = true
+      }
+
       template {
         data          = <<-EOF
           version: 0.1
           http:
-            addr: 0.0.0.0:5000
-            host: https://docker-registry-cache.service.home
+            addr: 0.0.0.0:5001
+            host: https://docker-registry-cache.service.home:5001
+            tls:
+              certificate: /secrets/tls.pem
+              key: /secrets/tls.pem
             headers:
               X-Content-Type-Option: [nosniff]
           log:
@@ -202,45 +228,15 @@ job "docker-registry" {
 
     service {
       name = "docker-registry-cache"
-      port = 5000
-
-      tags = [
-        "traefik.enable=true",
-        "homelabdash.uri=/v2/_catalog",
-      ]
-
-      meta {
-        envoy_metrics_port = "${NOMAD_HOST_PORT_envoy_metrics}"
-      }
-
-      connect {
-        sidecar_service {
-          proxy {
-            expose {
-              path {
-                path            = "/metrics"
-                protocol        = "http"
-                local_path_port = 9102
-                listener_port   = "envoy_metrics"
-              }
-            }
-          }
-        }
-
-        sidecar_task {
-          resources {
-            cpu    = 50
-            memory = 48
-          }
-        }
-      }
+      port = "https"
 
       check {
-        type     = "http"
-        path     = "/v2/_catalog"
-        interval = "10s"
-        timeout  = "2s"
-        expose   = true
+        type            = "http"
+        protocol        = "https"
+        tls_skip_verify = true
+        path            = "/v2/_catalog"
+        interval        = "10s"
+        timeout         = "2s"
       }
     }
   }

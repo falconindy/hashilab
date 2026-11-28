@@ -146,6 +146,15 @@ module "vault_nomad_wi" {
         nomad_job_id = "traefik"
       }
     }
+    "docker-registry" = {
+      # registry-certs lets it issue from pki_int/issue/registry (exact registry
+      # hostnames only). Pinned to the docker-registry job; reads no KV.
+      token_policies = []
+      owned_policies = ["registry-certs.hcl"]
+      bound_claims = {
+        nomad_job_id = "docker-registry"
+      }
+    }
   }
 }
 
