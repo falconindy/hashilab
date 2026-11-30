@@ -63,6 +63,11 @@ job "tailscale" {
         TS_LOCAL_ADDR_PORT     = "${NOMAD_ADDR_http}"
         TS_ENABLE_HEALTH_CHECK = "true"
         TS_ENABLE_METRICS      = "true"
+
+        # No UPnP/NAT-PMP/PCP: the router offers none, and the router already
+        # keeps the outbound port stable for direct connections. This otherwise
+        # just generates noise in the host firewall logs.
+        TS_DISABLE_PORTMAPPER = "true"
       }
 
       template {
