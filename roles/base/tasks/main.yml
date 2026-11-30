@@ -2,6 +2,8 @@
   ansible.builtin.apt:
     name:
       - linux-sysctl-defaults
+      # nomad0-2 carry an LVM PV on sda4 for Ceph (pvcreate'd by hand).
+      - lvm2
       - vim
     dpkg_options: "force-confdef,force-confold"
     state: present
