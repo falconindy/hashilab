@@ -1,9 +1,12 @@
 ---
-# Audit mode (false): the input policy is accept, and anything that falls off
-# the end of the chain is logged as "nft-would-drop: " instead of dropped.
-# Review with `journalctl -k --grep nft-would-drop` and the per-rule counters
-# (`nft list table inet hashilab`), then flip to true to set policy drop.
-firewall_enforce: false
+# Policy drop (true), with unmatched traffic logged as "nft-drop: ". Set false
+# on a host (host_vars) to put it in audit mode: the input policy becomes
+# accept, and anything that falls off the end of the chain is logged as
+# "nft-would-drop: " instead of dropped. Review with
+# `journalctl -k --grep nft-would-drop` and the per-rule counters
+# (`nft list table inet hashilab`) before turning enforcement back on -- e.g.
+# for a new host, or after adding services whose ports aren't covered yet.
+firewall_enforce: true
 
 # Seconds before an applied ruleset is rolled back to the snapshot of the
 # previously live one, unless a fresh SSH connection succeeds and disarms the

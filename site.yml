@@ -14,7 +14,7 @@
       tags: ["base"]
       when: ansible_facts['os_family'] == 'Debian'
 
-    # nftables host firewall (INPUT only). Audit mode unless firewall_enforce.
+    # nftables host firewall (INPUT only). Policy drop; audit mode with firewall_enforce: false.
     - role: firewall
       tags: ["firewall"]
       when: ansible_facts['os_family'] == 'Debian'
