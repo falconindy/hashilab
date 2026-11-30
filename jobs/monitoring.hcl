@@ -600,6 +600,48 @@ job "monitoring" {
                   annotations:
                     summary: "Public wildcard TLS cert expiring soon: {{ $labels.sans }}"
                     description: "The falconindy.com wildcard cert (Let's Encrypt via Cloudflare DNS-01) expires in under 10 days, i.e. Traefik's renewal window has opened and it hasn't renewed."
+
+                # --- Root filesystem space ---
+                # nomad0-2 run on a ~99G root (the rest of the disk is reserved
+                # for Ceph) that holds Consul/Nomad/Vault raft data, docker
+                # images and Nomad allocation dirs, so a full root on a quorum
+                # node is an outage, not a nuisance. node_exporter reports the
+                # host's real "/" (not the container's) via --path.rootfs. The
+                # avail metric already excludes ext4's reserved blocks, which is
+                # the space an unprivileged daemon can actually use.
+                - alert: NodeRootFilesystemLow
+                  expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+                  for: 15m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "Root filesystem low on {{ $labels.instance }}: {{ $value | humanizePercentage }} free"
+                    description: "The root filesystem on {{ $labels.instance }} has had under 15% free space for 15 minutes. Look for docker image/layer buildup (docker system df), journal size, and Nomad alloc dirs."
+
+                - alert: NodeRootFilesystemCritical
+                  expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.05
+                  for: 5m
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "Root filesystem nearly full on {{ $labels.instance }}: {{ $value | humanizePercentage }} free"
+                    description: "The root filesystem on {{ $labels.instance }} has had under 5% free space for 5 minutes; raft writes and container starts will start failing."
+
+                - alert: NodeRootFilesystemFillingUp
+                  # Linear extrapolation of the last 6h. The "< 40% free" guard
+                  # keeps a big fresh disk from alerting on a brief burst (an
+                  # image pull), so this only fires when there's real runway
+                  # shrinking, ahead of the fixed thresholds above.
+                  expr: |
+                    predict_linear(node_filesystem_avail_bytes{mountpoint="/"}[6h], 24 * 3600) < 0
+                    and
+                    (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.40
+                  for: 1h
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "Root filesystem on {{ $labels.instance }} projected to fill within 24h"
+                    description: "At the rate of the last 6 hours, the root filesystem on {{ $labels.instance }} runs out of space in under a day."
         EOF
 
         destination   = "local/alerts.yml"
