@@ -40,7 +40,9 @@
 # `meta: reset_connection` -- meta tasks ignore `when` (and warn), and tasks in
 # an include inherit the include's `when`, so the meta ran (and warned) anyway.
 - name: Apply ruleset with automatic rollback
-  when: firewall_ruleset.changed # noqa: no-handler
+  # Not in check mode: the commands below are skipped there, so no timer
+  # exists and the disarm task would fail looking for it.
+  when: firewall_ruleset.changed and not ansible_check_mode # noqa: no-handler
   block:
     # `nft list table` output can't be loaded over a live table (it would merge,
     # not replace), so give it the same declare-then-delete header as the
