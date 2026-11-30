@@ -196,6 +196,7 @@ job "traefik-ingress" {
                     delayBeforeChecks: 10
 
           experimental:
+            defaultRuntimeVersion: v2
             localPlugins:
               geoblock:
                 moduleName: github.com/PascalMinder/geoblock
