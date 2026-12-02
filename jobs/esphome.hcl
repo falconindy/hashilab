@@ -32,7 +32,7 @@ job "esphome" {
     task "server" {
       driver = "docker"
       config {
-        image        = "esphome/esphome:2026.11.0"
+        image        = "esphome/esphome:2026.11.2"
         network_mode = "host"
         ports        = ["http"]
 
