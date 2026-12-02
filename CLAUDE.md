@@ -61,7 +61,7 @@ The Synology NAS (`nasty.node.home`) is not Debian, so `site.yml` splits into tw
 
 ### Service discovery and DNS
 
-Consul runs as a server cluster on `nomad0-2` and as a client on all nodes. The `.service.home` and `.consul.` DNS zones are served by **CoreDNS** (running as a Nomad `system` job), which forwards those zones to Consul DNS on port 8600 and all other queries to AdGuard (falling back to `1.1.1.1`/`8.8.8.8`). `systemd-resolved` is configured to use `172.17.0.1` (the Docker bridge) as its upstream.
+Consul runs as a server cluster on `nomad0-2` and as a client on all nodes. The `.service.home` and `.consul.` DNS zones are served by **CoreDNS** (running as a Nomad `system` job), which forwards those zones to Consul DNS on port 8600 and all other queries to AdGuard (falling back to `1.1.1.1`/`8.8.8.8`). Host processes do not go through CoreDNS: `systemd-resolved` routes `~home` and `~consul` straight to the local Consul agent's DNS (`127.0.0.1:8600`), so on a host `<svc>.service.home` resolves to the service's own node/port, not Traefik (CoreDNS's `traefik.enable` rewrite doesn't apply). `resolved` also listens on `172.17.0.1` (the Docker bridge, `DNSStubListenerExtra`); containers are pointed there, and on dc1 CoreDNS's static port 53 DNATs that address, so containers get CoreDNS (and the Traefik rewrite) while the bastion, which has no CoreDNS, is answered by the `resolved` stub. Anything on a host that must reach a service through Traefik (e.g. Consul's `metrics_proxy`) has to address `traefik.service.home` and set the `Host` header.
 
 ### Ingress
 

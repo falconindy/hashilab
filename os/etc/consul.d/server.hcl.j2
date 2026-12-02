@@ -44,7 +44,12 @@ ui_config {
 
   metrics_provider = "prometheus"
   metrics_proxy {
-    base_url = "https://prometheus.service.home"
+    # The servers resolve through systemd-resolved, which sends ~home straight
+    # to the local Consul agent's DNS (bypassing CoreDNS and its
+    # traefik.enable rewrite). prometheus.service.home would therefore resolve
+    # to Prometheus's own node/port instead of Traefik, so connect to Traefik
+    # (443, matching the wildcard cert's SNI) and select the router with Host.
+    base_url = "https://traefik.service.home"
     add_headers = [
       {
         name  = "Host"
