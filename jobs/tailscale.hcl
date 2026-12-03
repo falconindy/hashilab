@@ -31,7 +31,7 @@ job "tailscale" {
       driver = "docker"
 
       config {
-        image        = "tailscale/tailscale:v1.104.7"
+        image        = "tailscale/tailscale:v1.106.3"
         network_mode = "host"
 
         cap_add      = ["NET_ADMIN", "NET_RAW"]
