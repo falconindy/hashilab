@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+{% if inventory_hostname == k3s_init_host %}
+cluster-init: true
+{% else %}
+server: https://{{ hostvars[k3s_init_host]['ansible_host'] }}:6443
+{% endif %}
+token: "{{ k3s_token }}"
+
+node-name: {{ inventory_hostname_short }}
+tls-san:
+  - {{ inventory_hostname }}
+{% for san in k3s_tls_sans %}
+  - {{ san }}
+{% endfor %}
+
+cluster-cidr: {{ k3s_cluster_cidr }}
+service-cidr: {{ k3s_service_cidr }}
+
+# Cilium owns the CNI, kube-proxy and network policy.
+flannel-backend: none
+disable-network-policy: true
+disable-kube-proxy: true
+
+# We run our own ingress and load balancer; the bundled ones would fight them.
+disable:
+  - traefik
+  - servicelb
+
+secrets-encryption: true
+write-kubeconfig-mode: "0640"
+{% if k3s_tolerate_swap %}
+
+kubelet-arg:
+  - fail-swap-on=false
+{% endif %}

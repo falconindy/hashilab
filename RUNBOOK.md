@@ -430,3 +430,34 @@ plane.
 Vault root (it drops out once its leaf certs have rotated away). Only then `tofu
 destroy` the module — deleting the mount while its certs are still in the trust
 bundle turns a clean rollback into an outage.
+
+## Bootstrap or grow the k3s cluster
+
+k3s runs alongside Nomad on the `k3s_servers` hosts (embedded etcd, Cilium as the
+CNI). The `k3s` role installs and configures it and **enables but never starts**
+it: the first server has to come up before the others can join, and a running
+server is only restarted by hand, one at a time, so etcd keeps quorum.
+
+```bash
+# 1. Once: the shared join token. Every server reads it from here.
+vault kv put kv/k3s/token token="$(openssl rand -hex 32)"
+
+# 2. Converge the host(s). Firewall first, so the new ports are open before k3s
+#    tries to use them.
+ansible-playbook site.yml -i inventory/hosts.yml --tags firewall,k3s -l nomad0.node.home
+
+# 3. Start the FIRST server (k3s_init_host: first host under k3s_servers).
+ssh nomad0.node.home systemctl start k3s
+
+# 4. GATE: the node is NotReady until Cilium is up (it installs itself from the
+#    HelmChart manifest the role dropped in /var/lib/rancher/k3s/server/manifests).
+ssh nomad0.node.home kubectl get nodes
+ssh nomad0.node.home kubectl -n kube-system get pods
+
+# 5. Growing to three servers: uncomment nomad1/nomad2 under k3s_servers in
+#    inventory/hosts.yml, converge them, and start k3s on each ONE AT A TIME,
+#    waiting for `kubectl get nodes` to show it Ready before the next.
+```
+
+`k3s_cluster_cidr`/`k3s_service_cidr` (`inventory/group_vars/k3s_servers.yml`)
+are fixed once the first server has started; changing them means rebuilding.

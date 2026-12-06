@@ -1,0 +1,8 @@
+# Pod and Service CIDRs. Here rather than in the k3s role's defaults because the
+# firewall role reads the pod CIDR too (pods reach the host's own sockets: the
+# API on 6443, Consul/Vault, the DNS stub), and a group var is visible to every
+# role. Must not overlap the LANs (10.0.1/24, 10.0.20/24, 10.0.100/24), Docker's
+# bridge (172.17/16) or Nomad's CNI bridge (172.26.64/20). Fixed once the first
+# server has started: changing them later means rebuilding the cluster.
+k3s_cluster_cidr: 10.42.0.0/16
+k3s_service_cidr: 10.43.0.0/16

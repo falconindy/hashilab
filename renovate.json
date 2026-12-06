@@ -60,6 +60,24 @@
       ]
     },
     {
+      "description": "Update k3s version in k3s role defaults (tags look like v1.36.7+k3s1)",
+      "customType": "regex",
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "k3s-io/k3s",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$",
+      "managerFilePatterns": ["/roles/k3s/defaults/main\\.yml$"],
+      "matchStrings": ["k3s_version:\\s*\"(?<currentValue>[^\"]+)\""]
+    },
+    {
+      "description": "Update Cilium chart version in k3s role defaults",
+      "customType": "regex",
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "cilium/cilium",
+      "extractVersionTemplate": "^v(?<version>.+)$",
+      "managerFilePatterns": ["/roles/k3s/defaults/main\\.yml$"],
+      "matchStrings": ["k3s_cilium_version:\\s*\"(?<currentValue>[^\"]+)\""]
+    },
+    {
       "description": "Update geoblock Traefik plugin version in traefik-ingress job",
       "customType": "regex",
       "datasourceTemplate": "github-releases",

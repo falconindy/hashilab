@@ -36,6 +36,11 @@
       tags: ["vault"]
       when: "'vault_servers' in group_names"
 
+    # Kubernetes alongside Nomad: k3s with embedded etcd, Cilium as the CNI.
+    - role: k3s
+      tags: ["k3s"]
+      when: "'k3s_servers' in group_names"
+
     - role: vault_agent
       tags: ["vault_agent"]
 
@@ -69,6 +74,7 @@
         - consul
         - nomad
         - vault
+        - k3s
 
     - name: Report rolling restarts to run # noqa: run-once[task]
       run_once: true
@@ -81,7 +87,11 @@
           Control-plane config/packages changed. These were NOT restarted —
           run the health-aware rolling restart by hand:
           {% for p in pending %}
+          {% if p.key == 'k3s' %}
+            systemctl restart k3s   # one server at a time, wait for Ready between; (re)start on: {{ p.value | join(', ') }}
+          {% else %}
             nom rollingrestart {{ p.key }}   # changed on: {{ p.value | join(', ') }}
+          {% endif %}
           {% endfor %}
           {% else %}
           All control-plane config converged; no rolling restart needed.

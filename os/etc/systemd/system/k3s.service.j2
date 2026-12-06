@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+# Adapted from the unit the upstream installer writes, minus its env-file and
+# uninstall plumbing: config lives in /etc/rancher/k3s/config.yaml.
+[Unit]
+Description=Lightweight Kubernetes (k3s server)
+Documentation=https://k3s.io
+Wants=network-online.target
+After=network-online.target
+
+[Install]
+WantedBy=multi-user.target
+
+[Service]
+Type=notify
+ExecStartPre=-/sbin/modprobe br_netfilter
+ExecStartPre=-/sbin/modprobe overlay
+ExecStart=/usr/local/bin/k3s server
+KillMode=process
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=always
+RestartSec=5s

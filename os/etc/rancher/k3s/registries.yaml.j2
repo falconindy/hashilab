@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# Same Docker Hub pull-through cache as os/etc/docker/daemon.json.
+mirrors:
+  docker.io:
+    endpoint:
+      - "https://docker-registry-cache.service.home:5001"
+
+configs:
+  "docker-registry-cache.service.home:5001":
+    tls:
+      ca_file: /etc/ssl/certs/home.pem

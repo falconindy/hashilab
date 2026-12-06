@@ -1,0 +1,11 @@
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+# Config/package changes here do NOT restart k3s — bouncing a server in place
+# would put the embedded-etcd quorum at risk. Flag the host instead; the "Report
+# pending control-plane restarts" play at the end of site.yml surfaces it. Roll
+# the servers one at a time by hand, waiting for each to be Ready.
+- name: Flag k3s restart
+  ansible.builtin.set_fact:
+    k3s_restart_needed: true

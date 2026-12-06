@@ -53,7 +53,7 @@ ansible-playbook site.yml -i inventory/hosts.yml --tags consul      # single rol
 ansible-playbook site.yml -i inventory/hosts.yml -l nomad0.node.home  # single host
 ```
 
-Available tags match role names: `trust`, `base`, `firewall`, `systemd`, `keepalived`, `consul`, `nomad`, `vault`, `vault_agent`, `synology`. The `trust` role (home Root CA + Vault SSH client CA) is OS-agnostic and runs on every host; `base` (apt packages, editor, clusterdata NFS mount) is gated to Debian hosts so non-Debian nodes can take `trust` without it.
+Available tags match role names: `trust`, `base`, `firewall`, `systemd`, `keepalived`, `consul`, `nomad`, `vault`, `vault_agent`, `k3s`, `synology`. The `trust` role (home Root CA + Vault SSH client CA) is OS-agnostic and runs on every host; `base` (apt packages, editor, clusterdata NFS mount) is gated to Debian hosts so non-Debian nodes can take `trust` without it.
 
 The Synology NAS (`nasty.node.home`) is not Debian, so `site.yml` splits into two plays: `Deploy All` (`hosts: all:!synology`) for the Debian fleet, and `Deploy Synology` (`hosts: synology`) running the thin `synology` role — which manages the NAS's Consul client `consul.hcl` plus its `home-ca.pem` trust anchor (via `synopkg restart` on change). nasty is a bare `auto_encrypt` client: it serves no HTTP/gRPC and the servers issue and rotate its RPC cert, so the only TLS material delivered to it is the static home Root CA — there's no per-node cert to provision. The Consul package itself stays managed out of band. Connection identity for the NAS lives in `inventory/group_vars/synology.yml` (SSH as `nasty` + sudo, since DSM forbids root SSH).
 

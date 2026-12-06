@@ -15,6 +15,10 @@
 {% set cluster = groups['all'] | map('extract', hostvars, 'ansible_host') | unique | sort %}
 {% set servers = (groups['consul_servers'] + groups['nomad_servers'] + groups['vault_servers']) | unique | map('extract', hostvars, 'ansible_host') | unique | sort %}
 {% set verdict_drop = 'drop' if enforce else '' %}
+{# Pods reach the host's own sockets (k3s API, Consul, Vault, the DNS stub) just
+   like Docker/Nomad containers, so on k3s servers their CIDR counts as one. #}
+{% set container_cidrs = firewall_container_cidrs + ([k3s_cluster_cidr] if 'k3s_servers' in group_names else []) %}
+{% set k3s_nodes = groups['k3s_servers'] | default([]) | map('extract', hostvars, 'ansible_host') | unique | sort %}
 
 table inet hashilab
 delete table inet hashilab
@@ -35,15 +39,23 @@ table inet hashilab {
   set containers_v4 {
     type ipv4_addr
     flags interval
-    elements = { {{ firewall_container_cidrs | join(', ') }} }
+    elements = { {{ container_cidrs | join(', ') }} }
   }
 
   # LAN client subnets + container bridges.
   set trusted_v4 {
     type ipv4_addr
     flags interval
-    elements = { {{ (firewall_lan_cidrs + firewall_container_cidrs) | join(', ') }} }
+    elements = { {{ (firewall_lan_cidrs + container_cidrs) | join(', ') }} }
   }
+{% if 'k3s_servers' in group_names %}
+
+  # k3s servers (etcd peers, kubelet and Cilium node-to-node traffic).
+  set k3s_v4 {
+    type ipv4_addr
+    elements = { {{ k3s_nodes | join(', ') }} }
+  }
+{% endif %}
 
   chain input {
     type filter hook input priority filter; policy {{ 'drop' if enforce else 'accept' }};
@@ -92,6 +104,21 @@ table inet hashilab {
 {% if 'vault_servers' in group_names %}
     tcp dport 8200 ip saddr @trusted_v4 counter accept comment "vault api"
     tcp dport 8201 ip saddr @servers_v4 counter accept comment "vault cluster"
+{% endif %}
+{% if 'k3s_servers' in group_names %}
+
+    # --- k3s ----------------------------------------------------------------
+    tcp dport 6443 ip saddr @trusted_v4 counter accept comment "k3s api"
+    tcp dport 6443 ip saddr @k3s_v4 counter accept comment "k3s api (peers)"
+    tcp dport { 2379, 2380 } ip saddr @k3s_v4 counter accept comment "k3s etcd"
+    tcp dport 10250 ip saddr @k3s_v4 counter accept comment "kubelet"
+    # Pods reach the kubelet (metrics-server scraping 10250) and the Hubble peer
+    # service (hubble-relay -> agent on 4244) through the node's own address, so
+    # they arrive from the pod CIDR, not from a node IP.
+    tcp dport 10250 ip saddr {{ k3s_cluster_cidr }} counter accept comment "kubelet (pods)"
+    tcp dport 4244 ip saddr {{ k3s_cluster_cidr }} counter accept comment "hubble peer (pods)"
+    udp dport 8472 ip saddr @k3s_v4 counter accept comment "cilium vxlan"
+    tcp dport { 4240, 4244 } ip saddr @k3s_v4 counter accept comment "cilium health, hubble peers"
 {% endif %}
 
     # --- keepalived ---------------------------------------------------------

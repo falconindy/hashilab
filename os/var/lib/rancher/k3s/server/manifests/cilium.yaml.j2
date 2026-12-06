@@ -1,0 +1,55 @@
+# {{ ansible_managed }}
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: cilium
+  namespace: kube-system
+spec:
+  repo: https://helm.cilium.io
+  chart: cilium
+  version: "{{ k3s_cilium_version }}"
+  targetNamespace: kube-system
+  # Cilium *is* the CNI, so its install job has to run before any CNI exists.
+  # Without this the job pod is neither hostNetwork nor tolerant of the
+  # node.kubernetes.io/not-ready taint a CNI-less node carries, so it never
+  # schedules and the node stays NotReady forever.
+  bootstrap: true
+  valuesContent: |-
+    # Every k3s node here runs its own apiserver, so kube-proxy replacement can
+    # reach it on loopback without a VIP.
+    k8sServiceHost: 127.0.0.1
+    k8sServicePort: 6443
+    kubeProxyReplacement: true
+
+    ipam:
+      mode: kubernetes # k3s hands out the per-node podCIDRs
+
+    routingMode: {{ k3s_cilium_routing_mode }}
+{% if k3s_cilium_routing_mode == 'tunnel' %}
+    tunnelProtocol: vxlan
+{% else %}
+    autoDirectNodeRoutes: true
+    ipv4NativeRoutingCIDR: {{ k3s_cluster_cidr }}
+{% endif %}
+
+    bpf:
+      masquerade: true
+
+    operator:
+      replicas: {{ [groups['k3s_servers'] | length, 2] | min }}
+      prometheus:
+        enabled: true
+
+    prometheus:
+      enabled: true
+{% if k3s_cilium_hubble_enabled %}
+
+    hubble:
+      enabled: true
+      relay:
+        enabled: true
+      ui:
+        enabled: true
+      metrics:
+        enabled: [dns, drop, tcp, flow, port-distribution, icmp, http]
+{% endif %}

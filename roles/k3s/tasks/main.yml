@@ -1,0 +1,141 @@
+# Layout mirrors how the nomad role handles CNI plugins: a versioned directory
+# per release and a symlink for the active one, so an upgrade lands in a clean
+# directory and the cutover is atomic. We download the release binary and check
+# it against the published checksums instead of piping the install script to sh.
+
+- name: Create versioned k3s directory
+  ansible.builtin.file:
+    path: "/opt/k3s/{{ k3s_version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download k3s binary
+  vars:
+    _asset: "{{ k3s_arch_map[ansible_facts['architecture']] }}"
+    _base: "https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | urlencode }}"
+  ansible.builtin.get_url:
+    url: "{{ _base }}/{{ _asset.binary }}"
+    dest: "/opt/k3s/{{ k3s_version }}/{{ _asset.binary }}"
+    checksum: "sha256:{{ _base }}/{{ _asset.checksum }}"
+    mode: "0755"
+  # On a fresh host the directory above only "exists" in check mode, so the
+  # download has nowhere to land. Tolerate that there (and only there) so the
+  # rest of the role still previews.
+  ignore_errors: "{{ ansible_check_mode }}"
+  notify: Flag k3s restart
+
+- name: Point /usr/local/bin/k3s at the active version
+  vars:
+    _asset: "{{ k3s_arch_map[ansible_facts['architecture']] }}"
+  ansible.builtin.file:
+    src: "/opt/k3s/{{ k3s_version }}/{{ _asset.binary }}"
+    dest: /usr/local/bin/k3s
+    state: link
+    force: true
+  notify: Flag k3s restart
+
+# k3s is a multi-call binary; these dispatch on argv[0].
+- name: Symlink the bundled client tools
+  ansible.builtin.file:
+    src: /usr/local/bin/k3s
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  # Same check-mode-on-a-fresh-host caveat as the download: the target isn't
+  # there to link to.
+  ignore_errors: "{{ ansible_check_mode }}"
+  loop:
+    - kubectl
+    - crictl
+    - ctr
+
+# The embedded-etcd join token, shared by every server. Generate it once with
+#   vault kv put kv/k3s/token token="$(openssl rand -hex 32)"
+# Read via a controller-side lookup, NOT a delegate_to:localhost vault_read: the
+# "Deploy All" play is become:true, which sudo-scrubs VAULT_TOKEN from delegated
+# tasks; lookups evaluate in the ansible-playbook process, where the OIDC login
+# token (~/.vault-token) is still available.
+- name: Read the k3s join token from Vault
+  ansible.builtin.set_fact:
+    k3s_token: >-
+      {{ lookup('community.hashi_vault.vault_kv2_get', 'k3s/token',
+                engine_mount_point='kv', url=vault_addr).secret.token }}
+  no_log: true
+
+- name: Create k3s config directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# config.yaml carries the join token, so 0600.
+- name: Update k3s config
+  ansible.builtin.template:
+    src: os/etc/rancher/k3s/config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0600"
+  # The rendered file holds the join token; keep it out of --diff output.
+  diff: false
+  notify: Flag k3s restart
+
+# Point containerd at the same pull-through cache Docker uses. k3s falls back to
+# the upstream registry itself if the mirror endpoint is unreachable.
+- name: Update k3s registry mirror config
+  ansible.builtin.template:
+    src: os/etc/rancher/k3s/registries.yaml.j2
+    dest: /etc/rancher/k3s/registries.yaml
+    mode: "0644"
+  notify: Flag k3s restart
+
+- name: Install k3s systemd unit
+  ansible.builtin.template:
+    src: os/etc/systemd/system/k3s.service.j2
+    dest: /etc/systemd/system/k3s.service
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Flag k3s restart
+
+# k3s only creates its data dir on first start, and we write the manifest before
+# that. Create the path ourselves, with the modes k3s itself would use: the
+# server dir holds the cluster's keys and CA, the manifests dir is just config.
+- name: Create the k3s server manifests directory
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /var/lib/rancher/k3s/server, mode: "0700" }
+    - { path: /var/lib/rancher/k3s/server/manifests, mode: "0755" }
+  when: inventory_hostname == k3s_init_host
+
+# k3s applies anything dropped in this directory, so Cilium installs itself once
+# the API is up. The HelmChart sets `bootstrap: true`, which is what makes its
+# install job hostNetwork and tolerant of the not-ready taint, so it can run
+# before any CNI exists. Written on the init host only: the manifest is
+# cluster-wide state, so one copy is enough.
+- name: Deploy the Cilium HelmChart manifest
+  ansible.builtin.template:
+    src: os/var/lib/rancher/k3s/server/manifests/cilium.yaml.j2
+    dest: /var/lib/rancher/k3s/server/manifests/cilium.yaml
+    mode: "0644"
+  when: inventory_hostname == k3s_init_host
+
+# The unit file must be loaded before we enable it.
+- name: Flush handlers before enabling k3s
+  ansible.builtin.meta: flush_handlers
+
+# Enabled but deliberately not started: a fresh host is started by hand (the
+# first server has to come up before the others can join), and a running server
+# is only ever restarted via the flag + rolling-restart report, never in place.
+- name: Enable k3s
+  ansible.builtin.systemd_service:
+    name: k3s.service
+    enabled: true
+  # In check mode on a fresh host the unit file above was never written.
+  ignore_errors: "{{ ansible_check_mode }}"

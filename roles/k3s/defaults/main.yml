@@ -1,0 +1,35 @@
+# Both versions are bumped by Renovate (see renovate.json). Keep k3s within the
+# Kubernetes range the pinned Cilium release documents support for.
+k3s_version: "v1.36.7+k3s1"
+k3s_cilium_version: "1.20.5"
+
+# k3s release assets: amd64 is the bare `k3s`; arm64 carries a suffix. The
+# checksum file is named per arch, and its line for the binary is matched by the
+# downloaded file's basename.
+k3s_arch_map:
+  x86_64: { binary: k3s, checksum: sha256sum-amd64.txt }
+  aarch64: { binary: k3s-arm64, checksum: sha256sum-arm64.txt }
+
+# k3s_cluster_cidr / k3s_service_cidr live in inventory/group_vars/k3s_servers.yml
+# (the firewall role needs the pod CIDR too).
+
+# Extra SANs for the API server cert (a keepalived VIP or DNS name kubeconfigs
+# point at). Node names are always included.
+k3s_tls_sans: []
+
+# The first host in k3s_servers bootstraps the embedded etcd cluster; the rest
+# join it. Changing this on a running cluster does nothing useful.
+k3s_init_host: "{{ groups['k3s_servers'] | first }}"
+
+# kubelet refuses to start with swap on unless told otherwise, and these nodes
+# carry swap (last partition). With the default NoSwap behaviour workloads still
+# can't use it, so this only stops the kubelet from failing.
+k3s_tolerate_swap: true
+
+# Hubble (flow visibility). The UI is a ClusterIP until ingress is wired up.
+k3s_cilium_hubble_enabled: true
+
+# "tunnel" (VXLAN) keeps pod traffic out of Docker's iptables FORWARD policy and
+# the host nftables, which makes it the safest first choice next to Nomad.
+# "native" needs the nodes on one L2 and drops the encapsulation overhead.
+k3s_cilium_routing_mode: tunnel
