@@ -96,6 +96,9 @@ job "go2rtc" {
             livingroom:
               - rtsp://{{ .livingroom_connection }}/stream1
               - ffmpeg:livingroom#audio=opus#query=log_level=debug
+            frontdoor:
+              - rtsp://{{ .frontdoor_connection }}/Preview_01_main
+              - ffmpeg:frontdoor#audio=opus#query=log_level=debug
           {{ end }}
         EOF
         destination = "local/go2rtc.yaml"
