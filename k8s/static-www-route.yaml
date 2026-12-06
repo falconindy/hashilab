@@ -1,0 +1,22 @@
+# Route for static-www on the internal Traefik (k8s/traefik-internal). This is
+# what the `traefik.enable=true` tag on the Nomad job's service does: the host is
+# the Consul name (`d`) plus .service.home. Apply after the Traefik chart's CRDs
+# exist (see k8s/traefik-internal/helmchart.yaml).
+#
+# Safe to apply while the Nomad job still serves d.service.home: nothing reaches
+# this route until a client addresses the k3s Traefik directly.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: static-www
+  namespace: static-www
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`d.service.home`)
+      kind: Rule
+      services:
+        - name: static-www
+          port: 8080
+  tls: {}

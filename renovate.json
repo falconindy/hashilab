@@ -81,6 +81,15 @@
       "matchStrings": ["k3s_cilium_version:\\s*\"(?<currentValue>[^\"]+)\""]
     },
     {
+      "description": "Update chart versions in k3s HelmChart manifests (Renovate has no manager for helm.cattle.io/HelmChart)",
+      "customType": "regex",
+      "datasourceTemplate": "helm",
+      "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "repo:\\s*(?<registryUrl>\\S+)\\s+chart:\\s*(?<depName>\\S+)\\s+(?:#[^\\n]*\\s+)*version:\\s*\"(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
       "description": "Update geoblock Traefik plugin version in traefik-ingress job",
       "customType": "regex",
       "datasourceTemplate": "github-releases",

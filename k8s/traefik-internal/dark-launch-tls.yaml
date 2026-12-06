@@ -1,0 +1,17 @@
+# Serves a throwaway self-signed *.service.home cert so the dark launch can be
+# tested with strict SNI on. DELETE this file's objects, and the Secret, once the
+# real wildcard comes from Vault's pki_int (cert-manager or Vault Secrets Operator).
+#
+# The Secret itself is NOT in the repo (it holds a private key). Recreate it with:
+#   openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out crt.pem -days 30 \
+#     -subj "/CN=*.service.home" -addext "subjectAltName=DNS:*.service.home,DNS:service.home"
+#   kubectl create secret tls dark-launch-cert -n traefik --cert=crt.pem --key=key.pem \
+#     --dry-run=client -o yaml | ssh nomad0.node.home k3s kubectl apply -f -
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: traefik
+spec:
+  certificates:
+    - secretName: dark-launch-cert

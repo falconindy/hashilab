@@ -1,0 +1,83 @@
+# Middlewares and TLS options for the internal Traefik on k3s, ported from the
+# static_providers.yml template in jobs/traefik.hcl. Apply after helmchart.yaml
+# (it installs the CRDs these objects need).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: internal-only
+  namespace: traefik
+spec:
+  ipAllowList:
+    sourceRange:
+      - 127.0.0.1/32
+      # Nomad's CNI bridge: containers there reach internal services through the
+      # proxy today, so they stay allowed until those jobs have moved.
+      - 172.26.64.0/20
+      - 10.0.1.0/24
+      # 10.0.20.0/24 (local-only device VLAN) is deliberately excluded: those
+      # devices never need the web UIs.
+      - 10.0.100.0/24
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: securedheaders
+  namespace: traefik
+spec:
+  headers:
+    forceSTSHeader: true
+    sslRedirect: true
+    stsPreload: true
+    contentTypeNosniff: true
+    browserXssFilter: true
+    stsIncludeSubdomains: true
+    stsSeconds: 315360000
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: cors-allow-all
+  namespace: traefik
+spec:
+  headers:
+    accessControlAllowOriginList: ["*"]
+    accessControlAllowMethods:
+      - GET
+    accessControlAllowHeaders:
+      - Content-Type
+      - Authorization
+    accessControlAllowCredentials: true
+    accessControlMaxAge: 100
+    addVaryHeader: true
+---
+# Named `default` on purpose: Traefik picks TLS options per router, and routes
+# without an explicit `tls.options` get the option called `default` (in the CRD
+# provider, any namespace). An entrypoint-level `tls.options` does NOT override
+# that for the handshake, so an option under any other name was silently ignored
+# in testing (weak ciphers accepted, wrong SNI served a cert). This mirrors the
+# `default` option in jobs/traefik.hcl.
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: default
+  namespace: traefik
+spec:
+  sniStrict: true
+  minVersion: VersionTLS12
+  curvePreferences:
+    - CurveP521
+    - CurveP384
+  cipherSuites:
+    - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+    - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+    - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: mintls13
+  namespace: traefik
+spec:
+  minVersion: VersionTLS13
