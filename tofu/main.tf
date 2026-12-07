@@ -247,6 +247,12 @@ module "consul_nomad_wi" {
       policy_file = "prometheus.hcl"
       selector    = "value.nomad_job_id == \"monitoring\" and value.nomad_task == \"server\" and \"nomad_service\" not in value"
     }
+    # CoreDNS reads the per-name DNS flip list (dns/flip/*) from Consul KV when it
+    # renders its Corefile; see policies/coredns.hcl.
+    coredns = {
+      policy_file = "coredns.hcl"
+      selector    = "value.nomad_job_id == \"coredns\" and \"nomad_service\" not in value"
+    }
   }
 }
 

@@ -87,7 +87,8 @@ resource "consul_acl_binding_rule" "tasks" {
 # identities (no nomad_service claim), so they can't get a service identity:
 #   - the connectaware Traefik ingresses fetch a Connect leaf cert for their own
 #     service (/v1/agent/connect/ca/leaf/<svc>, needs service:write on it);
-#   - Prometheus scrapes Consul's /v1/agent/metrics (needs agent:read).
+#   - Prometheus scrapes Consul's /v1/agent/metrics (needs agent:read);
+#   - CoreDNS reads the per-name DNS flip list from KV under dns/flip/.
 # Each entry gets a role (carrying the caller-supplied policy) plus an additive
 # binding rule keyed on the caller's selector. Binding rules union, so the token
 # ends up with nomad-tasks ∪ this role; the caller's selector carries the

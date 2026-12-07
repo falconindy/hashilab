@@ -93,6 +93,22 @@ job "coredns" {
           }
 
           home.:53 consul.:53 {
+            {{- /*
+              Per-name DNS flip (K3S_MIGRATION.md, 3.1). Each key under dns/flip/ in
+              Consul KV names a hostname (dns/flip/d for d.service.home) that is
+              answered with the k3s ingress address instead of Nomad's Traefik.
+              Flip:  consul kv put dns/flip/<name> "<why, when>"
+              Undo:  consul kv delete dns/flip/<name>
+              These rules come BEFORE the Traefik rewrites below because the first
+              matching rewrite wins, so a flipped name never reaches them. Only a
+              valid hostname label becomes a rule: key names are written into this
+              config, and a malformed one must not be able to add directives.
+            */}}
+            {{- range ls "dns/flip" }}
+              {{- if .Key | sprig_regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" }}
+            rewrite name exact {{ .Key }}.service.home k3s-ingress.service.home
+              {{- end }}
+            {{- end }}
             {{- /* load balance requests to traefik instances if possible */}}
             {{- range $tag, $services := services | byTag -}}
               {{- if eq $tag "traefik.enable=true" }}{{- range $services }}
@@ -101,6 +117,27 @@ job "coredns" {
                 {{- end }}
               {{- end }}{{ end }}
             {{- end }}
+
+            # What a flipped name is rewritten to (above) is answered here, with the
+            # k3s ingress's MetalLB address (k8s/metallb/pool.yaml). A short TTL so
+            # an undo takes effect in seconds. The second block gives every other
+            # query type (AAAA, HTTPS, ...) an empty "no data" answer rather than
+            # letting it fall through to Consul, which would say NXDOMAIN for this
+            # made-up name, and some resolvers then discard the A answer too.
+            # The rewrite plugin restores the original name in the answer.
+            # `fallthrough` is REQUIRED on both: without it a query whose name does
+            # not match (every ordinary *.service.home lookup) is answered SERVFAIL
+            # here instead of being passed on to Consul.
+            template IN A service.home {
+              match "^k3s-ingress\.service\.home\.$"
+              answer "k3s-ingress.service.home. 10 IN A 10.0.100.200"
+              fallthrough
+            }
+            template IN ANY service.home {
+              match "^k3s-ingress\.service\.home\.$"
+              rcode NOERROR
+              fallthrough
+            }
 
             forward . {$NOMAD_HOST_IP_dns}:8600
 
