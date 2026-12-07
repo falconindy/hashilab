@@ -1,0 +1,97 @@
+#!/bin/bash
+#
+# nas-snapshot — take, list and prune read-only Btrfs snapshots of the
+# `clusterdata` share on the NAS. Take one before every stateful migration
+# window (see K3S_MIGRATION.md): it is instant, costs almost no space, and is
+# the rollback for a damaged data directory.
+#
+# The share is a Btrfs subvolume on the NAS, so a snapshot is copy-on-write.
+# Snapshots live in a hidden directory at the volume root, outside any shared
+# folder (not exported over NFS, and not mixed with DSM's own Snapshot
+# Replication ones). To roll back a single service, copy its directory out of a
+# snapshot on the NAS; nothing here restores automatically.
+#
+# Usage:
+#   bin/nas-snapshot create [label]     take a snapshot, e.g. `create pre-homeassistant`
+#   bin/nas-snapshot list               list snapshots, oldest first
+#   bin/nas-snapshot prune [keep]       delete all but the newest N (default 10)
+#   bin/nas-snapshot delete <name>      delete one snapshot by name
+#
+# Env: NAS_HOST (nasty.node.home), NAS_USER (nasty), NAS_SUBVOLUME
+#      (/volume1/clusterdata), NAS_SNAPSHOT_DIR (/volume1/.clusterdata-snapshots)
+set -euo pipefail
+
+host=${NAS_HOST:-nasty.node.home}
+user=${NAS_USER:-nasty}
+subvol=${NAS_SUBVOLUME:-/volume1/clusterdata}
+dir=${NAS_SNAPSHOT_DIR:-/volume1/.clusterdata-snapshots}
+
+# Only names this script generates are ever touched or deleted.
+name_re='^[0-9]{8}T[0-9]{6}Z(-[a-z0-9._-]+)?$'
+
+usage() {
+  sed -n '2,/^set -euo/p' "$0" | sed -n '/^# Usage:/,/^# Env:/p' | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+# Run a command on the NAS. Arguments are shell-quoted for the remote side.
+nas() {
+  local q
+  q=$(printf '%q ' "$@")
+  ssh -o BatchMode=yes -o LogLevel=ERROR "$user@$host" "$q"
+}
+
+# Names of existing snapshots, one per line, oldest first.
+snapshots() {
+  nas sudo -n find "$dir" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | grep -E "$name_re" | sort || true
+}
+
+cmd=${1:-}
+[[ -n $cmd ]] || usage
+shift || true
+
+case $cmd in
+create)
+  label=${1:-}
+  if [[ -n $label && ! $label =~ ^[a-z0-9._-]+$ ]]; then
+    echo "FATAL: label may only contain a-z 0-9 . _ -" >&2
+    exit 2
+  fi
+  name=$(date -u +%Y%m%dT%H%M%SZ)${label:+-$label}
+  nas sudo -n mkdir -p "$dir"
+  nas sudo -n btrfs subvolume snapshot -r "$subvol" "$dir/$name" >/dev/null
+  echo "created $dir/$name"
+  ;;
+list)
+  snapshots
+  ;;
+prune)
+  keep=${1:-10}
+  if [[ ! $keep =~ ^[0-9]+$ ]]; then
+    echo "FATAL: keep must be a number" >&2
+    exit 2
+  fi
+  mapfile -t all < <(snapshots)
+  excess=$((${#all[@]} - keep))
+  if ((excess <= 0)); then
+    echo "nothing to prune (${#all[@]} snapshot(s), keeping $keep)"
+    exit 0
+  fi
+  for ((i = 0; i < excess; i++)); do
+    nas sudo -n btrfs subvolume delete "$dir/${all[i]}" >/dev/null
+    echo "deleted ${all[i]}"
+  done
+  ;;
+delete)
+  name=${1:-}
+  if [[ ! $name =~ $name_re ]]; then
+    echo "FATAL: not a snapshot name this script made: '$name'" >&2
+    exit 2
+  fi
+  nas sudo -n btrfs subvolume delete "$dir/$name" >/dev/null
+  echo "deleted $name"
+  ;;
+*)
+  usage
+  ;;
+esac
