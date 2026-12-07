@@ -28,6 +28,20 @@ disable:
 
 secrets-encryption: true
 write-kubeconfig-mode: "0640"
+{% if k3s_oidc_client_id | default('') %}
+
+# kubectl login through pocket-id. Group `k8s-admins` is bound in
+# k8s/rbac/oidc-admins.yaml. The issuer must match the token's `iss` exactly.
+# Every entry is quoted: the prefixes end in a colon, which unquoted YAML reads as a
+# mapping key, not as part of the string.
+kube-apiserver-arg:
+  - "oidc-issuer-url={{ k3s_oidc_issuer_url }}"
+  - "oidc-client-id={{ k3s_oidc_client_id }}"
+  - "oidc-username-claim={{ k3s_oidc_username_claim }}"
+  - "oidc-username-prefix={{ k3s_oidc_prefix }}"
+  - "oidc-groups-claim={{ k3s_oidc_groups_claim }}"
+  - "oidc-groups-prefix={{ k3s_oidc_prefix }}"
+{% endif %}
 {% if k3s_tolerate_swap %}
 
 kubelet-arg:

@@ -5,15 +5,32 @@ follows, so each phase doesn't reinvent them.
 
 ## Layout and applying
 
-One file or directory per app. Until `kubectl` works from the laptop (Phase 0,
-item 0.10), apply through a server:
+One file or directory per app. Always `--dry-run=server` first. Files that need CRDs
+from a chart (Traefik `IngressRoute`, cert-manager `Certificate`) are applied after
+that chart.
+
+## Access: kubectl from the laptop
+
+`k8s/kubeconfig.yaml` logs in through pocket-id (passkey) with the `kubectl oidc-login`
+plugin (kubelogin, `kubectl krew install oidc-login`). It holds only public values.
+Access is by pocket-id **group**: members of `k8s-admins` are cluster-admin
+(`k8s/rbac/oidc-admins.yaml`), so adding or removing an admin is done in pocket-id.
+
+```bash
+export KUBECONFIG=$PWD/k8s/kubeconfig.yaml
+kubectl get nodes                                  # browser opens for the passkey
+kubectl apply --dry-run=server -f k8s/<app>.yaml
+```
+
+There is no VIP in front of the three API servers: the default context uses nomad0,
+and `--context k3s-nomad1` or `k3s-nomad2` reach the others. **Break-glass:** if
+pocket-id is down, `ssh nomad0.node.home k3s kubectl ...` uses the node's own admin
+credentials and needs neither pocket-id nor OIDC. Before OIDC is switched on (or if
+you have not set up the plugin), apply through a server:
 
 ```bash
 ssh nomad0.node.home k3s kubectl apply -f - < k8s/<app>.yaml
 ```
-
-Always `--dry-run=server` first. Files that need CRDs from a chart (Traefik
-`IngressRoute`, cert-manager `Certificate`) are applied after that chart.
 
 ## Mirror the Nomad job
 

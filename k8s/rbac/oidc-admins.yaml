@@ -1,0 +1,22 @@
+# Cluster-admin for members of the pocket-id group `k8s-admins`. The API server
+# prefixes OIDC groups with `oidc:` (inventory/group_vars/k3s_servers.yml), so the
+# group arrives as `oidc:k8s-admins`; the prefix is what stops a token that claims
+# to be in `system:masters` from being taken at its word.
+#
+# Bound by GROUP, never by username or address, so who is an admin is managed in
+# pocket-id and no personal identifier lives in this repo. `ssh nomad0 k3s kubectl`
+# (the node's own admin kubeconfig) remains as the way in if pocket-id is down.
+#
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/rbac/oidc-admins.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oidc-k8s-admins
+subjects:
+  - kind: Group
+    name: "oidc:k8s-admins"
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io

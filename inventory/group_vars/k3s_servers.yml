@@ -6,3 +6,16 @@
 # server has started: changing them later means rebuilding the cluster.
 k3s_cluster_cidr: 10.42.0.0/16
 k3s_service_cidr: 10.43.0.0/16
+
+# kubectl login through pocket-id (K3S_MIGRATION.md, item 0.10). Public values
+# only: the pocket-id client must be set to "Public Client" (PKCE), so no client secret exists here or
+# anywhere in the cluster. The API server only checks tokens against the issuer
+# and this client id. Access is granted by group, through the ClusterRoleBinding in
+# k8s/rbac/oidc-admins.yaml, so nobody's address or username appears in the repo.
+k3s_oidc_issuer_url: https://id.falconindy.com
+k3s_oidc_client_id: a4e9c885-67db-4a9e-854e-2aff8236d0cd
+k3s_oidc_username_claim: preferred_username
+k3s_oidc_groups_claim: groups
+# Prefixes keep OIDC identities from colliding with built-in users and groups
+# (a token claiming to be `system:masters` would otherwise be taken at its word).
+k3s_oidc_prefix: "oidc:"
