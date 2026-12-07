@@ -25,7 +25,7 @@ job "jackett" {
       driver = "docker"
 
       config {
-        image = "linuxserver/jackett:0.25.57"
+        image = "linuxserver/jackett:0.25.103"
 
         volumes = [
           "/clusterdata/jackett:/config:rw",
