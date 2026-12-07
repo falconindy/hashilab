@@ -42,7 +42,10 @@ variable "roles" {
   type = map(object({
     token_policies           = list(string)
     include_templated_policy = optional(bool, false)
-    bound_claims             = optional(map(string))
-    bound_claims_type        = optional(string)
+    # Filenames under this module's policies/ dir whose vault_policy the module
+    # creates and attaches (for a policy that is an implementation detail of one role).
+    owned_policies    = optional(list(string), [])
+    bound_claims      = optional(map(string))
+    bound_claims_type = optional(string)
   }))
 }

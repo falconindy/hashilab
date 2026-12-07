@@ -1,0 +1,16 @@
+# Serve the real *.service.home wildcard (certificate.yaml) as Traefik's default
+# certificate. Strict SNI is on, so a name with no certificate here is refused, not
+# answered with a fallback.
+#
+# Apply only after the Secret exists (certificate.yaml, then check
+# `kubectl -n traefik get secret service-home-wildcard`). Replaces the throwaway
+# self-signed dark-launch cert, which is then deleted:
+#   ssh nomad0.node.home k3s kubectl -n traefik delete secret dark-launch-cert
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: traefik
+spec:
+  certificates:
+    - secretName: service-home-wildcard

@@ -45,6 +45,23 @@ resource "vault_policy" "k8s_workloads" {
   }))
 }
 
+# ── Policies owned by this module ────────────────────────────────────────────
+# Colocated in policies/ because each is an implementation detail of one role
+# defined here and nothing outside references it (e.g. k8s-traefik-certs, used only
+# by the k8s-traefik-certs role). A role opts in by filename via roles[*].owned_policies.
+# Vault has ONE policy per name across all modules, so a file here must not share a
+# name with one in modules/vault/nomad-wi/policies (two resources with the same
+# policy name overwrite each other on every apply, a permanent flip-flop in plan).
+# Hence the k8s- prefix.
+# Same file-per-policy convention as modules/vault/nomad-wi; chomp() to match Vault
+# stripping trailing whitespace.
+resource "vault_policy" "owned" {
+  for_each = fileset("${path.module}/policies", "*.hcl")
+
+  name   = trimsuffix(each.value, ".hcl")
+  policy = chomp(file("${path.module}/policies/${each.value}"))
+}
+
 # ── The roles ────────────────────────────────────────────────────────────────
 # One role per distinct policy set. A VaultAuth with no explicit role resolves to
 # default_role (k8s-workloads); a workload that needs more names its role.
@@ -80,6 +97,7 @@ resource "vault_jwt_auth_backend_role" "this" {
   token_type = "service"
   token_policies = concat(
     each.value.include_templated_policy ? [vault_policy.k8s_workloads.name] : [],
+    [for f in each.value.owned_policies : vault_policy.owned[f].name],
     each.value.token_policies,
   )
   token_period = 1800 # 30m

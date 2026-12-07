@@ -176,6 +176,19 @@ module "vault_k8s_wi" {
       include_templated_policy = true
       token_policies           = []
     }
+
+    "k8s-traefik-certs" = {
+      # Lets the k3s internal Traefik issue its *.service.home wildcard from
+      # pki_int/issue/traefik (module-owned k8s-traefik-certs policy; the name is
+      # prefixed because the Nomad module owns a `traefik-certs` and Vault has one
+      # policy per name). Pinned to the one ServiceAccount the VaultPKISecret
+      # authenticates as; it reads no KV.
+      owned_policies = ["k8s-traefik-certs.hcl"]
+      token_policies = []
+      bound_claims = {
+        sub = "system:serviceaccount:traefik:traefik-certs"
+      }
+    }
   }
 }
 

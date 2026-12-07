@@ -6,14 +6,18 @@
 #   ssh nomad0.node.home k3s kubectl apply -f - < k8s/traefik-internal/helmchart.yaml
 #   ssh nomad0.node.home k3s kubectl -n traefik rollout status deploy/traefik-internal
 #   ssh nomad0.node.home k3s kubectl apply -f - < k8s/traefik-internal/config.yaml
-#   (create the dark-launch-cert Secret, see dark-launch-tls.yaml, then apply it)
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/traefik-internal/dark-launch-tls.yaml
+#   (the tofu role k8s-traefik-certs must exist first; see certificate.yaml)
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/traefik-internal/certificate.yaml
+#   ssh nomad0.node.home k3s kubectl -n traefik get secret service-home-wildcard
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/traefik-internal/tls.yaml
 #   ssh nomad0.node.home k3s kubectl apply -f - < k8s/static-www-route.yaml
 #
-# Test without changing DNS (-k: the dark-launch cert is self-signed, until a
-# real *.service.home cert is wired up from Vault). With strict SNI there is no
-# fallback cert, so a cert for the requested name must exist first:
-#   curl -k --resolve d.service.home:30443:<node ip> https://d.service.home:30443/
+# Test without changing DNS. The certificate is the real *.service.home one from
+# Vault, so verify it properly (no -k) against the home CA. With strict SNI there
+# is no fallback cert, so only names under *.service.home are answered:
+#   curl --cacert /etc/ssl/certs/home.pem --resolve d.service.home:443:10.0.100.200 https://d.service.home/
+# Or per node, on the NodePort:
+#   curl --cacert /etc/ssl/certs/home.pem --resolve d.service.home:30443:<node ip> https://d.service.home:30443/
 # <node ip> must be a node that runs a Traefik pod: externalTrafficPolicy Local
 # means the NodePort only answers where a pod is (two pods, so two of the three
 # nodes). Find them with: kubectl -n traefik get pods -o wide
