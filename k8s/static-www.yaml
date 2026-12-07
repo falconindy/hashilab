@@ -8,6 +8,10 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: static-www
+  labels:
+    # Opts the namespace into the default-deny baseline (k8s/network-policy). What
+    # this app is allowed is in static-www-policy.yaml, which must be applied first.
+    lab.home/network-policy: baseline
 ---
 apiVersion: v1
 kind: ConfigMap

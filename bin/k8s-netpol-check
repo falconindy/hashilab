@@ -1,0 +1,254 @@
+#!/bin/bash
+#
+# k8s-netpol-check — prove the network policy baseline (k8s/network-policy) really
+# denies, and that the allow patterns in k8s/README.md open exactly what they say and
+# nothing more. Creates two throwaway namespaces, runs a matrix of flows from real
+# pods, prints PASS/FAIL per flow, and deletes the namespaces. It changes nothing
+# else. Run it after a Cilium upgrade or any edit to the baseline: the rules depend
+# on how Cilium classifies traffic (a Nomad container is "world", a pod on another
+# node arrives as a node address), and that is the kind of thing an upgrade can move.
+#
+# Usage:   bin/k8s-netpol-check [--no-nomad] [--keep]
+#   --no-nomad  skip the scrape test from a Nomad container (needs ssh to the nodes
+#               and docker there)
+#   --keep      leave the namespaces behind for inspection (delete them yourself)
+# Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"),
+#      NODES (default "nomad0.node.home nomad1.node.home nomad2.node.home")
+#
+# Needs: the baseline applied (kubectl apply -f k8s/network-policy/baseline.yaml).
+# Exit status is the number of failed checks.
+set -uo pipefail
+
+read -ra kc <<<"${KUBECTL:-ssh nomad0.node.home k3s kubectl}"
+read -ra nodes <<<"${NODES:-nomad0.node.home nomad1.node.home nomad2.node.home}"
+do_nomad=1
+keep=0
+for arg in "$@"; do
+  case $arg in
+    --no-nomad) do_nomad=0 ;;
+    --keep) keep=1 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+in=netpol-check # labelled: default-deny
+out=netpol-check-out # unlabelled: no policy
+curl_img=curlimages/curl:8.23.0
+nginx_img=nginx:1.31.10-alpine
+pass=0
+fail=0
+
+k() { "${kc[@]}" "$@"; }
+
+# shellcheck disable=SC2329 # invoked through the EXIT trap
+cleanup() {
+  if [ "$keep" -eq 0 ]; then
+    k delete namespace "$in" "$out" --wait=false >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+# --- checks ------------------------------------------------------------------------
+# A dropped packet times out (curl exit 28); any other result, even a reset or an
+# empty reply, means the packet got through and the policy let it.
+reached() { # ns pod curl-args...
+  local ns=$1 pod=$2
+  shift 2
+  k -n "$ns" exec "$pod" -c curl -- curl -sk -o /dev/null --connect-timeout 4 -m 6 "$@" >/dev/null 2>&1
+  [ $? -ne 28 ]
+}
+expect() { # reached|blocked description ns pod curl-args...
+  local want=$1 desc=$2
+  shift 2
+  local got=blocked
+  reached "$@" && got=reached
+  if [ "$got" = "$want" ]; then
+    printf '  PASS  %-9s %s\n' "$want" "$desc"
+    pass=$((pass + 1))
+  else
+    printf '  FAIL  wanted %-8s got %-8s %s\n' "$want" "$got" "$desc"
+    fail=$((fail + 1))
+  fi
+}
+
+# --- setup -------------------------------------------------------------------------
+if k get namespace "$in" >/dev/null 2>&1 || k get namespace "$out" >/dev/null 2>&1; then
+  echo "the check namespaces already exist (an earlier run with --keep?); delete them first:" >&2
+  echo "  ${kc[*]} delete namespace $in $out" >&2
+  exit 2
+fi
+if ! k get ccnp baseline-default-deny >/dev/null 2>&1; then
+  echo "the baseline is not applied: ${kc[*]} apply -f k8s/network-policy/baseline.yaml" >&2
+  exit 2
+fi
+
+echo "creating throwaway namespaces and pods..."
+k apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Namespace
+metadata: { name: $in, labels: { lab.home/network-policy: baseline } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: $out }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: server, namespace: $in, labels: { app: server } }
+spec:
+  containers:
+    - name: nginx
+      image: $nginx_img
+      ports: [{ name: http, containerPort: 80 }]
+      readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 2 }
+      resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { memory: 64Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: client, namespace: $in, labels: { app: client } }
+spec:
+  containers:
+    - name: curl
+      image: $curl_img
+      command: ["sleep", "3600"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: peer, namespace: $out, labels: { app: peer } }
+spec:
+  containers:
+    - name: curl
+      image: $curl_img
+      command: ["sleep", "3600"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: stranger, namespace: $out, labels: { app: stranger } }
+spec:
+  containers:
+    - name: curl
+      image: $curl_img
+      command: ["sleep", "3600"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+EOF
+k -n "$in" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "pods in $in did not become Ready" >&2; exit 2; }
+k -n "$out" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "pods in $out did not become Ready" >&2; exit 2; }
+sleep 5 # let Cilium compute policy for the new endpoints
+
+server_ip=$(k -n "$in" get pod server -o 'jsonpath={.status.podIP}')
+stranger_ip=$(k -n "$out" get pod stranger -o 'jsonpath={.status.podIP}')
+server_node=$(k -n "$in" get pod server -o 'jsonpath={.spec.nodeName}')
+
+# --- phase 1: the baseline alone ---------------------------------------------------
+echo
+echo "BASELINE ONLY (default-deny, DNS allowed):"
+if k -n "$in" exec client -c curl -- timeout 8 nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
+  printf '  PASS  %-9s %s\n' reached "DNS through the cluster resolver"
+  pass=$((pass + 1))
+else
+  printf '  FAIL  %s\n' "DNS through the cluster resolver is blocked"
+  fail=$((fail + 1))
+fi
+expect blocked "same-namespace pod" "$in" client "http://$server_ip/"
+expect blocked "a pod in another namespace" "$in" client "http://$stranger_ip/"
+expect blocked "the Kubernetes API" "$in" client https://10.43.0.1/
+expect blocked "a k3s node (the Nomad API, :4646)" "$in" client "https://${nodes[0]}:4646/"
+expect blocked "the internet" "$in" client https://1.1.1.1/
+expect blocked "ingress from another namespace" "$out" peer "http://$server_ip/"
+ready=$(k -n "$in" get pod server -o json | jq -r '.status.conditions[] | select(.type=="Ready") | .status')
+if [ "$ready" = True ]; then
+  printf '  PASS  %-9s %s\n' ready "kubelet readiness probe still passes under default-deny"
+  pass=$((pass + 1))
+else
+  printf '  FAIL  %s\n' "the readiness probe fails under default-deny"
+  fail=$((fail + 1))
+fi
+
+# --- phase 2: the allow patterns ---------------------------------------------------
+echo
+echo "AFTER THE ALLOW PATTERNS (named-peer ingress, same namespace, hub-bridge egress, scrape):"
+k apply -f - >/dev/null <<EOF
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: allow-ingress-from-peer, namespace: $in }
+spec:
+  endpointSelector: { matchLabels: { app: server } }
+  ingress:
+    - fromEndpoints:
+        - matchLabels: { "k8s:io.kubernetes.pod.namespace": $out, "k8s:app": peer }
+      toPorts: [{ ports: [{ port: "80", protocol: TCP }] }]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: allow-same-namespace, namespace: $in }
+spec:
+  endpointSelector: {}
+  ingress: [{ fromEndpoints: [{}] }]
+  egress: [{ toEndpoints: [{}] }]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: allow-egress-hub-bridge, namespace: $in }
+spec:
+  endpointSelector: { matchLabels: { app: client } }
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "18883", protocol: TCP }
+            - { port: "15432", protocol: TCP }
+            - { port: "11984", protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: allow-scrape, namespace: $in }
+spec:
+  endpointSelector: { matchLabels: { app: server } }
+  ingress:
+    - fromEntities: [host, remote-node, world]
+      toPorts: [{ ports: [{ port: "80", protocol: TCP }] }]
+EOF
+sleep 8
+
+expect reached "ingress from the named peer" "$out" peer "http://$server_ip/"
+expect blocked "ingress from another pod in the same peer namespace (label precision)" "$out" stranger "http://$server_ip/"
+expect reached "same-namespace pod (allow-same-namespace)" "$in" client "http://$server_ip/"
+for n in "${nodes[@]}"; do
+  expect reached "bridge port 18883 on $n" "$in" client "https://$n:18883/"
+done
+expect reached "bridge port 15432" "$in" client "https://${nodes[0]}:15432/"
+expect reached "bridge port 11984" "$in" client "https://${nodes[0]}:11984/"
+expect blocked "a node's other ports (the Nomad API, :4646)" "$in" client "https://${nodes[0]}:4646/"
+expect blocked "ssh on a node (:22)" "$in" client "http://${nodes[0]}:22/"
+expect blocked "the LAN (the router)" "$in" client http://10.0.1.1/
+expect blocked "the internet" "$in" client https://1.1.1.1/
+expect blocked "the Kubernetes API" "$in" client https://10.43.0.1/
+
+# --- phase 3: the Prometheus scrape path, from a Nomad container -------------------
+if [ "$do_nomad" -eq 1 ]; then
+  echo
+  echo "SCRAPE FROM A NOMAD CONTAINER on each node (the pod is on $server_node):"
+  for n in "${nodes[@]}"; do
+    # The host's curl, run inside the namespace of the first non-host-network
+    # container, so the packet leaves exactly as a Nomad container's would.
+    if ssh -o BatchMode=yes "$n" "
+      cid=\$(docker ps -q | while read c; do
+        [ \"\$(docker inspect -f '{{.HostConfig.NetworkMode}}' \$c)\" != host ] && echo \$c && break
+      done)
+      pid=\$(docker inspect -f '{{.State.Pid}}' \$cid)
+      nsenter -t \$pid -n curl -s -o /dev/null --connect-timeout 4 -m 6 http://$server_ip/
+    " >/dev/null 2>&1; then
+      printf '  PASS  %-9s %s\n' reached "a Nomad container on $n reaches the scrape port"
+      pass=$((pass + 1))
+    else
+      printf '  FAIL  %s\n' "a Nomad container on $n cannot reach the scrape port (the world rule)"
+      fail=$((fail + 1))
+    fi
+  done
+fi
+
+echo
+echo "$pass passed, $fail failed"
+exit "$fail"

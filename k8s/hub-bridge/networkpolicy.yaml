@@ -1,0 +1,25 @@
+# Lets the pods of a baselined namespace reach the hub-bridge job's TLS ports
+# (K3S_MIGRATION.md, items 0.5 and 0.11). It is part of this kustomize base, so a
+# consumer that includes the base gets it with the forwarder's ConfigMap.
+#
+# The bridge instances run on Nomad on the k3s nodes themselves, so the destination
+# is a node address, which Cilium classifies as `host` (this pod's own node) or
+# `remote-node` (another one). Only the three bridge ports are opened, not the nodes'
+# other ports (the Nomad API, ssh, ...), which stay denied. Verified by
+# bin/k8s-netpol-check.
+#
+# It selects every pod in the namespace. A consumer that wants only some pods to
+# reach the bridge narrows the selector in a patch.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-hub-bridge
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "18883", protocol: TCP } # mosquitto
+            - { port: "15432", protocol: TCP } # postgres
+            - { port: "11984", protocol: TCP } # go2rtc

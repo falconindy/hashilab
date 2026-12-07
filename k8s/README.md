@@ -134,6 +134,69 @@ addresses, since a pod on another node arrives masqueraded as its node (enforced
 HAProxy: bridge-mode job ports bypass the host firewall). The hubs still authenticate for
 themselves (mosquitto users and ACLs, postgres passwords).
 
+## Network policy
+
+The Cilium equivalent of the Consul intentions. Every **app** namespace is
+default-deny in both directions, and the app states what it needs in a
+`CiliumNetworkPolicy` next to its manifests.
+
+1. Put the label on the namespace, in its own `Namespace` manifest:
+   `lab.home/network-policy: baseline`. The baseline (`network-policy/baseline.yaml`,
+   cluster-wide, already applied) then denies everything for it except DNS to the
+   cluster resolver, including traffic between pods of the same namespace.
+2. Write the app's allows (below) and **apply them before labelling**, so there is
+   never a moment where the baseline denies what has not been allowed yet.
+3. Run `bin/k8s-netpol-check` after any change to the baseline or to Cilium. It
+   builds throwaway namespaces and checks every pattern below from real pods.
+
+The platform namespaces (`kube-system`, `traefik`, `observability`, `cert-manager`,
+`metallb-system`, `vault-secrets-operator-system`) are deliberately **not**
+baselined: they are cluster plumbing with many flows, and a mistake there takes the
+cluster down. Revisit them one at a time, with their own policies.
+
+The patterns (the `from`/`to` side is what to change):
+
+```yaml
+# Ingress from a named peer: the Traefik that routes to the app (static-www-policy.yaml).
+ingress:
+  - fromEndpoints:
+      - matchLabels:
+          "k8s:io.kubernetes.pod.namespace": traefik
+          "k8s:app.kubernetes.io/name": traefik
+    toPorts: [{ ports: [{ port: "8080", protocol: TCP }] }]
+
+# Pods of one app talking to each other (an app with several Deployments):
+ingress: [{ fromEndpoints: [{}] }]
+egress: [{ toEndpoints: [{}] }]
+
+# Egress to a Nomad service through its Traefik (nodes, port 443), or to the hubs
+# through the bridge (the hub-bridge base ships this policy):
+egress:
+  - toEntities: [host, remote-node]
+    toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+
+# Prometheus scraping the app's metrics port:
+ingress:
+  - fromEntities: [host, remote-node, world]
+    toPorts: [{ ports: [{ port: "9102", protocol: TCP }] }]
+```
+
+How Cilium classifies traffic here, measured and not assumed (each cost a test):
+
+- **A node's address is `host` (its own node) or `remote-node` (another).** Egress to
+  a Nomad service or a hub is therefore `toEntities: [host, remote-node]`; naming the
+  nodes' IPs with `toCIDR` does not match.
+- **A Nomad container (Prometheus, the hub bridge) is `world`**, on the same node and
+  across nodes, because its bridge address (`172.26.64.0/20`) is not a cluster
+  address. So the scrape allow must say `world`, as above. That means "anything
+  outside the cluster that can route to a pod address", in practice the nodes and the
+  Nomad containers on them; keep it to the metrics port. A `fromCIDR` for the Nomad
+  bridge range does **not** work across nodes.
+- **The kubelet's health probes need no rule**, and a node can always reach the pods
+  on itself; reaching pods on other nodes needs an allow.
+- **An empty `ingress: [{}]` or `egress: [{}]` rule** selects no peers but switches
+  enforcement on for that direction, which is how the baseline denies everything.
+
 ## Stateful services: one writer, ever
 
 Services whose state is one directory (postgres, mosquitto, homeassistant,
