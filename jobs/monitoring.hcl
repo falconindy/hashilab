@@ -106,9 +106,55 @@ job "monitoring" {
       # (consul_sd_configs) still rides the anonymous catalog read.
       consul {}
 
+      # Reads the k3s scrape token from Vault KV (the bare block is the repo's
+      # convention; the nomad-workloads policy scopes this job to
+      # kv/default/monitoring/*). Written by hand, once:
+      #   ssh nomad0.node.home k3s kubectl -n observability get secret prometheus-token \
+      #     -o jsonpath='{.data.token}' | base64 -d | vault kv put kv/default/monitoring/k3s token=-
+      vault {}
+
       # main configuration file
       template {
         data = <<-EOF
+          {{- /*
+            Shared pieces for the k3s scrape jobs below (K3S_MIGRATION.md, item 0.6).
+            There is no VIP in front of the three k3s API servers and Prometheus
+            takes one api_server per discovery entry, so every k3s job lists all
+            three: if one is down the others keep discovering, and the duplicate
+            targets collapse because their final label sets are identical. The
+            credential is a read-only ServiceAccount token (k8s/observability/
+            access.yaml) delivered from Vault below; the CA is the cluster's.
+          */ -}}
+          {{- define "k3s_sd_node" }}
+          {{- range split "," "nomad0,nomad1,nomad2" }}
+              - role: node
+                api_server: https://{{ . }}.node.home:6443
+                authorization: { credentials_file: /secrets/k3s-token }
+                tls_config: { ca_file: /local/k3s-ca.pem }
+          {{- end }}
+          {{- end }}
+          {{- define "k3s_sd_pod" }}
+          {{- $ns := . }}
+          {{- range split "," "nomad0,nomad1,nomad2" }}
+              - role: pod
+                api_server: https://{{ . }}.node.home:6443
+                authorization: { credentials_file: /secrets/k3s-token }
+                tls_config: { ca_file: /local/k3s-ca.pem }
+                namespaces: { names: [{{ $ns }}] }
+          {{- end }}
+          {{- end }}
+          {{- /* Only running pods, labelled with where they are. */ -}}
+          {{- define "k3s_pod_labels" }}
+                - source_labels: [__meta_kubernetes_pod_phase]
+                  action: drop
+                  regex: Pending|Succeeded|Failed
+                - source_labels: [__meta_kubernetes_namespace]
+                  target_label: namespace
+                - source_labels: [__meta_kubernetes_pod_name]
+                  target_label: pod
+                - source_labels: [__meta_kubernetes_pod_node_name]
+                  target_label: node
+          {{- end }}
           global:
             scrape_interval:     15s # Scrape every 15 seconds (default 1m)
             evaluation_interval: 15s # Evaluate rules every 15 seconds (default 1m)
@@ -394,12 +440,186 @@ job "monitoring" {
                   target_label:  dc
                 - source_labels: [__meta_consul_node]
                   target_label:  host
+
+            # ── k3s (K3S_MIGRATION.md, item 0.6) ───────────────────────────
+            # Discovered through the Kubernetes API, not Consul: the k3s
+            # components are not in the catalog. Prometheus stays here on Nomad
+            # on purpose, so the observer is outside what is being moved.
+            # Node-level targets are reached by node address (the firewall
+            # admits this bridge to those ports); pod targets by pod IP.
+            - job_name: k3s-apiserver
+              scheme: https
+              metrics_path: /metrics
+              authorization: { credentials_file: /secrets/k3s-token }
+              tls_config: { ca_file: /local/k3s-ca.pem }
+              kubernetes_sd_configs:{{ template "k3s_sd_node" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_node_address_InternalIP]
+                  target_label: __address__
+                  replacement: "$1:6443"
+                - source_labels: [__meta_kubernetes_node_name]
+                  target_label: node
+
+            - job_name: k3s-kubelet
+              scheme: https
+              metrics_path: /metrics
+              authorization: { credentials_file: /secrets/k3s-token }
+              tls_config: { ca_file: /local/k3s-ca.pem }
+              kubernetes_sd_configs:{{ template "k3s_sd_node" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_node_address_InternalIP]
+                  target_label: __address__
+                  replacement: "$1:10250"
+                - source_labels: [__meta_kubernetes_node_name]
+                  target_label: node
+
+            - job_name: k3s-cadvisor
+              scheme: https
+              metrics_path: /metrics/cadvisor
+              authorization: { credentials_file: /secrets/k3s-token }
+              tls_config: { ca_file: /local/k3s-ca.pem }
+              kubernetes_sd_configs:{{ template "k3s_sd_node" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_node_address_InternalIP]
+                  target_label: __address__
+                  replacement: "$1:10250"
+                - source_labels: [__meta_kubernetes_node_name]
+                  target_label: node
+
+            # etcd's own listener (etcd-expose-metrics), plain http, read-only.
+            - job_name: k3s-etcd
+              scheme: http
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_node" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_node_address_InternalIP]
+                  target_label: __address__
+                  replacement: "$1:2381"
+                - source_labels: [__meta_kubernetes_node_name]
+                  target_label: node
+
+            # Cilium agent (9962), Hubble (9965) and Envoy (9964) on every node,
+            # and the operator (9963): all hostNetwork, so the pod IP is the node's.
+            - job_name: k3s-cilium
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "kube-system" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: prometheus|hubble-metrics|envoy-metrics
+                - source_labels: [__meta_kubernetes_pod_label_k8s_app, __meta_kubernetes_pod_label_io_cilium_app]
+                  action: keep
+                  regex: (cilium|cilium-envoy);|;operator
+                - source_labels: [__meta_kubernetes_pod_container_port_name]
+                  target_label: port{{ template "k3s_pod_labels" }}
+
+            - job_name: k3s-coredns
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "kube-system" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_k8s_app, __meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: kube-dns;metrics{{ template "k3s_pod_labels" }}
+
+            - job_name: k3s-traefik
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "traefik" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: traefik;metrics{{ template "k3s_pod_labels" }}
+
+            - job_name: k3s-cert-manager
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "cert-manager" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: http-metrics
+                - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
+                  target_label: component{{ template "k3s_pod_labels" }}
+
+            # MetalLB serves metrics over https with its own certificate and
+            # authorizes the bearer token (the /metrics rule in access.yaml), so
+            # the token is what protects it; the self-signed cert is not verified.
+            - job_name: k3s-metallb
+              scheme: https
+              metrics_path: /metrics
+              authorization: { credentials_file: /secrets/k3s-token }
+              tls_config: { insecure_skip_verify: true }
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "metallb-system" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: metricshttps
+                - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
+                  target_label: component{{ template "k3s_pod_labels" }}
+
+            # The Vault Secrets Operator's metrics sit behind its kube-rbac-proxy
+            # (8443, https, same token authorization as MetalLB).
+            - job_name: k3s-vault-secrets-operator
+              scheme: https
+              metrics_path: /metrics
+              authorization: { credentials_file: /secrets/k3s-token }
+              tls_config: { insecure_skip_verify: true }
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "vault-secrets-operator-system" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_control_plane, __meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: controller-manager;https{{ template "k3s_pod_labels" }}
+
+            - job_name: k3s-kube-state-metrics
+              metrics_path: /metrics
+              honor_labels: true
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "observability" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: kube-state-metrics;http{{ template "k3s_pod_labels" }}
+
+            - job_name: k3s-vector
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "observability" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: vector;metrics{{ template "k3s_pod_labels" }}
         EOF
 
         destination   = "local/prometheus.yml"
         change_mode   = "signal"
         change_signal = "SIGHUP"
         env           = false
+      }
+
+      # The read-only ServiceAccount token the k3s scrape jobs authenticate with
+      # (k8s/observability/access.yaml). No trailing newline, and it lives in
+      # secrets/ (mode 0600 inside the task), mounted at /secrets. If the Vault
+      # secret is missing the task waits rather than starting with an empty one.
+      template {
+        data          = "{{ with (secret \"kv/data/default/monitoring/k3s\").Data.data }}{{ .token }}{{ end }}"
+        destination   = "secrets/k3s-token"
+        change_mode   = "signal"
+        change_signal = "SIGHUP"
+      }
+
+      # The k3s server CA (public), to verify the API servers and kubelets.
+      template {
+        data          = <<-EOF
+          -----BEGIN CERTIFICATE-----
+          MIIBeDCCAR2gAwIBAgIBADAKBggqhkjOPQQDAjAjMSEwHwYDVQQDDBhrM3Mtc2Vy
+          dmVyLWNhQDE3OTY1MjA1NTQwHhcNMjYxMjA2MDAyOTE0WhcNMzYxMjAzMDAyOTE0
+          WjAjMSEwHwYDVQQDDBhrM3Mtc2VydmVyLWNhQDE3OTY1MjA1NTQwWTATBgcqhkjO
+          PQIBBggqhkjOPQMBBwNCAARkJfCgWVxnWxx0ZsY9LqqBAjXXcpfsX2SJW6ya3xGp
+          sJTAqwDnpAJCwRkfC8AhVTG3kQfN7ThPtZNkWxvjhI/Ao0IwQDAOBgNVHQ8BAf8E
+          BAMCAqQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUJilmzNZ/beu8mFiONqYP
+          6ISUyEQwCgYIKoZIzj0EAwIDSQAwRgIhAI6cYc91fpvWVtGi49HQ36BfJoOUGAbm
+          O1JesDvBBB0UAiEAsug5wOFdR4Zkm/rNyXDgjvovQMRm4XVgxyW1dO6lrj0=
+          -----END CERTIFICATE-----
+        EOF
+        destination   = "local/k3s-ca.pem"
+        change_mode   = "signal"
+        change_signal = "SIGHUP"
       }
 
       # Alerting rules. Uses [[ ]] delimiters (rather than the job's default
@@ -642,6 +862,160 @@ job "monitoring" {
                   annotations:
                     summary: "Root filesystem on {{ $labels.instance }} projected to fill within 24h"
                     description: "At the rate of the last 6 hours, the root filesystem on {{ $labels.instance }} runs out of space in under a day."
+
+            # k3s (K3S_MIGRATION.md, item 0.6). Written against the k3s-* scrape
+            # jobs; TargetDown above already covers any single target going dark.
+            - name: k3s
+              rules:
+                # Prometheus discovers k3s through the API servers and scrapes
+                # it with a Vault-delivered token. If every API target is gone
+                # (all servers down, the token revoked, discovery broken) there
+                # is nothing for `up == 0` to fire on, so alert on the absence.
+                - alert: K3sMetricsBlind
+                  expr: absent(up{job="k3s-apiserver"} == 1)
+                  for: 10m
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "Prometheus cannot see the k3s cluster"
+                    description: "No k3s API server has been scraped successfully for 10 minutes: the servers are down, or the token in kv/default/monitoring/k3s no longer works, or discovery is broken. Every other k3s alert is blind until this clears."
+
+                # --- etcd (embedded, one member per server) ---
+                - alert: K3sEtcdNoLeader
+                  expr: etcd_server_has_leader == 0
+                  for: 1m
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "k3s etcd member on {{ $labels.node }} has no leader"
+                    description: "This etcd member has seen no leader for a minute. With a quorum lost the API is read-only or down."
+
+                - alert: K3sEtcdLeaderFlapping
+                  # Same reasoning as ConsulLeaderFlapping: a planned rolling
+                  # restart of the three servers is a handful of handoffs.
+                  expr: max(increase(etcd_server_leader_changes_seen_total[1h])) > 3
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "k3s etcd leadership is flapping"
+                    description: "etcd has changed leader more than 3 times in the last hour."
+
+                - alert: K3sEtcdSlowDiskSync
+                  # etcd's own guidance: p99 WAL fsync above 500ms for 10m
+                  # means the disk cannot keep up, and elections follow.
+                  expr: histogram_quantile(0.99, sum by (le, node) (rate(etcd_disk_wal_fsync_duration_seconds_bucket[5m]))) > 0.5
+                  for: 10m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "k3s etcd disk sync is slow on {{ $labels.node }}: p99 {{ $value | humanizeDuration }}"
+                    description: "The 99th percentile of etcd's WAL fsync has been over 500ms for 10 minutes. etcd shares its disk with the root filesystem and Nomad's data here."
+
+                - alert: K3sEtcdDatabaseNearQuota
+                  expr: (etcd_mvcc_db_total_size_in_bytes / etcd_server_quota_backend_bytes) > 0.8
+                  for: 10m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "k3s etcd database on {{ $labels.node }} is {{ $value | humanizePercentage }} of its quota"
+                    description: "At the quota etcd goes read-only (a NOSPACE alarm). Compact and defragment before then."
+
+                # --- nodes ---
+                - alert: K3sNodeNotReady
+                  expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+                  for: 5m
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "k3s node {{ $labels.node }} is not Ready"
+                    description: "The kubelet on this node has not reported Ready for 5 minutes; its pods will be rescheduled."
+
+                - alert: K3sNodePressure
+                  expr: max by (node, condition) (kube_node_status_condition{condition=~"MemoryPressure|DiskPressure|PIDPressure", status="true"}) == 1
+                  for: 5m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "k3s node {{ $labels.node }} reports {{ $labels.condition }}"
+                    description: "The kubelet has reported this pressure condition for 5 minutes, and starts evicting pods under it."
+
+                # --- workloads ---
+                - alert: K3sPodRestartingFrequently
+                  # Mirrors NomadAllocationsRestartingFrequently, but per
+                  # container here, since Kubernetes does label it.
+                  expr: increase(kube_pod_container_status_restarts_total[15m]) > 3
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) is restarting frequently"
+                    description: "This container has restarted more than 3 times in 15 minutes."
+
+                - alert: K3sDeploymentUnavailable
+                  expr: kube_deployment_status_replicas_unavailable > 0
+                  for: 10m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has unavailable replicas"
+                    description: "A replica has been unavailable for 10 minutes. The equivalent of a Nomad job allocation failing."
+
+                - alert: K3sDaemonSetUnavailable
+                  expr: kube_daemonset_status_number_unavailable > 0
+                  for: 10m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "DaemonSet {{ $labels.namespace }}/{{ $labels.daemonset }} is unavailable on a node"
+                    description: "A pod of this DaemonSet has been unavailable for 10 minutes."
+
+                - alert: K3sPodNotRunning
+                  expr: kube_pod_status_phase{phase=~"Pending|Failed|Unknown"} == 1
+                  for: 15m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} has been {{ $labels.phase }} for 15 minutes"
+                    description: "It never reached, or left, the Running state."
+
+                # --- networking ---
+                - alert: K3sCiliumControllersFailing
+                  expr: max by (node) (cilium_controllers_failing) > 0
+                  for: 10m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "Cilium has failing controllers on {{ $labels.node }}"
+                    description: "One or more of the agent's background controllers has been failing for 10 minutes."
+
+                # --- certificates ---
+                - alert: K3sClientCertExpiringSoon
+                  # apiserver_client_certificate_expiration_seconds observes the
+                  # remaining lifetime of every client certificate used against
+                  # the API (the kubelets', the admin kubeconfig's); a request
+                  # landing in the 30-day bucket means one is about to lapse.
+                  # k3s re-issues certificates inside 90 days of expiry when it
+                  # restarts, so a restart is the usual fix. The 30-day bucket's
+                  # le label is rendered "2.592e+06", not "2592000": a selector
+                  # on the integer silently matches nothing.
+                  expr: sum by (node) (increase(apiserver_client_certificate_expiration_seconds_bucket{job="k3s-apiserver", le="2.592e+06"}[5m])) > 0
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "A client certificate used against the k3s API on {{ $labels.node }} expires within 30 days"
+                    description: "k3s certificates last a year and are re-issued on a restart within 90 days of expiry. Restart the servers (one at a time) to renew them."
+
+                # The k3s Traefik's wildcard is issued by the Vault Secrets
+                # Operator, which renews at 10d left (expiryOffset in
+                # k8s/traefik-internal/certificate.yaml), like Nomad's pkiCert.
+                # Same threshold and same "take the newest serial" reasoning as
+                # InternalWildcardCertExpiringSoon.
+                - alert: K3sInternalWildcardCertExpiringSoon
+                  expr: (max by (instance, node) (traefik_tls_certs_not_after{job="k3s-traefik", cn="*.service.home"}) - time()) < 9 * 86400
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "k3s Traefik's *.service.home wildcard is expiring soon on {{ $labels.node }}"
+                    description: "The wildcard (VaultPKISecret from pki_int) expires in under 9 days, i.e. the Vault Secrets Operator should already have re-issued it and hasn't."
         EOF
 
         destination   = "local/alerts.yml"
