@@ -52,6 +52,49 @@ Nomad job runs as with `securityContext.runAsUser`/`runAsGroup` (for example
 A `hostPath` ties the pod to nodes that mount the share, which is all three servers
 and not the bastion (it is not in the cluster, by decision 9).
 
+## Secrets from Vault
+
+The Vault Secrets Operator replaces the Nomad job's `vault {}` and
+`template { secret ... }` blocks. The Vault side is `tofu/modules/vault/k8s-wi`:
+a pod's service-account token (audience `vault`) logs in to the `jwt-k8s` method
+and gets a token that can read **`kv/default/<its own namespace>/*`** and nothing
+else. The first path segment stays `default` because that is the Nomad namespace
+every existing secret lives under, so **name the namespace after the Nomad job**
+and the job's existing secret at `kv/default/<job>` is found unchanged.
+
+Each app namespace carries its own ServiceAccount and VaultAuth, because the
+namespace in the token must be the app's, so one shared auth object would scope
+every workload to the operator's own namespace:
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: <app>, namespace: <app> }
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata: { name: default, namespace: <app> }
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt: { role: k8s-workloads, serviceAccount: <app>, audiences: [vault] }
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata: { name: <name>, namespace: <app> }
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/<app> # the same path the Nomad job reads
+  refreshAfter: 60s
+  destination: { name: <secret-name>, create: true }
+```
+
+Pods reach `vault.service.home` because `coredns-custom.yaml` forwards the `home`
+and `consul` zones to the LAN resolvers.
+
 ## Stateful services: one writer, ever
 
 Services whose state is one directory (postgres, mosquitto, homeassistant,
