@@ -1,0 +1,31 @@
+# The addresses MetalLB may hand out. They sit on the nodes' own subnet
+# (10.0.100.0/24) because L2 mode works by answering ARP on that segment, and
+# outside the DHCP window (.50-.149) and every address a host or the router uses.
+#
+# autoAssign is off on purpose: a Service gets an address only by naming one
+# (metallb.io/loadBalancerIPs), so nothing can take one by accident.
+#
+# Addresses in use: 10.0.100.200 = the internal Traefik. Next: .201 for the external
+# ingress once keepalived's 10.0.100.109 is retired (its router port-forward then
+# changes, or .109 moves into this pool).
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: lan
+  namespace: metallb-system
+spec:
+  addresses:
+    - 10.0.100.200-10.0.100.209
+  autoAssign: false
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: lan
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - lan
+  # All three servers use this interface for the LAN.
+  interfaces:
+    - enp1s0

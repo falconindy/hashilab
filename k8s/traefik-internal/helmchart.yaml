@@ -110,12 +110,18 @@ spec:
           tls:
             enabled: true
 
-    # NodePort with Local policy: the pod sees the real client address, which the
-    # internal-only allow-list depends on (the default Cluster policy would
-    # SNAT it to a node IP and defeat the list).
+    # A LoadBalancer address announced by MetalLB (k8s/metallb), with the Local
+    # policy: the pod sees the real client address, which the internal-only
+    # allow-list depends on (the default Cluster policy would SNAT it to a node IP,
+    # and the allow-list would then pass every client). MetalLB only announces from
+    # a node that has a ready Traefik pod, which is why it is used here and not
+    # Cilium's L2 announcements (documented as incompatible with Local). The
+    # NodePorts above stay, so the earlier test URLs keep working.
     service:
+      annotations:
+        metallb.io/loadBalancerIPs: 10.0.100.200
       spec:
-        type: NodePort
+        type: LoadBalancer
         externalTrafficPolicy: Local
 
     resources:

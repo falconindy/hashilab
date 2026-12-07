@@ -119,6 +119,9 @@ table inet hashilab {
     tcp dport 4244 ip saddr {{ k3s_cluster_cidr }} counter accept comment "hubble peer (pods)"
     udp dport 8472 ip saddr @k3s_v4 counter accept comment "cilium vxlan"
     tcp dport { 4240, 4244 } ip saddr @k3s_v4 counter accept comment "cilium health, hubble peers"
+    # MetalLB's speakers agree which node announces each address over a memberlist
+    # (hostNetwork pods, so they use the node addresses).
+    meta l4proto { tcp, udp } th dport 7946 ip saddr @k3s_v4 counter accept comment "metallb memberlist"
 {% endif %}
 
     # --- keepalived ---------------------------------------------------------
