@@ -158,6 +158,27 @@ module "vault_nomad_wi" {
   }
 }
 
+# The Kubernetes workload-identity flow INTO Vault: the jwt-k8s auth method + its
+# roles, the k3s twin of module.vault_nomad_wi. Pods log in (through the Vault
+# Secrets Operator) with a service-account token for audience `vault`, validated
+# offline against the cluster's public signing key, and get a token scoped to
+# kv/default/<their namespace>/*. See K3S_MIGRATION.md, item 0.2.
+module "vault_k8s_wi" {
+  source = "./modules/vault/k8s-wi"
+
+  # Public keys only (the cluster's service-account verification keys). Regenerate
+  # if the signing key ever changes; see the module's variable for how.
+  jwt_validation_pubkeys = jsondecode(file("${path.module}/k3s-sa-pubkeys.json"))
+
+  roles = {
+    "k8s-workloads" = {
+      # The per-namespace KV policy is the module's accessor-templated one.
+      include_templated_policy = true
+      token_policies           = []
+    }
+  }
+}
+
 module "nomad_oidc" {
   source = "./modules/nomad/oidc"
 

@@ -1,0 +1,15 @@
+path "kv/data/default/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}/*" {
+  capabilities = ["read"]
+}
+
+path "kv/data/default/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}" {
+  capabilities = ["read"]
+}
+
+path "kv/metadata/default/*" {
+  capabilities = ["list"]
+}
+
+path "kv/metadata/*" {
+  capabilities = ["list"]
+}
