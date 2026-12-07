@@ -1,0 +1,164 @@
+#!/bin/bash
+#
+# k8s-handoff — move a single-writer service between Nomad and k3s without ever
+# running both. Services that keep state on the NFS share (postgres, mosquitto,
+# homeassistant, zwave-js, ...) corrupt it if two copies run at once, so the move
+# is fenced: the old side is stopped and verified stopped BEFORE the new side
+# starts, and the script refuses if the new side already has replicas.
+#
+# The Nomad job is stopped but not purged, and the Deployment is scaled to zero
+# rather than deleted, so each direction is exactly the other's rollback.
+#
+# Usage:
+#   bin/k8s-handoff to-k3s   <nomad-job> <namespace>/<deployment> [--snapshot] [--yes] [--dry-run]
+#   bin/k8s-handoff to-nomad <nomad-job> <namespace>/<deployment> [--yes] [--dry-run]
+#
+#   --snapshot  take a NAS snapshot first (bin/nas-snapshot create pre-<job>)
+#   --yes       do not ask for confirmation (required without a terminal)
+#   --dry-run   run the read-only checks, print what would change, change nothing
+#
+# Prerequisite: the Deployment is committed with `replicas: 0` until its handoff.
+# Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"), HANDOFF_TIMEOUT
+#      (seconds to wait for each stop or start, default 180)
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+read -ra kc <<<"${KUBECTL:-ssh nomad0.node.home k3s kubectl}"
+timeout=${HANDOFF_TIMEOUT:-180}
+
+usage() {
+  sed -n '/^# Usage:/,/^# Env:/p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+die() {
+  echo "FATAL: $*" >&2
+  exit 1
+}
+
+mode=${1:-}
+job=${2:-}
+target=${3:-}
+[[ $mode == to-k3s || $mode == to-nomad ]] || usage
+[[ -n $job && $target == */* ]] || usage
+shift 3
+
+snapshot=0 yes=0 dry=0
+for a in "$@"; do
+  case $a in
+  --snapshot) snapshot=1 ;;
+  --yes) yes=1 ;;
+  --dry-run) dry=1 ;;
+  *) usage ;;
+  esac
+done
+[[ $mode == to-k3s || $snapshot -eq 0 ]] || die "--snapshot only applies to to-k3s"
+
+ns=${target%%/*}
+dep=${target#*/}
+
+k() { "${kc[@]}" "$@"; }
+
+# Print the command, and run it unless this is a dry run.
+run() {
+  if ((dry)); then
+    echo "  DRY-RUN: $*"
+  else
+    echo "  + $*"
+    "$@"
+  fi
+}
+
+# Count Nomad allocations of the job that are running or about to run.
+nomad_active() {
+  nomad job allocs -json "$job" | jq '[.[] | select(.ClientStatus == "running" or .ClientStatus == "pending")] | length'
+}
+
+deploy_json() {
+  k -n "$ns" get deploy "$dep" -o json
+}
+
+deploy_replicas() {
+  deploy_json | jq '.spec.replicas // 0'
+}
+
+# Count pods that belong to the Deployment (by its own selector).
+deploy_pods() {
+  local sel
+  sel=$(deploy_json | jq -r '.spec.selector.matchLabels | to_entries | map("\(.key)=\(.value)") | join(",")')
+  k -n "$ns" get pods -l "$sel" -o json | jq '.items | length'
+}
+
+# Poll a condition until it is true or the timeout passes.
+wait_until() {
+  local what=$1 end=$((SECONDS + timeout))
+  shift
+  until "$@"; do
+    ((SECONDS < end)) || die "timed out after ${timeout}s waiting for $what"
+    sleep 3
+  done
+}
+
+nomad_stopped() { [[ $(nomad_active) -eq 0 ]]; }
+nomad_running() { [[ $(nomad_active) -ge 1 ]]; }
+deploy_gone() { [[ $(deploy_pods) -eq 0 ]]; }
+
+confirm() {
+  ((yes)) && return 0
+  [[ -t 0 ]] || die "no terminal to ask on; pass --yes to proceed"
+  read -r -p "Proceed? [y/N] " ans
+  [[ $ans == y || $ans == Y ]] || die "aborted"
+}
+
+echo "== $mode: Nomad job '$job' <-> Deployment $ns/$dep"
+
+# Read-only checks, identical for a dry run.
+nomad job status -short "$job" >/dev/null 2>&1 || die "no Nomad job named '$job' (is NOMAD_TOKEN valid?)"
+deploy_json >/dev/null || die "cannot read Deployment $ns/$dep through: ${kc[*]}"
+active=$(nomad_active)
+replicas=$(deploy_replicas)
+echo "  Nomad: $active active allocation(s)    k3s: $replicas replica(s)"
+
+case $mode in
+to-k3s)
+  ((replicas == 0)) || die "refusing: $ns/$dep already has $replicas replica(s), so two writers could run. Scale it to 0 first."
+  ((active > 0)) || echo "  note: the Nomad job has nothing running (already stopped?)"
+  echo "  plan: [snapshot] -> stop '$job' (no purge) -> verify stopped -> scale $dep to 1 -> wait ready"
+  ((dry)) || confirm
+  if ((snapshot)); then
+    run "$root/bin/nas-snapshot" create "pre-$job"
+  fi
+  run nomad job stop "$job"
+  if ((dry)); then
+    echo "  DRY-RUN: wait until Nomad shows 0 active allocations, then:"
+  else
+    wait_until "Nomad to stop '$job'" nomad_stopped
+    echo "  verified: no active Nomad allocations"
+  fi
+  run "${kc[@]}" -n "$ns" scale "deploy/$dep" --replicas=1
+  run "${kc[@]}" -n "$ns" rollout status "deploy/$dep" "--timeout=${timeout}s"
+  echo "== done. Next: smoke-test, then flip the name."
+  echo "   Rollback: bin/k8s-handoff to-nomad $job $target"
+  ;;
+to-nomad)
+  ((active == 0)) || die "refusing: Nomad job '$job' has $active active allocation(s), so two writers could run. Stop it first."
+  [[ -f $root/jobs/$job.hcl ]] || die "no job file jobs/$job.hcl to run"
+  echo "  plan: scale $dep to 0 -> verify no pods -> nomad job run jobs/$job.hcl -> wait running"
+  ((dry)) || confirm
+  run "${kc[@]}" -n "$ns" scale "deploy/$dep" --replicas=0
+  if ((dry)); then
+    echo "  DRY-RUN: wait until no pods remain, then:"
+  else
+    wait_until "pods of $ns/$dep to terminate" deploy_gone
+    echo "  verified: no k3s pods"
+  fi
+  run nomad job run "$root/jobs/$job.hcl"
+  if ((dry)); then
+    echo "  DRY-RUN: wait until Nomad shows the job running"
+  else
+    wait_until "Nomad to start '$job'" nomad_running
+    echo "  verified: Nomad allocation running"
+  fi
+  echo "== done. Remember to un-flip the DNS name if it was flipped."
+  ;;
+esac
