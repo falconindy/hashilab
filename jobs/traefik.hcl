@@ -261,6 +261,14 @@ job "traefik" {
                     # 10.0.20.0/24 (local-only device VLAN) deliberately
                     # excluded: those devices never need the web UIs.
                     - 10.0.100.0/24
+                    # k3s pod CIDR. A pod calling a Nomad service through this
+                    # proxy arrives with its own pod address when it runs on the
+                    # SAME node as this instance, and masqueraded to its own node's
+                    # address (10.0.100.0/24, admitted above) when it runs on
+                    # another. This entry is what covers the same-node case. Same
+                    # trust as the Nomad bridge range above: workloads in the
+                    # homelab, not the LAN.
+                    - 10.42.0.0/16
 
           tls:
             options:
