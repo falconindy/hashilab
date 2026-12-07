@@ -112,6 +112,28 @@ spec:
 Pods reach `vault.service.home` because `coredns-custom.yaml` forwards the `home`
 and `consul` zones to the LAN resolvers.
 
+## Reaching the hubs while they are still on Nomad
+
+A pod cannot use the Consul mesh, so it reaches `mosquitto`, `postgres` and
+`go2rtc` (still on Nomad until Phase 7) through the transitional `hub-bridge` job
+(`jobs/hub-bridge.hcl`): a TLS front door on `hub-bridge.service.home`. Each such
+pod carries a small **forwarder** container that listens on the pod's loopback ports
+the app already uses (`1883`, `5432`, `1984`) and speaks verified TLS to the bridge,
+so the app's config does not change.
+
+1. Add `../hub-bridge` to the consumer's kustomization `resources:` (with its own
+   `namespace:`): that creates the `hub-forwarder` ConfigMap (config and home CA).
+2. Add the container and volumes from `hub-bridge/forwarder-sidecar.yaml` to the
+   pod spec, and roll the pod whenever `forwarder.cfg` changes.
+3. Keep the loopback addresses in the app's config. Do not point it at
+   `hub-bridge.service.home` directly: the bridge speaks TLS on non-standard ports,
+   and the forwarder is what handles that.
+
+Only k3s sources may connect to the bridge: the pod CIDR and the three nodes' own
+addresses, since a pod on another node arrives masqueraded as its node (enforced inside
+HAProxy: bridge-mode job ports bypass the host firewall). The hubs still authenticate for
+themselves (mosquitto users and ACLs, postgres passwords).
+
 ## Stateful services: one writer, ever
 
 Services whose state is one directory (postgres, mosquitto, homeassistant,

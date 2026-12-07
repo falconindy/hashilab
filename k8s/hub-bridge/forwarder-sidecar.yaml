@@ -1,0 +1,32 @@
+# The forwarder container and its volumes, to be merged into a consumer's pod spec
+# (K3S_MIGRATION.md, item 0.5). Not applied on its own: copy these into the pod
+# template of the Deployment (or use it as a kustomize strategic-merge patch against
+# the Deployment). It needs the `hub-forwarder` ConfigMap from this directory's
+# kustomization in the same namespace.
+#
+# It shares the pod's network namespace, so it listens on the pod's loopback
+# (1883, 5432, 1984): the app keeps its `localhost:<port>` config unchanged. Only the
+# hubs the app uses need to be reachable, so a consumer that needs only MQTT could
+# trim forwarder.cfg; the unused listeners are harmless.
+#
+# spec.template.spec:
+#   containers:
+#     - name: hub-forwarder
+#       image: haproxy:3.5.0-alpine   # the version jobs/hub-bridge.hcl runs
+#       args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+#       resources:
+#         requests: { cpu: 10m, memory: 24Mi }
+#         limits: { memory: 64Mi }
+#       securityContext:
+#         runAsUser: 99            # the image's `haproxy` user
+#         readOnlyRootFilesystem: true
+#         allowPrivilegeEscalation: false
+#         capabilities: { drop: [ALL] }
+#       volumeMounts:
+#         - { name: hub-forwarder, mountPath: /usr/local/etc/haproxy, readOnly: true }
+#         - { name: hub-forwarder-ca, mountPath: /etc/hub-bridge, readOnly: true }
+#   volumes:
+#     - name: hub-forwarder
+#       configMap: { name: hub-forwarder, items: [{ key: haproxy.cfg, path: haproxy.cfg }] }
+#     - name: hub-forwarder-ca
+#       configMap: { name: hub-forwarder, items: [{ key: home.pem, path: home.pem }] }

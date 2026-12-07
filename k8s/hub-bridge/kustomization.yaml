@@ -1,0 +1,17 @@
+# The pod-side forwarder's configuration, as a reusable base (K3S_MIGRATION.md,
+# item 0.5). A consumer's own kustomization lists this directory under `resources:`
+# and sets its own `namespace:`, which gives its namespace the `hub-forwarder`
+# ConfigMap (the HAProxy config and the home CA, both public). The pod then adds the
+# forwarder container from forwarder-sidecar.yaml. See k8s/README.md.
+#
+# The name is stable (no content hash) so a pod can reference it directly; roll the
+# consumer when forwarder.cfg changes, since a ConfigMap edit alone is not picked up.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: hub-forwarder
+    files:
+      - haproxy.cfg=forwarder.cfg
+      - home.pem=home-ca.pem

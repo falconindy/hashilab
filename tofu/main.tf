@@ -155,6 +155,15 @@ module "vault_nomad_wi" {
         nomad_job_id = "docker-registry"
       }
     }
+    "hub-bridge" = {
+      # hub-bridge-certs lets it issue from pki_int/issue/hub-bridge (its one
+      # hostname). Pinned to the hub-bridge job; reads no KV.
+      token_policies = []
+      owned_policies = ["hub-bridge-certs.hcl"]
+      bound_claims = {
+        nomad_job_id = "hub-bridge"
+      }
+    }
   }
 }
 

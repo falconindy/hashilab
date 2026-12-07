@@ -63,6 +63,9 @@ locals {
       { name = "traefik-ingress", action = "allow" },
     ]
     "go2rtc" = [
+      # hub-bridge: the transitional TLS front door for k3s pods (item 0.5); it is
+      # a plain mesh consumer of each hub, so nothing about the hubs changes.
+      { name = "hub-bridge", action = "allow" },
       { name = "homeassistant", action = "allow" },
       { name = "maramon", action = "allow" },
     ]
@@ -79,6 +82,7 @@ locals {
       { name = "sonarr", action = "allow" },
     ]
     "mosquitto" = [
+      { name = "hub-bridge", action = "allow" },
       { name = "homeassistant", action = "allow" },
       { name = "maramon", action = "allow" },
       { name = "mqtt-explorer", action = "allow" },
@@ -95,6 +99,7 @@ locals {
       { name = "traefik-ingress", action = "allow" },
     ]
     "postgres" = [
+      { name = "hub-bridge", action = "allow" },
       { name = "grafana", action = "allow" },
       { name = "homeassistant", action = "allow" },
       { name = "pocket-id", action = "allow" },

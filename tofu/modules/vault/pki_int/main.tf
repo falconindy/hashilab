@@ -131,6 +131,35 @@ resource "vault_pki_secret_backend_role" "registry" {
   depends_on = [vault_pki_secret_backend_intermediate_set_signed.import]
 }
 
+# ── hub-bridge role ──────────────────────────────────────────────────────────
+# The transitional hub-bridge job (K3S_MIGRATION.md, item 0.5) terminates TLS for
+# the mosquitto/postgres/go2rtc hubs on its own static ports, so k3s pods can reach
+# them without joining the Consul mesh, and issues its cert via pkiCert (Nomad WI
+# role `hub-bridge`). One exact name: this role can't sign anything else. Same
+# lifetime reasoning as `traefik` above.
+resource "vault_pki_secret_backend_role" "hub_bridge" {
+  backend = vault_mount.pki_int.path
+  name    = "hub-bridge"
+
+  allowed_domains             = ["hub-bridge.service.home"]
+  allow_bare_domains          = true
+  allow_subdomains            = false
+  allow_wildcard_certificates = false
+  allow_localhost             = false
+  allow_ip_sans               = false
+  server_flag                 = true
+  client_flag                 = false
+
+  key_type = "rsa"
+  key_bits = 2048
+
+  ttl      = 8640000 # 100d
+  max_ttl  = 8640000 # 100d
+  no_store = true
+
+  depends_on = [vault_pki_secret_backend_intermediate_set_signed.import]
+}
+
 # ── ACME (disabled) ──────────────────────────────────────────────────────────
 # Traefik used to issue through ACME here; nothing does now. Kept as a resource
 # rather than deleted because the provider's Delete is a no-op — dropping it
