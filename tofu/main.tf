@@ -198,6 +198,18 @@ module "vault_k8s_wi" {
         sub = "system:serviceaccount:traefik:traefik-certs"
       }
     }
+
+    "k8s-raft-snapshotter" = {
+      # The nightly Vault raft snapshot CronJob (k8s/vault-snapshot.yaml): the k3s
+      # successor of the Nomad cluster-config-snapshotter's vault group. The policy
+      # allows only sys/storage/raft/snapshot, and the role is pinned to the one
+      # ServiceAccount the CronJob runs as; it reads no KV.
+      owned_policies = ["k8s-raft-snapshots.hcl"]
+      token_policies = []
+      bound_claims = {
+        sub = "system:serviceaccount:vault-snapshot:vault-snapshot"
+      }
+    }
   }
 }
 

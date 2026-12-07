@@ -557,3 +557,39 @@ with different token` and still **exits 0**. (That refusal is also the proof tha
    of the snapshot.
 
 Source: the k3s `etcd-snapshot` documentation, which describes the same procedure.
+
+## Vault raft snapshots: where they are, and restoring one
+
+**Where they are.** A nightly snapshot at 03:12 (New York time) is written to
+`/clusterdata/vault-snapshots/vault-<timestamp>.snap`, mode 600, kept 30 days. It is
+taken by the `vault-snapshot` CronJob on k3s (`k8s/vault-snapshot.yaml`; it replaced
+the `vault` group of the Nomad `cluster-config-snapshotter` job, so the directory is
+one continuous series). The job verifies each snapshot with `vault operator raft
+snapshot inspect` before keeping it, and refuses to write unless the destination is the
+NFS share. **Filename times are UTC for the k3s job** (`T081201` is 03:12 in New York in
+winter), whereas the old Nomad job stamped local time (`T024200` is 02:42 local). Both
+sort correctly day by day, and the 30-day prune uses file modification time, so the mix
+is harmless; it only matters if you read a name as a wall-clock time.
+
+**Is it alive?** The `K3sVaultSnapshotStale` alert fires if there has been no successful
+run in 26 hours. By hand: `kubectl -n vault-snapshot get cronjob,jobs`, and read the log
+of the latest job. To take one now, outside the schedule:
+
+```bash
+kubectl -n vault-snapshot create job --from=cronjob/vault-snapshot manual-$(date +%s)
+```
+
+**Check a file** without touching any cluster: `vault operator raft snapshot inspect
+<file>`.
+
+**Restore.** **Not rehearsed**: a real restore cannot be tried safely, because it
+replaces the whole Vault state. Read the Vault documentation for `vault operator raft
+snapshot restore` before relying on this. In outline: on the active node of a running,
+unsealed cluster, `vault operator raft snapshot restore <file>` rewinds Vault to the
+snapshot's moment (everything written since is lost). Vault seals with GCP KMS here
+(`os/etc/vault.d/vault.hcl.j2`), and the snapshot is protected by the barrier key that
+KMS key wraps, so a restore onto a **rebuilt** cluster needs that KMS key and the
+recovery keys, and may need `-force`. Keep them somewhere that does not depend on
+Vault itself. Nothing but a restore from a snapshot can bring back Vault-only
+state (the PKI roots and intermediates, the SSH CA, KV secrets), which is why this is
+the one backup that is checked by an alert.

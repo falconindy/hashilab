@@ -987,6 +987,24 @@ job "monitoring" {
                     summary: "Cilium has failing controllers on {{ $labels.node }}"
                     description: "One or more of the agent's background controllers has been failing for 10 minutes."
 
+                # --- backups ---
+                - alert: K3sVaultSnapshotStale
+                  # The nightly Vault raft snapshot (k8s/vault-snapshot.yaml, 03:12).
+                  # Fires when the last SUCCESSFUL run is over 26h old, which covers
+                  # a failing job, a job that never ran and a CronJob someone
+                  # suspended, none of which would otherwise page. `absent` covers
+                  # the CronJob being deleted (or never created).
+                  expr: |
+                    (time() - max(kube_cronjob_status_last_successful_time{namespace="vault-snapshot", cronjob="vault-snapshot"}) > 26 * 3600)
+                    or
+                    absent(kube_cronjob_status_last_successful_time{namespace="vault-snapshot", cronjob="vault-snapshot"})
+                  for: 15m
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "The nightly Vault raft snapshot has not succeeded in over 26 hours"
+                    description: "The vault-snapshot CronJob on k3s has no successful run in the last 26 hours (or does not exist). Vault is the one backup that cannot be reconstructed from manifests. Check `kubectl -n vault-snapshot get jobs` and the logs of the latest one; snapshots land in /clusterdata/vault-snapshots."
+
                 # --- certificates ---
                 - alert: K3sClientCertExpiringSoon
                   # apiserver_client_certificate_expiration_seconds observes the
