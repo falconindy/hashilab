@@ -1,0 +1,57 @@
+#!/bin/bash
+#
+# k3s-snapshot-copy — copy k3s's etcd snapshots to the NAS share, so losing a
+# node doesn't also lose its restore points. k3s keeps only the last few on the
+# node itself (5 by default, one every 12 hours) and nothing anywhere else.
+#
+# The copies hold the cluster's CA private keys, encrypted with a key derived
+# from the server join token. The token (kv/k3s/token in Vault) is deliberately
+# NOT stored alongside them: a snapshot alone is not enough to read the
+# secrets, and a restore needs both. See RUNBOOK.md ("Restore k3s from an etcd
+# snapshot").
+#
+# Env: K3S_SNAPSHOT_SRC, K3S_SNAPSHOT_DEST, K3S_SNAPSHOT_KEEP_DAYS
+set -euo pipefail
+
+src=${K3S_SNAPSHOT_SRC:-/var/lib/rancher/k3s/server/db/snapshots}
+dest=${K3S_SNAPSHOT_DEST:-/clusterdata/k3s-etcd-snapshots/$(hostname -s)}
+keep_days=${K3S_SNAPSHOT_KEEP_DAYS:-30}
+
+# /clusterdata is an automount: touching it triggers the mount. Insist that it
+# really is NFS before writing, so we never fill the local empty mount point.
+stat /clusterdata >/dev/null
+if [[ $(stat -f -c %T /clusterdata) != nfs ]]; then
+  echo "FATAL: /clusterdata is not an NFS mount" >&2
+  exit 1
+fi
+
+install -d -m 0700 "$dest"
+
+tmp=
+trap 'rm -f -- "$tmp"' EXIT
+
+copied=0
+# Skip anything modified in the last two minutes: k3s may still be writing it.
+while IFS= read -r -d '' f; do
+  name=${f##*/}
+  if [[ -f $dest/$name ]] && cmp -s -- "$f" "$dest/$name"; then
+    continue
+  fi
+  # Copy to a temp name, verify, then rename, so a half-written or corrupt
+  # copy is never mistaken for a restore point.
+  tmp=$(mktemp "$dest/.partial.XXXXXX")
+  cp -p -- "$f" "$tmp"
+  if ! cmp -s -- "$f" "$tmp"; then
+    echo "FATAL: copy of $name does not match the original" >&2
+    exit 1
+  fi
+  mv -f -- "$tmp" "$dest/$name"
+  tmp=
+  copied=$((copied + 1))
+done < <(find "$src" -maxdepth 1 -type f -mmin +2 -print0)
+
+# Retention applies to the copies only; k3s prunes its own local ones.
+find "$dest" -maxdepth 1 -type f -mtime "+$keep_days" -delete
+
+kept=$(find "$dest" -maxdepth 1 -type f -not -name '.partial.*' | wc -l)
+echo "k3s-snapshot-copy: copied $copied new snapshot(s) to $dest ($kept kept, ${keep_days}d retention)"

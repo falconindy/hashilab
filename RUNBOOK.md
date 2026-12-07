@@ -461,3 +461,76 @@ ssh nomad0.node.home kubectl -n kube-system get pods
 
 `k3s_cluster_cidr`/`k3s_service_cidr` (`inventory/group_vars/k3s_servers.yml`)
 are fixed once the first server has started; changing them means rebuilding.
+
+## Restore k3s from an etcd snapshot
+
+For a lost or corrupted cluster datastore. A restore is disruptive and rewinds
+**all** cluster state to the snapshot's moment, so use it only when the cluster
+cannot be repaired in place. Nomad and Docker on the same hosts are unaffected and
+must keep running.
+
+**Where the snapshots are.** k3s writes one at 00:00 and 12:00 on each server, kept
+locally in `/var/lib/rancher/k3s/server/db/snapshots/` (the last 5). The
+`k3s-snapshot-copy` timer copies them to the NAS at 00:15 and 12:15 into
+`/clusterdata/k3s-etcd-snapshots/<node>/`, root-only, with a 30-day retention.
+Check that it is alive with `systemctl list-timers k3s-snapshot-copy.timer` and
+`journalctl -u k3s-snapshot-copy`. (A freshness alert is planned under Phase 0
+item 0.6; until then nothing pages you if the copy stops.)
+
+**What you need.**
+
+- A snapshot file (a local one, or a copy from the share).
+- The server join token: `vault kv get -field=token kv/k3s/token`. Snapshots hold
+  the cluster CA keys, encrypted with a key derived from this token, so a snapshot
+  alone is not enough to read the secrets and a restore onto a _different_ host
+  needs the token. It is deliberately not stored next to the copies.
+
+**What is lost.** Anything created after the snapshot, including objects applied
+since and Secrets made by hand (for example the dark-launch certificate). The
+manifests in `k8s/` are the source of truth: re-apply them afterwards.
+
+**Steps (three servers; S1 is the one you restore on, S2 and S3 the others).**
+
+1. Stop k3s on **all** servers with `systemctl stop k3s`. The unit uses
+   `KillMode=process`, so this leaves the pods running. This role does not install
+   `k3s-killall.sh` (the upstream installer creates it), so stop the remaining k3s
+   container processes yourself, and **only those**: k3s's container shims run from
+   `/var/lib/rancher/k3s/data/<hash>/bin/`, while Docker's (Nomad's containers) run
+   from `/usr/bin` and must not be touched, so never kill shims by name.
+
+   ```bash
+   killtree() { local p; for p in "$@"; do killtree $(pgrep -P "$p"); kill -9 "$p" 2>/dev/null; done; }
+   killtree $(pgrep -f '/var/lib/rancher/k3s/data/[^/]*/bin/containerd-shim')
+   ps -eo args | grep -c '[k]3s/data/.*containerd-shim'   # expect 0
+   ```
+
+   **Untested:** rehearse this step before relying on it.
+
+2. On S1, restore. The token and settings come from `/etc/rancher/k3s/config.yaml`;
+   add `--token=...` only when restoring onto a different host.
+
+   ```bash
+   k3s server --cluster-reset --cluster-reset-restore-path=<snapshot>
+   ```
+
+   It prints `Managed etcd cluster membership has been reset, restart without
+--cluster-reset flag now.` when done. It also leaves a `reset-flag` file that
+   stops you resetting twice by accident.
+
+3. On S1: `systemctl start k3s`, and wait for it to answer.
+4. On S2 and S3, move the old etcd data aside, then start them **one at a time**,
+   waiting for `kubectl get nodes` to show each Ready before the next. Moving
+   `server/db` also takes that node's local snapshots with it, which is acceptable
+   because of the copies on the share.
+
+   ```bash
+   mv /var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/db.old-$(date +%s)
+   systemctl start k3s
+   ```
+
+5. Verify (`kubectl get nodes`, the Cilium and Traefik pods), then re-apply
+   anything created after the snapshot from `k8s/`. When restoring onto new hosts,
+   also delete the Node objects of hosts that no longer exist, because nodes are part
+   of the snapshot.
+
+Source: the k3s `etcd-snapshot` documentation, which describes the same procedure.

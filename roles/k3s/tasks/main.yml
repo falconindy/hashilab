@@ -99,6 +99,30 @@
     - Reload systemd
     - Flag k3s restart
 
+# k3s keeps only its last few etcd snapshots, on the node itself. Copy them to
+# the NAS share twice a day so a lost node doesn't take its restore points with
+# it. A host-level timer, not a k3s workload, so the copies keep happening while
+# the cluster is down, which is exactly when a restore is wanted.
+- name: Install the etcd snapshot copy script
+  ansible.builtin.copy:
+    src: os/usr/local/bin/k3s-snapshot-copy
+    dest: /usr/local/bin/k3s-snapshot-copy
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the etcd snapshot copy units
+  ansible.builtin.copy:
+    src: "os/etc/systemd/system/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - k3s-snapshot-copy.service
+    - k3s-snapshot-copy.timer
+  notify: Reload systemd
+
 # k3s only creates its data dir on first start, and we write the manifest before
 # that. Create the path ourselves, with the modes k3s itself would use: the
 # server dir holds the cluster's keys and CA, the manifests dir is just config.
@@ -138,4 +162,14 @@
     name: k3s.service
     enabled: true
   # In check mode on a fresh host the unit file above was never written.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# A timer is safe to start here, unlike k3s itself (see above). Needs the units
+# loaded, hence after the handler flush.
+- name: Enable the etcd snapshot copy timer
+  ansible.builtin.systemd_service:
+    name: k3s-snapshot-copy.timer
+    enabled: true
+    state: started
+  # In check mode on a fresh host the units above were never written.
   ignore_errors: "{{ ansible_check_mode }}"

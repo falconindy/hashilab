@@ -1,0 +1,12 @@
+[Unit]
+Description=Copy k3s etcd snapshots to the NAS share after each scheduled snapshot
+
+[Timer]
+# k3s snapshots at 00:00 and 12:00 local time (its default schedule); copy
+# shortly after. Persistent catches up after a reboot or an outage.
+OnCalendar=*-*-* 00,12:15:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=Copy k3s etcd snapshots to the NAS share
+Documentation=file:///usr/local/bin/k3s-snapshot-copy
+After=network-online.target
+RequiresMountsFor=/clusterdata
+ConditionPathExists=/var/lib/rancher/k3s/server/db/snapshots
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/k3s-snapshot-copy
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
