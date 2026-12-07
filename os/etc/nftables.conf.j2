@@ -122,6 +122,16 @@ table inet hashilab {
     # MetalLB's speakers agree which node announces each address over a memberlist
     # (hostNetwork pods, so they use the node addresses).
     meta l4proto { tcp, udp } th dport 7946 ip saddr @k3s_v4 counter accept comment "metallb memberlist"
+    # The Prometheus that stays on Nomad (a container in the Nomad bridge) scrapes
+    # the host-network components by node address: the kubelet, etcd's metrics
+    # listener, the Cilium agent/operator/Hubble, and MetalLB. Pod-IP targets need
+    # no rule (they are forwarded, not input). Each endpoint authenticates or
+    # serves read-only metrics only, as the other scrape ports here do. Two rules
+    # because the source depends on where Prometheus runs relative to the target: on
+    # the same node it arrives from the bridge address, but crossing to another node
+    # its traffic is masqueraded to the node's own address on the way out.
+    tcp dport { 10250, 2381, 9962, 9963, 9964, 9965, 9120 } ip saddr @containers_v4 counter accept comment "k3s metrics (Prometheus in the Nomad bridge, same node)"
+    tcp dport { 2381, 9962, 9963, 9964, 9965, 9120 } ip saddr @k3s_v4 counter accept comment "k3s metrics (Prometheus on another node, masqueraded)"
 {% endif %}
 
     # --- keepalived ---------------------------------------------------------

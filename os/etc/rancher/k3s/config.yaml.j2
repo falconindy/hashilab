@@ -28,6 +28,10 @@ disable:
 
 secrets-encryption: true
 write-kubeconfig-mode: "0640"
+
+# etcd serves its own metrics (leader, fsync latency, db size) on http://<node>:2381,
+# which the etcd alerts in jobs/monitoring.hcl are written against. Off by default.
+etcd-expose-metrics: true
 {% if k3s_oidc_client_id | default('') %}
 
 # kubectl login through pocket-id. Group `k8s-admins` is bound in
