@@ -1,0 +1,250 @@
+#!/bin/bash
+#
+# k3s-restore-rehearsal — prove an etcd snapshot from the off-node copies actually
+# restores, WITHOUT touching the live cluster. It restores the snapshot into a
+# throwaway k3s in a Docker container on THIS machine (API server and datastore only:
+# no kubelet, no containers, no route to the cluster), then compares what came back
+# with the live cluster. It is the rehearsal RUNBOOK.md ("Restore k3s from an etcd
+# snapshot") asks for, and exercises the part that matters on a bad day: a restore
+# onto a *different* host, from the copy on the NAS, with the join token from Vault.
+#
+# What it proves, in order:
+#   1. the copy is readable and the restore completes (cluster-reset);
+#   2. the restored API server comes up and holds the cluster's objects;
+#   3. Secrets decrypt: a live Secret and its restored copy hash the same (the hashes
+#      are compared; no secret value is ever printed or logged);
+#   4. what differs from live is only what was created after the snapshot (listed).
+# With --wrong-token it proves the opposite, that the snapshot alone is useless: the
+# restore must FAIL, which is why the token is kept apart from the copies.
+#
+# Usage:   bin/k3s-restore-rehearsal [--node HOST] [--snapshot FILE|latest]
+#                                    [--wrong-token] [--keep]
+#   --node        which server's copies to take the snapshot from (default
+#                 nomad1.node.home, so the rehearsal never reads the node you
+#                 normally use)
+#   --snapshot    a file name under that node's directory on the share, or `latest`
+#                 (default) for the newest scheduled etcd-snapshot-*
+#   --wrong-token use a made-up token instead of Vault's: expects the restore to fail
+#   --keep        leave the working directory and volume behind for inspection
+#
+# Needs: docker, ssh to the nodes, jq, and for a real run `vault` logged in with
+# access to kv/k3s/token (read in this process only, written to a mode-600 file that
+# is shredded on exit). Env: KUBECTL (default "ssh nomad0.node.home kubectl"),
+# K3S_IMAGE (default rancher/k3s:v1.36.7-k3s1, which must match the cluster's version).
+# Exit status: 0 only if every check passed.
+set -uo pipefail
+
+read -ra kc <<<"${KUBECTL:-ssh nomad0.node.home kubectl}"
+image=${K3S_IMAGE:-rancher/k3s:v1.36.7-k3s1}
+node=nomad1.node.home
+want=latest
+wrong=0
+keep=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    --node) node=$2; shift 2 ;;
+    --snapshot) want=$2; shift 2 ;;
+    --wrong-token) wrong=1; shift ;;
+    --keep) keep=1; shift ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+name=k3s-rehearsal
+vol=k3s-rehearsal-data
+fail=0
+work=$(mktemp -d)
+chmod 700 "$work"
+
+# shellcheck disable=SC2329 # invoked through the EXIT trap
+cleanup() {
+  docker rm -f "$name" "$name-reset" >/dev/null 2>&1 || true
+  if [ "$keep" -eq 0 ]; then
+    docker volume rm "$vol" >/dev/null 2>&1 || true
+    shred -u "$work/token" "$work/token.env" 2>/dev/null
+    rm -rf "$work"
+  else
+    echo "kept: $work and docker volume $vol (the token file is still there; shred it)"
+  fi
+}
+trap cleanup EXIT
+
+ok() { printf '  PASS  %s\n' "$1"; }
+bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
+
+# --- 1. fetch the snapshot copy from the share ----------------------------------------
+dir=/clusterdata/k3s-etcd-snapshots/${node%%.*}
+if [ "$want" = latest ]; then
+  want=$(ssh -o BatchMode=yes "$node" "find $dir -maxdepth 1 -type f -name 'etcd-snapshot-*' -printf '%T@ %f\n' | sort -n | tail -1 | cut -d' ' -f2")
+fi
+case $want in
+  *[!A-Za-z0-9._-]* | "") echo "refusing odd snapshot name: '$want'" >&2; exit 2 ;;
+esac
+echo "snapshot: $node:$dir/$want"
+ssh -o BatchMode=yes "$node" "cat $dir/$want" >"$work/snapshot" || { echo "could not read the snapshot" >&2; exit 2; }
+printf '  copied %s bytes; taken at %s\n' "$(wc -c <"$work/snapshot")" \
+  "$(date -d "@${want##*-}" '+%F %T %Z' 2>/dev/null || echo '?')"
+
+# --- 2. the token ---------------------------------------------------------------------
+umask 077
+if [ "$wrong" -eq 1 ]; then
+  echo "using a MADE-UP token: the restore is expected to fail"
+  printf '%s' "not-the-real-token-$RANDOM$RANDOM" >"$work/token"
+else
+  if ! vault kv get -field=token kv/k3s/token >"$work/token" 2>/dev/null || [ ! -s "$work/token" ]; then
+    echo "could not read kv/k3s/token from Vault (is \`vault login\` current?)" >&2
+    exit 2
+  fi
+fi
+
+# k3s reads the token from K3S_TOKEN (--token-file is NOT honoured on the restore path,
+# which then fails with "server/token does not exist, please pass --token"). An env
+# file keeps it off the command line and out of process listings; it is shredded on exit.
+printf 'K3S_TOKEN=%s\n' "$(cat "$work/token")" >"$work/token.env"
+
+cat >"$work/config.yaml" <<'EOF'
+# The shape of the real servers' config, minus what needs a network or other nodes.
+cluster-init: true
+node-name: rehearsal
+cluster-cidr: 10.42.0.0/16
+service-cidr: 10.43.0.0/16
+flannel-backend: none
+disable-network-policy: true
+disable-kube-proxy: true
+disable:
+  - traefik
+  - servicelb
+secrets-encryption: true
+EOF
+chmod 644 "$work/config.yaml" # the container reads it as a different user than ours
+
+run() { # extra docker args..., then the k3s args after --
+  docker run --privileged --env-file "$work/token.env" -v "$vol:/var/lib/rancher/k3s" \
+    -v "$work:/rehearsal:ro" -v "$work/config.yaml:/etc/rancher/k3s/config.yaml:ro" "$@"
+}
+
+# --- 3. restore -----------------------------------------------------------------------
+echo
+echo "RESTORE (cluster-reset onto an empty data directory):"
+docker volume create "$vol" >/dev/null
+run --name "$name-reset" "$image" server --cluster-reset \
+  --cluster-reset-restore-path=/rehearsal/snapshot \
+  >"$work/reset.log" 2>&1
+reset_rc=$?
+# k3s exits 0 even when the restore FAILED (a wrong token logs an error and shuts down
+# cleanly), so the exit status proves nothing: judge by the log.
+if grep -q 'please pass --token' "$work/reset.log"; then
+  bad "the token never reached k3s ('please pass --token'), so this proves nothing"
+  exit 1
+fi
+if [ "$wrong" -eq 1 ]; then
+  if grep -q 'encrypted with different token' "$work/reset.log"; then
+    ok "the restore was REFUSED with a made-up token, as it must: a snapshot alone is not enough"
+    echo "  (k3s said: $(grep -o 'bootstrap data already found and encrypted with different token' "$work/reset.log" | head -1); its exit status was $reset_rc)"
+    exit 0
+  fi
+  if grep -q 'has been reset' "$work/reset.log"; then
+    bad "the restore SUCCEEDED with a made-up token: the snapshot is readable without the token"
+  else
+    bad "inconclusive: the restore failed, but not with the token error; last lines:"
+    tail -4 "$work/reset.log" | cut -c1-200 | sed 's/^/        /'
+  fi
+  exit 1
+fi
+# k3s reports SUCCESS as an error-level "Shutdown request received" line carrying the
+# message below, so an error-level line is only a failure if it is anything else.
+if grep -q 'membership has been reset' "$work/reset.log" &&
+  ! grep -E 'level=(error|fatal)' "$work/reset.log" | grep -qv 'membership has been reset'; then
+  ok "cluster-reset restored the snapshot (log: 'membership has been reset')"
+else
+  bad "the restore did not complete (exit status $reset_rc, which is unreliable); errors:"
+  grep -E 'level=(error|fatal)' "$work/reset.log" | grep -v 'membership has been reset' | tail -4 | cut -c1-200 | sed 's/^/        /'
+  exit 1
+fi
+
+# --- 4. bring the restored datastore up as an API server -----------------------------
+echo
+echo "RESTORED API SERVER:"
+run -d --name "$name" "$image" server --disable-agent >/dev/null
+up=0
+for _ in $(seq 1 90); do
+  if docker exec "$name" kubectl get --raw /readyz >/dev/null 2>&1; then up=1; break; fi
+  sleep 2
+done
+if [ $up -eq 1 ]; then
+  ok "the restored API server answers /readyz"
+else
+  bad "the restored API server did not become ready; the readiness checks that are not ok:"
+  docker exec "$name" kubectl get --raw '/readyz?verbose' 2>&1 | grep -v '\[+\]' | head -8 | sed 's/^/        /'
+  echo "      last log lines:"
+  docker logs --tail 4 "$name" 2>&1 | cut -c1-200 | sed 's/^/        /'
+  exit 1
+fi
+# Plain `kubectl`: in the rancher/k3s image `k3s kubectl` fails ("unknown command"), while the
+# kubectl symlink works.
+rk() { docker exec "$name" kubectl "$@"; }
+
+if rk get nodes -o name 2>/dev/null | grep -q node/; then
+  ok "it holds the cluster's Node objects ($(rk get nodes -o name | tr '\n' ' '))"
+else
+  bad "no Node objects came back"
+fi
+
+# --- 5. secrets decrypt ---------------------------------------------------------------
+echo
+echo "SECRETS:"
+# The encryption config is part of the bootstrap data in the snapshot. (`k3s
+# secrets-encrypt status` is not used: it inspects per-node state and crashes here, where
+# the nodes in the snapshot are not running.) Only provider NAMES are read, never keys.
+providers=$(docker exec "$name" cat /var/lib/rancher/k3s/server/cred/encryption-config.json 2>/dev/null |
+  jq -r '[.resources[0].providers[] | keys[0]] | join(",")' 2>/dev/null)
+case $providers in
+  "" ) bad "the encryption config did not come back with the snapshot" ;;
+  identity* ) bad "the restored encryption config lists 'identity' first, i.e. plaintext ($providers)" ;;
+  * ) ok "the encryption config is restored, with a real cipher first (providers: $providers)" ;;
+esac
+# Compare a Secret that PREDATES the snapshot and never rotates (the Cilium CA's private
+# key, created at install) between live and restored, by HASH only. A Secret created
+# after the snapshot would not exist in it, and an empty hash would look like a mismatch.
+secret_hash() { # a kubectl command prefix...
+  "$@" -n kube-system get secret cilium-ca -o json 2>/dev/null | jq -r '.data["ca.key"] // empty' | sha256sum | cut -c1-16
+}
+empty=$(printf '' | sha256sum | cut -c1-16)
+sum_live=$(secret_hash "${kc[@]}")
+sum_rest=$(secret_hash docker exec "$name" kubectl)
+if [ "$sum_live" = "$empty" ]; then
+  bad "the live Secret kube-system/cilium-ca could not be read (hash of nothing), so nothing was compared"
+elif [ "$sum_rest" = "$sum_live" ]; then
+  ok "a restored Secret decrypts and matches the live one (kube-system/cilium-ca, hash $sum_rest; value not shown)"
+else
+  bad "the restored Secret does not match live (live $sum_live, restored $sum_rest)"
+fi
+
+# --- 6. what differs from live is only what came later --------------------------------
+echo
+echo "RESTORED vs LIVE (names only):"
+diff_kind() { # label, kubectl-get-args...
+  local label=$1
+  shift
+  "${kc[@]}" get "$@" -o name 2>/dev/null | sort >"$work/live.txt"
+  rk get "$@" -o name 2>/dev/null | sort >"$work/rest.txt"
+  local only_live only_rest
+  only_live=$(comm -23 "$work/live.txt" "$work/rest.txt" | tr '\n' ' ')
+  only_rest=$(comm -13 "$work/live.txt" "$work/rest.txt" | tr '\n' ' ')
+  printf '  %-26s %s in the snapshot' "$label" "$(wc -l <"$work/rest.txt")"
+  [ -n "$only_live" ] && printf '; created since: %s' "$only_live"
+  [ -n "$only_rest" ] && printf '; gone from live: %s' "$only_rest"
+  printf '\n'
+}
+diff_kind "namespaces" namespaces
+diff_kind "deployments" deployments -A
+diff_kind "daemonsets" daemonsets -A
+diff_kind "cilium cluster policies" ciliumclusterwidenetworkpolicies
+diff_kind "cilium policies" ciliumnetworkpolicies -A
+echo "  (anything listed 'created since' was made after the snapshot and is lost on a real"
+echo "   restore: re-apply it from k8s/. 'gone from live' would mean the snapshot has"
+echo "   something the live cluster no longer does.)"
+
+echo
+if [ "$fail" -eq 0 ]; then echo "REHEARSAL PASSED"; else echo "REHEARSAL FAILED ($fail)"; fi
+exit "$fail"

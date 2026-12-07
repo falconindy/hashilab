@@ -504,18 +504,41 @@ manifests in `k8s/` are the source of truth: re-apply them afterwards.
    ps -eo args | grep -c '[k]3s/data/.*containerd-shim'   # expect 0
    ```
 
-   **Untested:** rehearse this step before relying on it.
+   **Still untested:** this stop-and-kill step on real nodes (the restore in step 2 has
+   been rehearsed, this has not).
 
 2. On S1, restore. The token and settings come from `/etc/rancher/k3s/config.yaml`;
-   add `--token=...` only when restoring onto a different host.
+   when restoring onto a different host, give the token as the **`K3S_TOKEN`
+   environment variable** (or `--token=...`). `--token-file` is **not** honoured on
+   this path: the restore fails with `server/token does not exist, please pass
+--token`.
 
    ```bash
-   k3s server --cluster-reset --cluster-reset-restore-path=<snapshot>
+   K3S_TOKEN=... k3s server --cluster-reset --cluster-reset-restore-path=<snapshot>
    ```
 
-   It prints `Managed etcd cluster membership has been reset, restart without
+   It logs `Managed etcd cluster membership has been reset, restart without
 --cluster-reset flag now.` when done. It also leaves a `reset-flag` file that
    stops you resetting twice by accident.
+
+   **Judge it by that log line, never by the exit status.** With the wrong token k3s
+   logs `failed to save bootstrap data: bootstrap data already found and encrypted
+with different token` and still **exits 0**. (That refusal is also the proof that a
+   snapshot alone is useless without the token.)
+
+   `bin/k3s-restore-rehearsal` does this whole step for real, from a share copy, in a
+   throwaway container on your laptop, and checks the result against the live
+   cluster; run it before trusting this procedure and after any k3s upgrade.
+
+   **Last rehearsed: 2026-12-07, passed**, from the 12:00 copy of nomad1's snapshot:
+   the restore completed with the Vault token, the restored API server came up with
+   all three Node objects, the encryption config came back with a real cipher first,
+   and a restored Secret (`kube-system/cilium-ca`) decrypted and matched the live
+   one. The only differences from live were objects created after the snapshot. With a
+   made-up token the restore was refused. Things that will look wrong but are normal
+   in the log: k3s reports a successful reset as an error-level "Shutdown request
+   received" line, and the restored API server logs stale kubelet and metrics
+   addresses from the snapshot, which are harmless until the nodes are back.
 
 3. On S1: `systemctl start k3s`, and wait for it to answer.
 4. On S2 and S3, move the old etcd data aside, then start them **one at a time**,
