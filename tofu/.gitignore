@@ -9,9 +9,12 @@
 *.tfstate
 *.tfstate.*
 
-# Saved plan files can embed secret values from the diff.
+# Saved plan files can embed secret values from the diff, and a plan also carries
+# a snapshot of the prior state. Covers the common `-out` names, including a bare
+# `plan`.
 *.tfplan
 tfplan
+/plan
 
 # Crash logs
 crash.log
