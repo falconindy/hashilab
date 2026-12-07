@@ -1,0 +1,68 @@
+# Read-only access for the Prometheus that stays on Nomad (K3S_MIGRATION.md, item
+# 0.6). It lives outside the cluster on purpose: the observer must not be part of
+# what is being moved. It discovers targets through the Kubernetes API and scrapes
+# them with this ServiceAccount's token.
+#
+# The token is a non-expiring service-account-token Secret (the one kind of
+# long-lived Kubernetes credential still supported), because a Nomad job cannot
+# re-mint a short-lived one. It can only READ: discovery objects and metrics
+# endpoints. It deliberately has no `nodes/proxy`, which would also allow exec on
+# pods through the kubelet; kubelets are scraped directly on 10250 with
+# `nodes/metrics` instead (the host firewall admits the Nomad bridge to that port).
+#
+# After applying, put the token where the Prometheus job reads it (a Vault write,
+# which is yours to run; see jobs/monitoring.hcl):
+#   ssh nomad0.node.home k3s kubectl -n observability get secret prometheus-token \
+#     -o jsonpath='{.data.token}' | base64 -d | vault kv put kv/default/monitoring/k3s token=-
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  namespace: observability
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: prometheus-token
+  namespace: observability
+  annotations:
+    kubernetes.io/service-account.name: prometheus
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prometheus-scrape
+rules:
+  # Service discovery.
+  - apiGroups: [""]
+    resources: [nodes, pods, services, endpoints, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  # Scraping: the API server's own /metrics, and each kubelet's /metrics and
+  # /metrics/cadvisor (authorized as nodes/metrics).
+  - apiGroups: [""]
+    resources: [nodes/metrics]
+    verbs: [get]
+  - nonResourceURLs: [/metrics, /metrics/cadvisor]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus-scrape
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: observability
+roleRef:
+  kind: ClusterRole
+  name: prometheus-scrape
+  apiGroup: rbac.authorization.k8s.io
