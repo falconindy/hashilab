@@ -127,13 +127,13 @@ Nomad OIDC login:
 The Consul ACL layer (Consul provider — needs a Consul **management** token):
 
 - `modules/consul/acl` — the baseline ACL identities, and it **owns the baseline
-  policies** they carry (`policies/*.hcl` — `anonymous` plus the four daemon
+  policies** they carry (`policies/*.hcl` — `anonymous` plus the five daemon
   policies — since nothing outside this module consumes them). Attaches the
   `anonymous` policy to Consul's built-in anonymous token (what an unauthenticated
   request gets under `default_policy = "deny"` — keeps DNS, the dashboard, and
-  Prometheus SD working with no token), and mints the four **non-expiring daemon
+  Prometheus SD working with no token), and mints the five **non-expiring daemon
   tokens** (`consul-agent`, `consul-config-services`, `nomad-agent`,
-  `vault-registration` — the `daemon_token_policy_files` default), stashing each
+  `vault-registration`, plus `consul-sync-catalog` for the k3s catalog sync — the `daemon_token_policy_files` default), stashing each
   in **Vault KV** (`kv/consul/tokens/<name>`) for the Ansible roles to template
   into config.
   Those are always-on daemon identities read once and never renewed, so they must
@@ -526,9 +526,9 @@ What each module manages. Resources marked _bootstrap_ only exist when
 
 ### modules/consul/acl
 
-- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`anonymous` + the four daemon policies)
+- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`anonymous` + the five daemon policies)
 - `consul_acl_token_policy_attachment` — the `anonymous` policy on the built-in anonymous token
-- `consul_acl_token.daemon` — the four non-expiring daemon tokens (`for_each`)
+- `consul_acl_token.daemon` — the five non-expiring daemon tokens (`for_each`)
 - `consul_acl_token_secret_id.daemon` (data) — reads each daemon token's SecretID
 - `vault_kv_secret_v2.daemon` — each token stashed at `kv/consul/tokens/<name>` (`for_each`)
 

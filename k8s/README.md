@@ -134,6 +134,46 @@ addresses, since a pod on another node arrives masqueraded as its node (enforced
 HAProxy: bridge-mode job ports bypass the host firewall). The hubs still authenticate for
 themselves (mosquitto users and ACLs, postgres passwords).
 
+## Showing a k3s service on the dashboard (the Consul catalog sync)
+
+The homelab dashboard reads the Consul catalog, so a service that has moved to k3s
+disappears from it unless the catalog sync (`consul-sync.yaml`) registers it. The sync
+is opt-in per Service, by annotation, and registers only; nothing flows back into
+Kubernetes:
+
+```yaml
+metadata:
+  annotations:
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true,homelabdash.slug=<slug>"
+    # consul.hashicorp.com/service-name: <name>   # only to override the Service's name
+```
+
+The dashboard shows a service that carries the tag `traefik.enable=true` (and not
+`homelabdash.hide`), so the same tags as on the Nomad job carry over. Measured, not assumed:
+
+- **Name and health.** It registers under the Service's plain name, one entry per pod
+  (the pod's address), with the tags plus an extra `k8s`. Its health check mirrors the
+  pod's readiness, with up to ~30 s of lag each way (the sync writes every 30 s). A stopped
+  app (no pods) and a deleted Service are removed, so a dead app does not sit there green.
+- **The tag has side effects.** `traefik.enable=true` also makes CoreDNS answer
+  `<name>.service.home` with the **Nomad** Traefik's addresses for LAN clients and
+  containers, and the Nomad Traefik does **not** route it (it only routes Connect
+  services: `connectByDefault: true` in `jobs/traefik.hcl`), so an unflipped name gets
+  a 404. **A moved service must be flipped** (`consul kv put dns/flip/<name> ...`) to reach
+  the k3s Traefik. Host processes resolve it straight to the pod's address.
+- **Never sync a name the Nomad job still registers.** Two registrations under one name
+  are merged into one service with two instances. The handoff script stops the Nomad job
+  first, so the Nomad entry is gone before the sync's appears.
+- **The token is broad** (it can register any service name, since a moved service keeps
+  its name) and is delivered only to the sync's ServiceAccount.
+
+Gotchas worth keeping, each found by running it: Consul's datacenter here is named
+`global` (Nomad's are `dc1` and `dc2`); a wrong name still lets the sync register but
+every read fails with "No path to datacenter", so it can never clean up. The sync also
+needs Consul's TLS gRPC port, **8503** (plaintext gRPC is off), besides the API on 8501,
+and the nodes' firewall admits 8503 from other nodes' pods only through the k3s node set.
+
 ## Network policy
 
 The Cilium equivalent of the Consul intentions. Every **app** namespace is
@@ -174,6 +214,19 @@ egress: [{ toEndpoints: [{}] }]
 egress:
   - toEntities: [host, remote-node]
     toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+
+# Talking to the Kubernetes API (an operator or controller), and to Consul on the nodes
+# (HTTPS API 8501, TLS gRPC 8503), as the catalog sync does (consul-sync.yaml):
+egress:
+  - toEntities: [kube-apiserver]
+  - toEntities: [host, remote-node]
+    toPorts:
+      [
+        {
+          ports:
+            [{ port: "8501", protocol: TCP }, { port: "8503", protocol: TCP }],
+        },
+      ]
 
 # Prometheus scraping the app's metrics port:
 ingress:
