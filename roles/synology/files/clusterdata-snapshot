@@ -1,0 +1,50 @@
+#!/bin/sh
+#
+# clusterdata-snapshot — the RECURRING counterpart of bin/nas-snapshot: take a read-only
+# Btrfs snapshot of the `clusterdata` share and keep the newest few. It exists so that a
+# bad migration step, a corrupted data directory or a deleted file has a restore point
+# from at most a day ago, with no one having to remember to take one.
+#
+# Installed on the NAS by the `synology` role and run by a DSM Task Scheduler task
+# (Control Panel > Task Scheduler > Create > Scheduled Task > User-defined script, as
+# root, daily). The task's command is just this path:
+#   /usr/local/bin/clusterdata-snapshot
+#
+# It writes into the same hidden directory as bin/nas-snapshot, with names that script
+# accepts, but suffixed `-scheduled`, and it prunes ONLY those: the manual `pre-<app>`
+# snapshots taken before each handoff are never deleted by it. (bin/nas-snapshot prune
+# counts every snapshot, so prefer `bin/nas-snapshot delete <name>` over `prune`.)
+#
+# DSM ships a POSIX sh (busybox ash), so this avoids bashisms and parsing `ls`.
+#
+# Env: SUBVOLUME (/volume1/clusterdata), SNAPSHOT_DIR (/volume1/.clusterdata-snapshots),
+#      KEEP (14, how many scheduled snapshots to keep)
+set -eu
+
+subvol=${SUBVOLUME:-/volume1/clusterdata}
+dir=${SNAPSHOT_DIR:-/volume1/.clusterdata-snapshots}
+keep=${KEEP:-14}
+
+case $keep in
+'' | *[!0-9]*)
+  echo "FATAL: KEEP must be a number" >&2
+  exit 2
+  ;;
+esac
+
+mkdir -p "$dir"
+name=$(date -u +%Y%m%dT%H%M%SZ)-scheduled
+btrfs subvolume snapshot -r "$subvol" "$dir/$name" >/dev/null
+echo "created $dir/$name"
+
+# The glob expands in sorted order, and the names sort by time, so the oldest come first.
+set -- "$dir"/*-scheduled
+total=$#
+i=0
+for snap in "$@"; do
+  i=$((i + 1))
+  if [ $((total - i)) -ge "$keep" ]; then
+    btrfs subvolume delete "$snap" >/dev/null
+    echo "deleted ${snap##*/}"
+  fi
+done

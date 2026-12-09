@@ -66,3 +66,14 @@
     group: consul
     mode: "0600"
   notify: Restart consul
+
+# The recurring clusterdata snapshot (a DSM Task Scheduler task runs this daily as
+# root; the task itself is created in the DSM UI, see RUNBOOK.md). Installing the
+# script here keeps its content in the repo and the DSM task a one-line command.
+- name: Install the recurring clusterdata snapshot script
+  ansible.builtin.copy:
+    src: clusterdata-snapshot
+    dest: /usr/local/bin/clusterdata-snapshot
+    owner: root
+    group: root
+    mode: "0755"

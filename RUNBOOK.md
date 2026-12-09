@@ -596,3 +596,30 @@ recovery keys, and may need `-force`. Keep them somewhere that does not depend o
 Vault itself. Nothing but a restore from a snapshot can bring back Vault-only
 state (the PKI roots and intermediates, the SSH CA, KV secrets), which is why this is
 the one backup that is checked by an alert.
+
+## NAS snapshots of the `clusterdata` share
+
+Every stateful service's data lives on the share, so a Btrfs snapshot of it is the
+restore point for a bad migration step, a corrupted data directory or a deleted file.
+Two kinds, in one hidden directory on the NAS (`/volume1/.clusterdata-snapshots`, not
+exported over NFS):
+
+- **Before a handoff:** `bin/nas-snapshot create pre-<app>` (`bin/k8s-handoff --snapshot`
+  does it). These are never deleted automatically.
+- **Recurring:** the script `/usr/local/bin/clusterdata-snapshot`, installed on the NAS
+  by the `synology` role, takes one every day and keeps the newest 14. Its snapshots
+  are named `<timestamp>-scheduled`, and it prunes only those. It is run by a DSM Task
+  Scheduler task, which is **created by hand in the DSM UI** (the task registry is
+  DSM's own): Control Panel > Task Scheduler > Create > Scheduled Task > User-defined
+  script, user `root`, schedule daily (for example 01:00), and in the Task Settings the
+  command is just `/usr/local/bin/clusterdata-snapshot`. Tick "Send run details by email"
+  if you want to hear about failures.
+
+Check it ran: `bin/nas-snapshot list` shows a fresh `-scheduled` entry each day. Prefer
+`bin/nas-snapshot delete <name>` over `prune`, because `prune` counts every snapshot,
+manual ones included.
+
+**Restore one service's data from a snapshot.** Nothing restores automatically. Stop
+the service (`bin/k8s-handoff` or `nomad job stop`), then on the NAS copy its
+directory out of the snapshot over the live one (snapshots are read-only and at
+`/volume1/.clusterdata-snapshots/<name>/<service>/`), and start it again.
