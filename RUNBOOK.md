@@ -623,7 +623,13 @@ exported over NFS):
   DSM's own): Control Panel > Task Scheduler > Create > Scheduled Task > User-defined
   script, user `root`, schedule daily (for example 01:00), and in the Task Settings the
   command is just `/usr/local/bin/clusterdata-snapshot`. Tick "Send run details by email"
-  if you want to hear about failures.
+  if you want to hear about failures. **DSM runs the task as the account that created it
+  (`nasty`), whatever the "User" field says**, and a Btrfs snapshot needs root, so the
+  script re-runs itself through `sudo -n` (the same sudo `bin/nas-snapshot` uses). It
+  also tolerates the scheduler closing its stdout, which would otherwise mark a good
+  snapshot as `Error(1)`. Both were found by running the real task, not by testing the
+  script alone: `sudo synoschedtask --run id=<id> check_time=0 check_status=0` runs it
+  now, and `sudo synoschedtask --get id=<id>` shows `Status: [Success]`.
 
 Check it ran: `bin/nas-snapshot list` shows a fresh `-scheduled` entry each day. Prefer
 `bin/nas-snapshot delete <name>` over `prune`, because `prune` counts every snapshot,
