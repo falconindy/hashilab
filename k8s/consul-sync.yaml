@@ -46,7 +46,11 @@ spec:
         - ports:
             - { port: "8501", protocol: TCP } # the HTTP API
             - { port: "8503", protocol: TCP } # the TLS gRPC port, which it also needs
+    # The entity is the nodes' own addresses, so without a port it would be any port.
     - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
 ---
 apiVersion: v1
 kind: ServiceAccount

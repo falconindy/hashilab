@@ -117,6 +117,14 @@ table inet hashilab {
     # they arrive from the pod CIDR, not from a node IP.
     tcp dport 10250 ip saddr {{ k3s_cluster_cidr }} counter accept comment "kubelet (pods)"
     tcp dport 4244 ip saddr {{ k3s_cluster_cidr }} counter accept comment "hubble peer (pods)"
+    # Cilium's DNS proxy (on for any pod whose policy uses `toFQDNs` or `rules.dns`)
+    # redirects the pod's lookup to a socket on the node, so it is INPUT traffic here,
+    # addressed to the resolver's pod IP, with Cilium's to-proxy mark (0x200 under
+    # mask 0xf00). Without this the lookup is silently dropped and the pod has no DNS.
+    # The resolver's answer comes back the same way (source port 53, to the proxy).
+    # Narrow on purpose: pod addresses, port 53 only, and only packets Cilium marked.
+    meta l4proto { tcp, udp } th dport 53 ip saddr {{ k3s_cluster_cidr }} meta mark & 0x0f00 == 0x0200 counter accept comment "cilium dns proxy (pod query)"
+    meta l4proto { tcp, udp } th sport 53 ip saddr {{ k3s_cluster_cidr }} ip daddr {{ k3s_cluster_cidr }} meta mark & 0x0f00 == 0x0200 counter accept comment "cilium dns proxy (resolver answer)"
     udp dport 8472 ip saddr @k3s_v4 counter accept comment "cilium vxlan"
     tcp dport { 4240, 4244 } ip saddr @k3s_v4 counter accept comment "cilium health, hubble peers"
     # MetalLB's speakers agree which node announces each address over a memberlist
