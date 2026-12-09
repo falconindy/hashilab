@@ -200,7 +200,7 @@ module "vault_k8s_wi" {
     }
 
     "k8s-consul-sync" = {
-      # The k3s Consul catalog sync (k8s/consul-sync.yaml) fetches its Consul ACL token
+      # The k3s Consul catalog sync (k8s/platform/consul-sync/consul-sync.yaml) fetches its Consul ACL token
       # through the Vault Secrets Operator. The policy allows reading that one KV path;
       # the role is pinned to the one ServiceAccount the sync runs as.
       owned_policies = ["k8s-consul-sync.hcl"]
@@ -211,7 +211,7 @@ module "vault_k8s_wi" {
     }
 
     "k8s-raft-snapshotter" = {
-      # The nightly Vault raft snapshot CronJob (k8s/vault-snapshot.yaml): the k3s
+      # The nightly Vault raft snapshot CronJob (k8s/platform/vault-snapshot/vault-snapshot.yaml): the k3s
       # successor of the Nomad cluster-config-snapshotter's vault group. The policy
       # allows only sys/storage/raft/snapshot, and the role is pinned to the one
       # ServiceAccount the CronJob runs as; it reads no KV.

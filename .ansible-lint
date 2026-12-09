@@ -1,0 +1,5 @@
+# ansible-lint scans every YAML file in the repo once it runs, not just Ansible content.
+# k8s/ holds Kubernetes manifests, which prettier formats (its style differs from
+# ansible-lint's yaml rules, e.g. indented sequences), so keep them out of its scope.
+exclude_paths:
+  - k8s/

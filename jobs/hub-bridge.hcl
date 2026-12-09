@@ -30,7 +30,7 @@ job "hub-bridge" {
   # intentions are in tofu), so nothing about the hubs or their existing consumers
   # changes, and the Home Assistant and maramon jobs are not touched. It re-exposes
   # each hub as a TLS listener on a static host port; a small forwarder next to the
-  # pod (k8s/hub-bridge) listens on the loopback port the app already uses and
+  # pod (k8s/platform/hub-bridge) listens on the loopback port the app already uses and
   # speaks TLS to these ports, so apps keep their config unchanged.
   #
   #   hub-bridge.service.home:18883  ->  mosquitto  (MQTT)

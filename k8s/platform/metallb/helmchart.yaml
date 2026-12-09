@@ -1,0 +1,48 @@
+# MetalLB in L2 mode: announces the LoadBalancer addresses the k3s ingress is
+# reached at (K3S_MIGRATION.md, Phase 0 item 0.3), replacing keepalived's floating
+# VIP for the new platform and, later, for the external ingress.
+#
+# Chosen over Cilium's own L2 announcements because those are documented as
+# incompatible with externalTrafficPolicy: Local, and the internal-only allow-list
+# needs Local to see real client IPs (otherwise every client looks like a node and
+# the allow-list silently passes everything). MetalLB's L2 election accounts for
+# traffic policy and active endpoints, so it only announces from a node that has a
+# ready Traefik pod, which is also what keepalived's health script did.
+#
+# Apply the chart first (it installs the CRDs), then pool.yaml:
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/metallb/helmchart.yaml
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/metallb/pool.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: metallb
+  namespace: kube-system
+spec:
+  repo: https://metallb.github.io/metallb
+  chart: metallb
+  version: "0.16.2"
+  targetNamespace: metallb-system
+  createNamespace: true
+  valuesContent: |-
+    # BGP is not used, so skip the FRR-K8s backend the chart enables by default:
+    # privileged routing daemons on every node that L2 mode has no use for.
+    frrk8s:
+      enabled: false
+
+    speaker:
+      # Likewise the speaker's built-in FRR, which is also only for BGP.
+      frr:
+        enabled: false
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+    controller:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi

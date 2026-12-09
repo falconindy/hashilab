@@ -1,0 +1,188 @@
+# The nightly Vault raft snapshot, on k3s (K3S_MIGRATION.md, item 0.9): the successor
+# of the `vault` group in jobs/cluster-config-snapshotter.hcl, so this backup keeps
+# running after Nomad is retired. Same destination and naming as the Nomad job
+# (/clusterdata/vault-snapshots/vault-<timestamp>.snap, mode 600, 30 days kept), so the
+# directory is one continuous series whichever side wrote a file.
+#
+# It logs in to Vault with its own ServiceAccount token (audience `vault`, projected
+# for this pod only) through the jwt-k8s auth method, with the tofu role
+# `k8s-raft-snapshotter`, which can do exactly one thing: read the raft snapshot. It
+# verifies each snapshot before trusting it, and refuses to write unless the
+# destination really is the NFS share (never fills a node's local disk).
+#
+# Runs at 03:12, after the Nomad job's 02:42, so the two never snapshot at once while
+# both exist. Retire the Nomad `vault` group once this has produced a good snapshot
+# on its own schedule.
+#
+# The tofu role must exist first. Apply, then run it once by hand to prove it:
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/vault-snapshot/vault-snapshot.yaml
+#   ssh nomad0.node.home k3s kubectl -n vault-snapshot create job --from=cronjob/vault-snapshot manual-1
+#   ssh nomad0.node.home k3s kubectl -n vault-snapshot logs job/manual-1
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vault-snapshot
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is below.
+    lab.home/network-policy: baseline
+---
+# The only thing it needs: Vault's API on the nodes (it runs on the hosts, so the
+# destination is a node address, i.e. host or remote-node). DNS comes from the
+# baseline. It accepts no inbound connections at all.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-vault
+  namespace: vault-snapshot
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "8200", protocol: TCP }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vault-snapshot
+  namespace: vault-snapshot
+---
+# The home Root CA (public), so the Vault CLI can verify the server's certificate.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: home-ca
+  namespace: vault-snapshot
+data:
+  home.pem: |
+    -----BEGIN CERTIFICATE-----
+    MIIDIDCCAgigAwIBAgIUUx8dnbRuU1+PgjLJe6bSGUIBU+YwDQYJKoZIhvcNAQEL
+    BQAwDzENMAsGA1UEAxMEaG9tZTAeFw0yNTA5MTUyMTMyMDFaFw0zNTA5MTMyMTMy
+    MzFaMA8xDTALBgNVBAMTBGhvbWUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
+    AoIBAQCVXsG2j3D7h7+vIn1KrVE5jWzNxOez2egx2vuMv0w/voW7LAAulYNuPeqI
+    +xrmHuVh1gdW53+BT6Afrx9LDBCoCBYkYb/KlSgzRHBQzck7NXS/FrLVucaLFKgu
+    5YTe62wJuQrAqV9/dzB6sJpM0VcH2dAj3FFu/DA9a2hEuYK0rkIBt9XS2FrJjlM8
+    Sw0aym3gDEi3D07nLRy7By+NlDwbxyivD+F9F71e1I0h1YYFNzYs8AyDcACjEb5w
+    NyJCftr0of8lTnpZAFGdZP6ByIWIzVzpV5Fo43ct34q0UJxOHzzl4e/AExFINo9b
+    Z+HywhnilXZHUf/T8a/jv86yyE79AgMBAAGjdDByMA4GA1UdDwEB/wQEAwIBBjAP
+    BgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRf24fitV0qncRNKQZx5ZrXRKeGHDAf
+    BgNVHSMEGDAWgBRf24fitV0qncRNKQZx5ZrXRKeGHDAPBgNVHREECDAGggRob21l
+    MA0GCSqGSIb3DQEBCwUAA4IBAQAbVQoHC84lQrAbKOsXttBvhP6sw9bweKnQz+Uw
+    S+NpJsv0O5vYRwiqz9NaR0xoqH38fYp6HROfr+GrioKwlimaNsrJu8ifXFqjTBax
+    WsRDyxyLMcjklHckf+ljJMs62YtstFmqzTPjV8l+3GNx7LvPIbWSyARyhZcpUw6b
+    VpxrAP7InZV1saO19T3z6xjf/G6lR54FNamUBFzLkIaqsTxZFjw+JDI8/cZMS7V+
+    /Xof915XGe1M/YyxGxunu/421ZcGY+XV+W3NNO8X1Dtg5l2OQAoDCkNw+Ubvf5Mj
+    Ihtv7mcx/P0T0Z48BqhkBZtCblt4+QolldJBTTngxRPwaEFo
+    -----END CERTIFICATE-----
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vault-snapshot
+  namespace: vault-snapshot
+spec:
+  schedule: "12 3 * * *"
+  timeZone: America/New_York
+  # The Nomad job's prohibit_overlap. A missed start (the cluster was down at 03:12) is
+  # still run if it can start within the hour.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: vault-snapshot
+          # Only the projected audience-`vault` token below is mounted, not the default
+          # API token this pod has no use for.
+          automountServiceAccountToken: false
+          containers:
+            - name: snapshot
+              # The Vault server's own version (v2.2.2), so the CLI matches the API.
+              image: hashicorp/vault:2.2.2
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  umask 077
+
+                  # Refuse to write anywhere but the NFS share: if /clusterdata were not
+                  # mounted on this node, the path would be an empty local directory.
+                  fstype=$(awk '$5 == "/snapshots" { for (i = 1; i <= NF; i++) if ($i == "-") print $(i + 1) }' /proc/self/mountinfo | head -1)
+                  case $fstype in
+                    nfs | nfs4) ;;
+                    *) echo "refusing: /snapshots is '$fstype', not NFS" >&2; exit 1 ;;
+                  esac
+
+                  VAULT_TOKEN=$(vault write -field=token auth/jwt-k8s/login \
+                    role=k8s-raft-snapshotter jwt=@/var/run/secrets/vault/token)
+                  export VAULT_TOKEN
+
+                  out=/snapshots/vault-$(date +%Y%m%dT%H%M%S).snap
+                  echo "Saving snapshot to $out..."
+                  vault operator raft snapshot save "$out"
+
+                  # A snapshot is only a backup if it can be read back. Inspecting it
+                  # checks its integrity offline; a tiny file means it is not whole.
+                  size=$(wc -c < "$out")
+                  if [ "$size" -lt 10000 ]; then
+                    echo "snapshot is only $size bytes: not trusting it" >&2
+                    rm -f "$out"
+                    exit 1
+                  fi
+                  if ! vault operator raft snapshot inspect "$out" >/dev/null; then
+                    echo "snapshot failed its integrity check: removing it" >&2
+                    rm -f "$out"
+                    exit 1
+                  fi
+                  echo "snapshot ok: $size bytes"
+
+                  echo "Deleting any snapshots older than 30 days"
+                  find /snapshots -name 'vault-*.snap' -type f -mtime +30 -exec rm -v {} +
+              env:
+                # The active node, as the Nomad job addresses it: a snapshot must come
+                # from the leader.
+                - {
+                    name: VAULT_ADDR,
+                    value: "https://active.vault.service.home:8200",
+                  }
+                - { name: VAULT_CACERT, value: /etc/home-ca/home.pem }
+                - { name: HOME, value: /tmp }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              securityContext:
+                # Root only because the share's directory is root-owned (as the Nomad
+                # job wrote it); everything else is taken away. Snapshots are mode 600.
+                runAsUser: 0
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - {
+                    name: vault-jwt,
+                    mountPath: /var/run/secrets/vault,
+                    readOnly: true,
+                  }
+                - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
+                - { name: snapshots, mountPath: /snapshots }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: vault-jwt
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      audience: vault
+                      expirationSeconds: 600
+                      path: token
+            - name: home-ca
+              configMap: { name: home-ca }
+            - name: snapshots
+              hostPath: { path: /clusterdata/vault-snapshots, type: Directory }
+            - name: tmp
+              emptyDir: {}

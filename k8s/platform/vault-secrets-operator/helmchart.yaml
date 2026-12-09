@@ -1,0 +1,45 @@
+# Vault Secrets Operator: syncs Vault KV secrets into Kubernetes Secrets, replacing
+# the `vault {}` and `template { secret ... }` blocks of the Nomad jobs
+# (K3S_MIGRATION.md, Phase 0 item 0.2). The Vault side is
+# tofu/modules/vault/k8s-wi (the jwt-k8s auth method); apply that first or logins
+# fail.
+#
+# Before applying, create the CA Secret the shared connection verifies Vault with.
+# It is the public home CA chain, which every node already holds (the Secret must
+# carry it as `ca.crt`):
+#   ssh nomad0.node.home 'k3s kubectl create namespace vault-secrets-operator-system'
+#   ssh nomad0.node.home 'k3s kubectl -n vault-secrets-operator-system create secret generic vault-home-ca --from-file=ca.crt=/etc/ssl/certs/home.pem'
+# Then:
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/vault-secrets-operator/helmchart.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: vault-secrets-operator
+  namespace: kube-system
+spec:
+  repo: https://helm.releases.hashicorp.com
+  chart: vault-secrets-operator
+  version: "1.6.2"
+  targetNamespace: vault-secrets-operator-system
+  createNamespace: true
+  valuesContent: |-
+    # One shared connection to Vault, named `default` in the operator's namespace.
+    # Every app namespace's VaultAuth points at it with
+    # `vaultConnectionRef: vault-secrets-operator-system/default`. Vault's server
+    # certificate is signed by the home CA, hence the CA Secret above.
+    defaultVaultConnection:
+      enabled: true
+      address: https://vault.service.home:8200
+      caCertSecret: vault-home-ca
+      skipTLSVerify: false
+
+    # Redundancy mirrors Nomad, which has no equivalent here: one replica.
+    controller:
+      replicas: 1
+      manager:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 128Mi

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# k8s-netpol-check — prove the network policy baseline (k8s/network-policy) really
+# k8s-netpol-check — prove the network policy baseline (k8s/platform/network-policy) really
 # denies, and that the allow patterns in k8s/README.md open exactly what they say and
 # nothing more. Creates two throwaway namespaces, runs a matrix of flows from real
 # pods, prints PASS/FAIL per flow, and deletes the namespaces. It changes nothing
@@ -15,7 +15,7 @@
 # Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"),
 #      NODES (default "nomad0.node.home nomad1.node.home nomad2.node.home")
 #
-# Needs: the baseline applied (kubectl apply -f k8s/network-policy/baseline.yaml).
+# Needs: the baseline applied (kubectl apply -f k8s/platform/network-policy/baseline.yaml).
 # Exit status is the number of failed checks.
 set -uo pipefail
 
@@ -78,7 +78,7 @@ if k get namespace "$in" >/dev/null 2>&1 || k get namespace "$out" >/dev/null 2>
   exit 2
 fi
 if ! k get ccnp baseline-default-deny >/dev/null 2>&1; then
-  echo "the baseline is not applied: ${kc[*]} apply -f k8s/network-policy/baseline.yaml" >&2
+  echo "the baseline is not applied: ${kc[*]} apply -f k8s/platform/network-policy/baseline.yaml" >&2
   exit 2
 fi
 

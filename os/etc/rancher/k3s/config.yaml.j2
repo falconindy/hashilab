@@ -35,7 +35,7 @@ etcd-expose-metrics: true
 {% if k3s_oidc_client_id | default('') %}
 
 # kubectl login through pocket-id. Group `k8s-admins` is bound in
-# k8s/rbac/oidc-admins.yaml. The issuer must match the token's `iss` exactly.
+# k8s/platform/rbac/oidc-admins.yaml. The issuer must match the token's `iss` exactly.
 # Every entry is quoted: the prefixes end in a colon, which unquoted YAML reads as a
 # mapping key, not as part of the string.
 kube-apiserver-arg:

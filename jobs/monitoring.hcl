@@ -122,7 +122,7 @@ job "monitoring" {
             takes one api_server per discovery entry, so every k3s job lists all
             three: if one is down the others keep discovering, and the duplicate
             targets collapse because their final label sets are identical. The
-            credential is a read-only ServiceAccount token (k8s/observability/
+            credential is a read-only ServiceAccount token (k8s/platform/observability/
             access.yaml) delivered from Vault below; the CA is the cluster's.
           */ -}}
           {{- define "k3s_sd_node" }}
@@ -593,7 +593,7 @@ job "monitoring" {
       }
 
       # The read-only ServiceAccount token the k3s scrape jobs authenticate with
-      # (k8s/observability/access.yaml). No trailing newline, and it lives in
+      # (k8s/platform/observability/access.yaml). No trailing newline, and it lives in
       # secrets/ (mode 0600 inside the task), mounted at /secrets. If the Vault
       # secret is missing the task waits rather than starting with an empty one.
       template {
@@ -989,7 +989,7 @@ job "monitoring" {
 
                 # --- backups ---
                 - alert: K3sVaultSnapshotStale
-                  # The nightly Vault raft snapshot (k8s/vault-snapshot.yaml, 03:12).
+                  # The nightly Vault raft snapshot (k8s/platform/vault-snapshot/vault-snapshot.yaml, 03:12).
                   # Fires when the last SUCCESSFUL run is over 26h old, which covers
                   # a failing job, a job that never ran and a CronJob someone
                   # suspended, none of which would otherwise page. `absent` covers
@@ -1024,7 +1024,7 @@ job "monitoring" {
 
                 # The k3s Traefik's wildcard is issued by the Vault Secrets
                 # Operator, which renews at 10d left (expiryOffset in
-                # k8s/traefik-internal/certificate.yaml), like Nomad's pkiCert.
+                # k8s/platform/traefik-internal/certificate.yaml), like Nomad's pkiCert.
                 # Same threshold and same "take the newest serial" reasoning as
                 # InternalWildcardCertExpiringSoon.
                 - alert: K3sInternalWildcardCertExpiringSoon

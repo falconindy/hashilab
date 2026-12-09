@@ -1,0 +1,25 @@
+# Lets pods resolve the `home` and `consul` zones (vault.service.home,
+# docker-registry.service.home, <app>.service.home, ...). k3s's own CoreDNS only
+# knows cluster.local and forwards everything else to the node's upstream, which
+# has no idea what `.home` is. k3s imports any `*.server` key in this ConfigMap into
+# its Corefile.
+#
+# They are forwarded to the same LAN resolvers DHCP hands to every client (the
+# Nomad CoreDNS on nomad0-2), so pods see exactly the names clients see, including
+# the per-service rewrites to Traefik. K3S_MIGRATION.md, Phase 0 item 0.4.
+#
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/coredns-custom/coredns-custom.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  home.server: |
+    home:53 consul:53 {
+        errors
+        cache 30
+        forward . 10.0.100.100 10.0.100.101 10.0.100.102 {
+            health_check 5s
+        }
+    }

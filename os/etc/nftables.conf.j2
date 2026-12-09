@@ -140,7 +140,7 @@ table inet hashilab {
     # its traffic is masqueraded to the node's own address on the way out.
     tcp dport { 10250, 2381, 9962, 9963, 9964, 9965, 9120 } ip saddr @containers_v4 counter accept comment "k3s metrics (Prometheus in the Nomad bridge, same node)"
     tcp dport { 2381, 9962, 9963, 9964, 9965, 9120 } ip saddr @k3s_v4 counter accept comment "k3s metrics (Prometheus on another node, masqueraded)"
-    # The Consul catalog sync (k8s/consul-sync.yaml) talks to Consul's TLS gRPC port as
+    # The Consul catalog sync (k8s/platform/consul-sync/consul-sync.yaml) talks to Consul's TLS gRPC port as
     # well as its HTTPS API. The rule for 8503 above admits only the container ranges, so
     # a pod on the same node as the server reaches it, but a pod on another node arrives
     # masqueraded to its node's address and would be refused. Same masquerade pattern as

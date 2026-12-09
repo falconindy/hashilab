@@ -119,7 +119,7 @@ job "coredns" {
             {{- end }}
 
             # What a flipped name is rewritten to (above) is answered here, with the
-            # k3s ingress's MetalLB address (k8s/metallb/pool.yaml). A short TTL so
+            # k3s ingress's MetalLB address (k8s/platform/metallb/pool.yaml). A short TTL so
             # an undo takes effect in seconds. The second block gives every other
             # query type (AAAA, HTTPS, ...) an empty "no data" answer rather than
             # letting it fall through to Consul, which would say NXDOMAIN for this

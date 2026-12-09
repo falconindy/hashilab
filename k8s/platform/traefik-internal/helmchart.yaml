@@ -1,0 +1,136 @@
+# Internal Traefik on k3s: a "dark launch" next to the Nomad one. Nothing here
+# touches DNS or the existing proxy; it is reachable only on this node's
+# NodePorts (30080/30443) until we deliberately move a hostname over.
+#
+# Apply in this order (the chart ships the CRDs the other files need):
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/helmchart.yaml
+#   ssh nomad0.node.home k3s kubectl -n traefik rollout status deploy/traefik-internal
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/config.yaml
+#   (the tofu role k8s-traefik-certs must exist first; see certificate.yaml)
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/certificate.yaml
+#   ssh nomad0.node.home k3s kubectl -n traefik get secret service-home-wildcard
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/tls.yaml
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/apps/static-www/route.yaml
+#
+# Test without changing DNS. The certificate is the real *.service.home one from
+# Vault, so verify it properly (no -k) against the home CA. With strict SNI there
+# is no fallback cert, so only names under *.service.home are answered:
+#   curl --cacert /etc/ssl/certs/home.pem --resolve d.service.home:443:10.0.100.200 https://d.service.home/
+# Or per node, on the NodePort:
+#   curl --cacert /etc/ssl/certs/home.pem --resolve d.service.home:30443:<node ip> https://d.service.home:30443/
+# <node ip> must be a node that runs a Traefik pod: externalTrafficPolicy Local
+# means the NodePort only answers where a pod is (two pods, so two of the three
+# nodes). Find them with: kubectl -n traefik get pods -o wide
+#
+# Mirrors jobs/traefik.hcl. Deliberate differences: no Consul catalog provider or
+# Connect (routes are IngressRoute CRDs), one replica, and a NodePort instead of
+# static host ports 80/443.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: traefik-internal
+  namespace: kube-system
+spec:
+  repo: https://traefik.github.io/charts
+  chart: traefik
+  # Chart 43.1.0 ships Traefik v3.8.0, the version jobs/traefik.hcl runs.
+  version: "43.1.0"
+  targetNamespace: traefik
+  createNamespace: true
+  valuesContent: |-
+    # Redundancy mirrors jobs/traefik.hcl, the only job that declares any: two
+    # instances (count = 2), always on different nodes (there, the static ports
+    # 80/443 forced that; here a required anti-affinity does), rolled one at a
+    # time with a 10s health gate (update { max_parallel = 1, min_healthy_time =
+    # "10s" }). Nomad's `auto_revert` has no Deployment equivalent: a bad rollout
+    # stalls, and `kubectl rollout undo` is the manual revert. Everything else
+    # keeps Nomad's count of one, so don't add replicas elsewhere "just because".
+    deployment:
+      replicas: 2
+      minReadySeconds: 10
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+                app.kubernetes.io/instance: traefik-internal-traefik
+            topologyKey: kubernetes.io/hostname
+
+    # Routes are IngressRoute CRDs (like the Consul tags they replace, one
+    # object per app). Plain Ingress objects and the Gateway API are off so there
+    # is exactly one way to expose something.
+    providers:
+      kubernetesCRD:
+        enabled: true
+        allowCrossNamespace: false
+      kubernetesIngress:
+        enabled: false
+    ingressClass:
+      enabled: false
+
+    api:
+      dashboard: true
+      insecure: false
+
+    # JSON access logs on stdout, same fields as the Nomad job, so the Vector
+    # `traefik_access` parser keeps working once the log source is k8s pods.
+    accessLog:
+      enabled: true
+      format: json
+      fields:
+        names:
+          StartUTC: drop
+
+    # Same label set as the Nomad instance, so existing queries still match.
+    metrics:
+      prometheus:
+        addEntryPointsLabels: true
+        addRoutersLabels: true
+
+    # Entrypoint-level middlewares apply to every route, like the `http.middlewares`
+    # lists in jobs/traefik.hcl. They are defined in config.yaml (namespace
+    # traefik), hence the `traefik-<name>@kubernetescrd` form.
+    ports:
+      web:
+        nodePort: 30080
+        http:
+          middlewares:
+            - traefik-internal-only@kubernetescrd
+      websecure:
+        nodePort: 30443
+        http:
+          aliasHeadersStrategy: reject
+          middlewares:
+            - traefik-internal-only@kubernetescrd
+            - traefik-securedheaders@kubernetescrd
+          # TLS options come from the TLSOption named `default` (config.yaml),
+          # not from here: an entrypoint-level option is ignored per handshake.
+          tls:
+            enabled: true
+
+    # A LoadBalancer address announced by MetalLB (k8s/platform/metallb), with the Local
+    # policy: the pod sees the real client address, which the internal-only
+    # allow-list depends on (the default Cluster policy would SNAT it to a node IP,
+    # and the allow-list would then pass every client). MetalLB only announces from
+    # a node that has a ready Traefik pod, which is why it is used here and not
+    # Cilium's L2 announcements (documented as incompatible with Local). The
+    # NodePorts above stay, so the earlier test URLs keep working.
+    service:
+      annotations:
+        metallb.io/loadBalancerIPs: 10.0.100.200
+      spec:
+        type: LoadBalancer
+        externalTrafficPolicy: Local
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        memory: 128Mi

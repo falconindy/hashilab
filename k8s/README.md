@@ -5,16 +5,32 @@ follows, so each phase doesn't reinvent them.
 
 ## Layout and applying
 
-One file or directory per app. Always `--dry-run=server` first. Files that need CRDs
-from a chart (Traefik `IngressRoute`, cert-manager `Certificate`) are applied after
-that chart.
+One directory per deployable unit (the thing you apply and roll back together), in one
+of two tiers. The tier is not a namespace and not a label; it is whether the unit
+replaces a Nomad job:
+
+- `apps/<name>/` has a Nomad job it replaces and moves over with `bin/k8s-handoff`.
+  It lives in a `lab.home/network-policy: baseline` namespace and is committed at
+  `replicas: 0` until its handoff. Every app has the same files: `workload.yaml`
+  (Namespace, Deployment, Service), `policy.yaml` (its allow rules, applied BEFORE
+  the namespace carries the baseline label) and `route.yaml` (the Traefik route).
+  Add `pvc`/`secret` files beside them only if the app needs them.
+- `platform/<name>/` is everything the cluster runs for itself: charts (`helmchart.yaml`),
+  the network policy baseline, RBAC, observability, the catalog sync, Headlamp, the
+  hub bridge. These live in namespaces the baseline leaves alone, and nothing hands
+  them off. A unit with one manifest names the file after the unit.
+
+A `HelmChart` object lives in `kube-system` wherever its directory is, so the
+namespace is never the key. Always `--dry-run=server` first. Files that need CRDs from
+a chart (Traefik `IngressRoute`, cert-manager `Certificate`) are applied after that
+chart.
 
 ## Access: kubectl from the laptop
 
 `k8s/kubeconfig.yaml` logs in through pocket-id (passkey) with the `kubectl oidc-login`
 plugin (kubelogin, `kubectl krew install oidc-login`). It holds only public values.
 Access is by pocket-id **group**: members of `k8s-admins` are cluster-admin
-(`k8s/rbac/oidc-admins.yaml`), so adding or removing an admin is done in pocket-id.
+(`k8s/platform/rbac/oidc-admins.yaml`), so adding or removing an admin is done in pocket-id.
 
 ```bash
 export KUBECONFIG=$PWD/k8s/kubeconfig.yaml
@@ -109,7 +125,7 @@ spec:
   destination: { name: <secret-name>, create: true }
 ```
 
-Pods reach `vault.service.home` because `coredns-custom.yaml` forwards the `home`
+Pods reach `vault.service.home` because `platform/coredns-custom/coredns-custom.yaml` forwards the `home`
 and `consul` zones to the LAN resolvers.
 
 ## Reaching the hubs while they are still on Nomad
@@ -137,7 +153,7 @@ themselves (mosquitto users and ACLs, postgres passwords).
 ## Showing a k3s service on the dashboard (the Consul catalog sync)
 
 The homelab dashboard reads the Consul catalog, so a service that has moved to k3s
-disappears from it unless the catalog sync (`consul-sync.yaml`) registers it. The sync
+disappears from it unless the catalog sync (`platform/consul-sync/consul-sync.yaml`) registers it. The sync
 is opt-in per Service, by annotation, and registers only; nothing flows back into
 Kubernetes:
 
@@ -197,7 +213,7 @@ cluster down. Revisit them one at a time, with their own policies.
 The patterns (the `from`/`to` side is what to change):
 
 ```yaml
-# Ingress from a named peer: the Traefik that routes to the app (static-www-policy.yaml).
+# Ingress from a named peer: the Traefik that routes to the app (apps/static-www/policy.yaml).
 ingress:
   - fromEndpoints:
       - matchLabels:
@@ -216,7 +232,7 @@ egress:
     toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
 
 # Talking to the Kubernetes API (an operator or controller), and to Consul on the nodes
-# (HTTPS API 8501, TLS gRPC 8503), as the catalog sync does (consul-sync.yaml):
+# (HTTPS API 8501, TLS gRPC 8503), as the catalog sync does (platform/consul-sync/consul-sync.yaml):
 egress:
   # `kube-apiserver` is the API servers' addresses, which are the nodes' own: always
   # give it the port, or it also opens every other port on those nodes.

@@ -1,0 +1,237 @@
+# Consul catalog sync (K3S_MIGRATION.md, item 0.12, decision 4): registers opted-in
+# Kubernetes Services in the Consul catalog, so services that have moved to k3s stay
+# visible to the homelab dashboard (which reads the catalog and health) and to Consul DNS.
+# SYNC ONLY: no mesh, no sidecars, nothing flows from Consul into Kubernetes.
+#
+# This runs the one binary the official consul chart would run (`consul-k8s-control-plane
+# sync-catalog`, same 2.1.1 as the Consul servers) as a plain Deployment instead of
+# installing the chart. The chart also installs hook Jobs, one of which
+# (`feature-gate-set`, for Consul's AI features) writes to the Consul servers on every
+# install and upgrade, and it renders whenever the chart is pointed at external servers.
+# Nothing here needs that, and a Deployment is trivial to delete when Consul retires.
+#
+# OPT-IN per Service, by annotation (the sync ignores every Service without it):
+#   consul.hashicorp.com/service-sync: "true"
+#   consul.hashicorp.com/service-name: <name>           # optional; default is the Service name
+#   consul.hashicorp.com/service-tags: "traefik.enable=true,homelabdash.slug=<slug>"
+#   consul.hashicorp.com/service-meta-<key>: <value>    # optional
+# The dashboard shows a service when it carries the tag `traefik.enable=true`. READ
+# k8s/README.md ("Showing a k3s service on the dashboard") before using that tag: Nomad's
+# Traefik and CoreDNS also act on it.
+#
+# Needs first (tofu): the Consul token `consul-sync-catalog` and the Vault role
+# `k8s-consul-sync` (commit "Add the Consul token and Vault role for the k3s catalog sync").
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/consul-sync/consul-sync.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: consul-sync
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what the sync may do is below.
+    lab.home/network-policy: baseline
+---
+# Two outbound flows besides DNS: Consul's HTTPS API (it runs on the nodes, so the
+# destination is a node address, host or remote-node) and the Kubernetes API, which it
+# watches for Services. It accepts no inbound connections.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-consul-and-apiserver
+  namespace: consul-sync
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "8501", protocol: TCP } # the HTTP API
+            - { port: "8503", protocol: TCP } # the TLS gRPC port, which it also needs
+    # The entity is the nodes' own addresses, so without a port it would be any port.
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: consul-sync
+  namespace: consul-sync
+---
+# What the chart grants the sync, minus the writes it only needs for the Consul -> k8s
+# direction (disabled here): read Services, their endpoint slices and Ingresses, and get
+# nodes (to find NodePort addresses).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: consul-sync-catalog
+rules:
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: consul-sync-catalog
+subjects:
+  - kind: ServiceAccount
+    name: consul-sync
+    namespace: consul-sync
+roleRef:
+  kind: ClusterRole
+  name: consul-sync-catalog
+  apiGroup: rbac.authorization.k8s.io
+---
+# The home Root CA (public), to verify Consul's certificate.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: home-ca
+  namespace: consul-sync
+data:
+  home.pem: |
+    -----BEGIN CERTIFICATE-----
+    MIIDIDCCAgigAwIBAgIUUx8dnbRuU1+PgjLJe6bSGUIBU+YwDQYJKoZIhvcNAQEL
+    BQAwDzENMAsGA1UEAxMEaG9tZTAeFw0yNTA5MTUyMTMyMDFaFw0zNTA5MTMyMTMy
+    MzFaMA8xDTALBgNVBAMTBGhvbWUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
+    AoIBAQCVXsG2j3D7h7+vIn1KrVE5jWzNxOez2egx2vuMv0w/voW7LAAulYNuPeqI
+    +xrmHuVh1gdW53+BT6Afrx9LDBCoCBYkYb/KlSgzRHBQzck7NXS/FrLVucaLFKgu
+    5YTe62wJuQrAqV9/dzB6sJpM0VcH2dAj3FFu/DA9a2hEuYK0rkIBt9XS2FrJjlM8
+    Sw0aym3gDEi3D07nLRy7By+NlDwbxyivD+F9F71e1I0h1YYFNzYs8AyDcACjEb5w
+    NyJCftr0of8lTnpZAFGdZP6ByIWIzVzpV5Fo43ct34q0UJxOHzzl4e/AExFINo9b
+    Z+HywhnilXZHUf/T8a/jv86yyE79AgMBAAGjdDByMA4GA1UdDwEB/wQEAwIBBjAP
+    BgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRf24fitV0qncRNKQZx5ZrXRKeGHDAf
+    BgNVHSMEGDAWgBRf24fitV0qncRNKQZx5ZrXRKeGHDAPBgNVHREECDAGggRob21l
+    MA0GCSqGSIb3DQEBCwUAA4IBAQAbVQoHC84lQrAbKOsXttBvhP6sw9bweKnQz+Uw
+    S+NpJsv0O5vYRwiqz9NaR0xoqH38fYp6HROfr+GrioKwlimaNsrJu8ifXFqjTBax
+    WsRDyxyLMcjklHckf+ljJMs62YtstFmqzTPjV8l+3GNx7LvPIbWSyARyhZcpUw6b
+    VpxrAP7InZV1saO19T3z6xjf/G6lR54FNamUBFzLkIaqsTxZFjw+JDI8/cZMS7V+
+    /Xof915XGe1M/YyxGxunu/421ZcGY+XV+W3NNO8X1Dtg5l2OQAoDCkNw+Ubvf5Mj
+    Ihtv7mcx/P0T0Z48BqhkBZtCblt4+QolldJBTTngxRPwaEFo
+    -----END CERTIFICATE-----
+---
+# The Consul ACL token, delivered by the Vault Secrets Operator from
+# kv/consul/tokens/consul-sync-catalog with the k8s-consul-sync Vault role (pinned to this
+# ServiceAccount). A rotated token restarts the Deployment, which reads it only at start.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: consul-sync
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-consul-sync
+    serviceAccount: consul-sync
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: consul-sync-token
+  namespace: consul-sync
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: consul/tokens/consul-sync-catalog
+  refreshAfter: 1h
+  destination: { name: consul-sync-token, create: true }
+  rolloutRestartTargets:
+    - { kind: Deployment, name: consul-sync }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: consul-sync
+  namespace: consul-sync
+spec:
+  # One instance: a second would only register the same entries again. A restart costs
+  # a few seconds of stale catalog, not an outage of anything that serves traffic.
+  replicas: 1
+  selector:
+    matchLabels: { app: consul-sync }
+  template:
+    metadata:
+      labels: { app: consul-sync }
+    spec:
+      serviceAccountName: consul-sync
+      containers:
+        - name: sync-catalog
+          # The Consul servers' own version (v2.1.1).
+          image: hashicorp/consul-k8s-control-plane:2.1.1
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              # -k8s-default-sync=false: only Services annotated for it are synced.
+              # -to-k8s=false: nothing is copied from Consul into Kubernetes.
+              # No -add-k8s-namespace-suffix, so a Service keeps its plain name in Consul.
+              exec consul-k8s-control-plane sync-catalog \
+                -log-level=info \
+                -log-json=false \
+                -k8s-default-sync=false \
+                -to-k8s=false \
+                -consul-domain=consul \
+                -allow-k8s-namespace="*" \
+                -deny-k8s-namespace=kube-system \
+                -deny-k8s-namespace=kube-public \
+                -k8s-write-namespace="${NAMESPACE}" \
+                -node-port-sync-type=ExternalFirst \
+                -consul-node-name=k8s-sync
+          env:
+            - { name: CONSUL_ADDRESSES, value: consul.service.home }
+            - { name: CONSUL_HTTP_PORT, value: "8501" }
+            # The connection manager also dials a gRPC port. Unset it is 0 (a refused
+            # connection); and this cluster's Consul has plaintext gRPC off and TLS gRPC
+            # on 8503 (os/etc/consul.d), not the usual 8502.
+            - { name: CONSUL_GRPC_PORT, value: "8503" }
+            # Consul's datacenter here is named `global` (os/etc/consul.d/consul.hcl.j2);
+            # Nomad's are dc1 and dc2. A wrong name still lets the sync REGISTER, but every
+            # read fails with "No path to datacenter", so it cannot clean up after itself.
+            - { name: CONSUL_DATACENTER, value: global }
+            - { name: CONSUL_API_TIMEOUT, value: 5s }
+            - { name: CONSUL_USE_TLS, value: "true" }
+            - { name: CONSUL_CACERT_FILE, value: /consul/tls/ca/home.pem }
+            - { name: CONSUL_TLS_SERVER_NAME, value: consul.service.home }
+            - name: CONSUL_ACL_TOKEN
+              valueFrom:
+                secretKeyRef: { name: consul-sync-token, key: token }
+            - name: NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 8080 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet: { path: /health/ready, port: 8080 }
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
+          volumeMounts:
+            - { name: home-ca, mountPath: /consul/tls/ca, readOnly: true }
+      volumes:
+        - name: home-ca
+          configMap: { name: home-ca }

@@ -1,0 +1,118 @@
+# stirling (Stirling-PDF) on Kubernetes: a port of jobs/stirling.hcl (K3S_MIGRATION.md,
+# Phase 1). The Deployment is committed at `replicas: 0` on purpose: its state lives on
+# the NFS share, so it must never run on both schedulers, and bin/k8s-handoff is what
+# starts it (and stops the Nomad job first):
+#   bin/nas-snapshot create pre-stirling
+#   bin/k8s-handoff to-k3s stirling stirling/stirling --snapshot
+#
+# Mirrors the Nomad job: same image, one replica, the same five directories under
+# /clusterdata/stirling, TZ, and the health path the Nomad check used. Nomad set no
+# `cap_drop` here; the container below drops everything and adds back only what the
+# image's entrypoint needs to start as root and drop to its own user (verified in the
+# rehearsal), which is stricter than the Nomad job.
+#
+# The Service carries the catalog-sync annotation so the dashboard keeps its tile. With
+# no pods (replicas 0) nothing registers, so it cannot collide with the Nomad job's
+# `stirling` entry; the entry appears when the handoff starts the pod. See
+# k8s/README.md, "Showing a k3s service on the dashboard".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stirling
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
+    # stirling-policy.yaml, which must be applied first.
+    lab.home/network-policy: baseline
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stirling
+  namespace: stirling
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: stirling
+  template:
+    metadata:
+      labels:
+        app: stirling
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: server
+          image: stirlingtools/stirling-pdf:3.5.0-ultra-lite
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: TZ
+              value: America/New_York
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+            seccompProfile:
+              type: RuntimeDefault
+          # A Java application: slow to start, so the startup probe gives it up to
+          # 5 minutes before the liveness probe is allowed to restart it.
+          startupProbe:
+            httpGet:
+              path: /api/v1/info/status
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/v1/info/status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /api/v1/info/status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - { name: tessdata, mountPath: /usr/share/tessdata }
+            - { name: configs, mountPath: /configs }
+            - { name: customfiles, mountPath: /customfiles }
+            - { name: logs, mountPath: /logs }
+            - { name: pipeline, mountPath: /pipeline }
+      volumes:
+        - name: tessdata
+          hostPath: { path: /clusterdata/stirling/tessdata, type: Directory }
+        - name: configs
+          hostPath: { path: /clusterdata/stirling/configs, type: Directory }
+        - name: customfiles
+          hostPath: { path: /clusterdata/stirling/customfiles, type: Directory }
+        - name: logs
+          hostPath: { path: /clusterdata/stirling/logs, type: Directory }
+        - name: pipeline
+          hostPath: { path: /clusterdata/stirling/pipeline, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stirling
+  namespace: stirling
+  annotations:
+    # Show the tile on the dashboard: the same tag the Nomad job's service carries.
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: stirling
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
