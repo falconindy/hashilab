@@ -1,0 +1,24 @@
+# Network policy for stirling (K3S_MIGRATION.md, item 0.11): it only needs to be
+# reached by the k3s Traefik. With the namespace's `lab.home/network-policy: baseline`
+# label (k8s/stirling.yaml), everything else is denied both ways: it makes no outbound
+# connections at all (a PDF tool has no reason to). Apply this BEFORE the namespace is
+# labelled, so there is never a moment where the baseline denies what has not been
+# allowed yet:
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/stirling-policy.yaml
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-traefik
+  namespace: stirling
+spec:
+  endpointSelector:
+    matchLabels:
+      app: stirling
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }

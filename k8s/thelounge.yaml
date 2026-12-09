@@ -1,0 +1,98 @@
+# thelounge (a web IRC client) on Kubernetes: a port of jobs/thelounge.hcl
+# (K3S_MIGRATION.md, Phase 1). The Deployment is committed at `replicas: 0` on purpose:
+# its state (configuration, users and message history) lives on the NFS share, and it
+# holds live IRC connections, so two copies would fight over the same nicks and sessions.
+# bin/k8s-handoff is what starts it, after stopping the Nomad job and verifying it is gone:
+#   bin/nas-snapshot create pre-thelounge
+#   bin/k8s-handoff to-k3s thelounge thelounge/thelounge --snapshot
+#
+# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability
+# dropped and no privilege escalation, /clusterdata/thelounge at /var/opt/thelounge.
+#
+# The Consul service is named `irc` (not thelounge), so the Service here is `irc` too:
+# that keeps the hostname irc.service.home and the dashboard tile as they are. The
+# Service carries the catalog-sync annotation; with no pods (replicas 0) nothing
+# registers, so it cannot collide with the Nomad job's `irc` entry, which is gone by
+# the time the handoff starts the pod. See k8s/README.md, "Showing a k3s service on the
+# dashboard".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: thelounge
+  labels:
+    # Default-deny baseline (k8s/network-policy); what this app may do is in
+    # thelounge-policy.yaml, which must be applied first.
+    lab.home/network-policy: baseline
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thelounge
+  namespace: thelounge
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: thelounge
+  template:
+    metadata:
+      labels:
+        app: thelounge
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: server
+          image: ghcr.io/thelounge/thelounge:4.5.2
+          ports:
+            - name: http
+              containerPort: 9000
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - { name: data, mountPath: /var/opt/thelounge }
+      volumes:
+        - name: data
+          hostPath: { path: /clusterdata/thelounge, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: irc
+  namespace: thelounge
+  annotations:
+    # Show the tile on the dashboard: the same tag the Nomad job's service carries.
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: thelounge
+  ports:
+    - name: http
+      port: 9000
+      targetPort: http

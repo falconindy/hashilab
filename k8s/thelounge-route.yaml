@@ -1,0 +1,20 @@
+# Route for thelounge on the internal Traefik: what the `traefik.enable=true` tag on the
+# Nomad job's service (named `irc`) does, so the host is irc.service.home. Safe to apply
+# while the Nomad job still serves irc.service.home: nothing reaches this route until a
+# client addresses the k3s Traefik, i.e. until the name is flipped
+# (`consul kv put dns/flip/irc ...`).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: irc
+  namespace: thelounge
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`irc.service.home`)
+      kind: Rule
+      services:
+        - name: irc
+          port: 9000
+  tls: {}
