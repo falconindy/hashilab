@@ -221,6 +221,19 @@ module "vault_k8s_wi" {
         sub = "system:serviceaccount:vault-snapshot:vault-snapshot"
       }
     }
+
+    "k8s-consul-snapshotter" = {
+      # The nightly Consul snapshot CronJob (k8s/platform/consul-snapshot/consul-snapshot.yaml):
+      # the k3s successor of the Nomad cluster-config-snapshotter's consul group, so
+      # Consul's backup does not depend on Nomad. Consul snapshots need a management
+      # token; the policy allows reading only the short-lived `snapshot` role, and the
+      # role is pinned to the one ServiceAccount the CronJob runs as.
+      owned_policies = ["k8s-consul-snapshots.hcl"]
+      token_policies = []
+      bound_claims = {
+        sub = "system:serviceaccount:consul-snapshot:consul-snapshot"
+      }
+    }
   }
 }
 

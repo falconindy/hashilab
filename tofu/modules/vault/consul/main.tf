@@ -44,3 +44,18 @@ resource "vault_consul_secret_backend_role" "mgmt" {
   name            = "mgmt"
   consul_policies = ["global-management"]
 }
+
+# ── The snapshot role ────────────────────────────────────────────────────────
+# A second management-token role for the unattended Consul snapshot (a CronJob on k3s,
+# K3S_MIGRATION.md item 0.9). `snapshot save` requires a management token and no
+# narrower ACL works, so this role differs from `mgmt` only in how long the token lives:
+# five minutes (the run takes seconds), never renewable past ten. It is a role of its
+# own, not `mgmt`, so the k3s identity that may read it can be reasoned about and
+# revoked separately from the break-glass one that bin/supercow uses.
+resource "vault_consul_secret_backend_role" "snapshot" {
+  backend         = vault_consul_secret_backend.consul.path
+  name            = "snapshot"
+  consul_policies = ["global-management"]
+  ttl             = 300
+  max_ttl         = 600
+}
