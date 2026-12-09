@@ -644,7 +644,10 @@ of the Nomad `cluster-config-snapshotter` job, so the directory is one continuou
 Consul's `snapshot save` needs a **management** token, so each run mints one that lives
 five minutes (ten at most) from the Vault role `consul/creds/snapshot`, through the
 `k8s-consul-snapshotter` Kubernetes-auth role, which only that CronJob's ServiceAccount
-can use. Each snapshot is verified with `consul snapshot inspect` before it is kept.
+can use. It saves with `-stale`, as the Nomad job always did: forwarding to the leader
+through a follower was measured failing about one save in eight (`failed to stream
+snapshot ... unexpected EOF`), the cause unknown. Each snapshot is verified with
+`consul snapshot inspect` before it is kept.
 **Filename times are UTC for the k3s job**, as for the Vault one.
 
 **Is it alive?** The `K3sConsulSnapshotStale` alert fires if there has been no successful
