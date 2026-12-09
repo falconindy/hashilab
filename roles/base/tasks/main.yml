@@ -13,6 +13,17 @@
     name: editor
     path: /usr/bin/vim.basic
 
+# node-exporter (jobs/node-exporter.hcl) reads *.prom files from here, so a timer or
+# script on the host can publish a metric without running a server of its own, e.g.
+# k3s-snapshot-copy's freshness. Writers must rename a finished file into place.
+- name: Create the node-exporter textfile collector directory
+  ansible.builtin.file:
+    state: directory
+    path: /var/lib/node_exporter/textfile_collector
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Create clusterdata mount point
   ansible.builtin.file:
     state: directory

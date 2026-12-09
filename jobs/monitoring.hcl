@@ -1005,6 +1005,26 @@ job "monitoring" {
                     summary: "The nightly Vault raft snapshot has not succeeded in over 26 hours"
                     description: "The vault-snapshot CronJob on k3s has no successful run in the last 26 hours (or does not exist). Vault is the one backup that cannot be reconstructed from manifests. Check `kubectl -n vault-snapshot get jobs` and the logs of the latest one; snapshots land in /clusterdata/vault-snapshots."
 
+                - alert: K3sEtcdSnapshotCopyStale
+                  # k3s snapshots etcd at 00:00 and 12:00 and k3s-snapshot-copy puts each
+                  # on the share at :15 (os/usr/local/bin/k3s-snapshot-copy), publishing the
+                  # newest copy's time through node-exporter's textfile collector. Over 27h
+                  # old means a whole cycle was missed: the timer stopped, the copy fails
+                  # (the share is not mounted), or k3s stopped snapshotting. The value is an
+                  # absolute timestamp, so a dead timer ages into this alert by itself.
+                  # The second half covers the metric being absent or a server missing from
+                  # it (node-exporter not reading the directory, the file never written);
+                  # three is the number of k3s servers.
+                  expr: |
+                    (time() - k3s_etcd_snapshot_copy_newest_timestamp_seconds > 27 * 3600)
+                    or on() ((count(k3s_etcd_snapshot_copy_newest_timestamp_seconds) or vector(0)) < 3)
+                  for: 15m
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "k3s etcd snapshot copies to the share are stale or missing"
+                    description: "A k3s server's newest etcd snapshot copy on the share is over 27 hours old, or fewer than three servers report one. Without the copies, losing a node also loses its restore points. Check `systemctl status k3s-snapshot-copy.timer` and `journalctl -u k3s-snapshot-copy` on the server, and that /clusterdata is mounted."
+
                 # --- certificates ---
                 - alert: K3sClientCertExpiringSoon
                   # apiserver_client_certificate_expiration_seconds observes the

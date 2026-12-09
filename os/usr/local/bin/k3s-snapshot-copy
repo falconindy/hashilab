@@ -55,3 +55,27 @@ find "$dest" -maxdepth 1 -type f -mtime "+$keep_days" -delete
 
 kept=$(find "$dest" -maxdepth 1 -type f -not -name '.partial.*' | wc -l)
 echo "k3s-snapshot-copy: copied $copied new snapshot(s) to $dest ($kept kept, ${keep_days}d retention)"
+
+# Publish how fresh the newest copy is, for the K3sEtcdSnapshotCopyStale alert. It is
+# an ABSOLUTE timestamp (the copy keeps k3s's own mtime), written only after the run
+# got this far, so if the timer stops, the script fails earlier, or k3s stops taking
+# snapshots, the value stops moving and the alert fires as it ages. node-exporter
+# reads *.prom files from this directory; a finished file is renamed into place so it
+# never reads a half-written one. Skipped where the directory does not exist.
+textdir=${K3S_SNAPSHOT_TEXTFILE_DIR:-/var/lib/node_exporter/textfile_collector}
+if [[ -d $textdir ]]; then
+  newest=$(find "$dest" -maxdepth 1 -type f -not -name '.partial.*' -printf '%T@\n' | sort -n | tail -n 1)
+  if [[ -n $newest ]]; then
+    prom=$(mktemp "$textdir/.k3s_snapshot_copy.XXXXXX")
+    cat >"$prom" <<EOF
+# HELP k3s_etcd_snapshot_copy_newest_timestamp_seconds Creation time of the newest etcd snapshot copied to the share.
+# TYPE k3s_etcd_snapshot_copy_newest_timestamp_seconds gauge
+k3s_etcd_snapshot_copy_newest_timestamp_seconds ${newest%.*}
+# HELP k3s_etcd_snapshot_copy_last_run_timestamp_seconds When the copy script last ran to completion.
+# TYPE k3s_etcd_snapshot_copy_last_run_timestamp_seconds gauge
+k3s_etcd_snapshot_copy_last_run_timestamp_seconds $(date +%s)
+EOF
+    chmod 0644 "$prom"
+    mv -f -- "$prom" "$textdir/k3s_snapshot_copy.prom"
+  fi
+fi

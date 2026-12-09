@@ -474,8 +474,11 @@ locally in `/var/lib/rancher/k3s/server/db/snapshots/` (the last 5). The
 `k3s-snapshot-copy` timer copies them to the NAS at 00:15 and 12:15 into
 `/clusterdata/k3s-etcd-snapshots/<node>/`, root-only, with a 30-day retention.
 Check that it is alive with `systemctl list-timers k3s-snapshot-copy.timer` and
-`journalctl -u k3s-snapshot-copy`. (A freshness alert is planned under Phase 0
-item 0.6; until then nothing pages you if the copy stops.)
+`journalctl -u k3s-snapshot-copy`. The script also publishes the newest copy's time
+through node-exporter's textfile collector
+(`/var/lib/node_exporter/textfile_collector/k3s_snapshot_copy.prom`), and the
+`K3sEtcdSnapshotCopyStale` alert fires if any server's newest copy is over 27 hours old
+or fewer than three servers report one.
 
 **What you need.**
 

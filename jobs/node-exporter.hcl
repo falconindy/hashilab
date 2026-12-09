@@ -40,6 +40,9 @@ job "node-exporter" {
         args = [
           "--web.listen-address=:${NOMAD_PORT_metrics}",
           "--path.rootfs=/host",
+          # *.prom files written by host timers (the `base` role creates the directory),
+          # read through the /host bind mount below.
+          "--collector.textfile.directory=/host/var/lib/node_exporter/textfile_collector",
           "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+)($|/)"
         ]
 
