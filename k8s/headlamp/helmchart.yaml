@@ -1,0 +1,72 @@
+# Headlamp: a web UI for the k3s cluster, the closest thing to the Nomad web UI
+# (workloads, pods, logs, events, exec, node and resource views, CRDs including
+# Cilium's and Traefik's).
+#
+# It acts AS THE LOGGED-IN USER: you sign in through pocket-id (the same OIDC client
+# kubectl uses) and Headlamp forwards your token to the API server, so what you can
+# see and do is exactly what RBAC gives you (cluster-admin for the `k8s-admins`
+# group, k8s/rbac/oidc-admins.yaml). Its own service account is deliberately
+# powerless: the chart's default clusterRoleBinding to cluster-admin is turned off,
+# so the pod being compromised yields nothing beyond what it can read to render the
+# login page.
+#
+# One-time prerequisite in pocket-id: add this redirect URI to the existing
+# kubectl OIDC client (the one in k3s_oidc_client_id, a Public Client):
+#     https://headlamp.service.home/oidc-callback
+# The API server accepts one client id, so Headlamp reuses that client rather than
+# getting its own; being public (PKCE), there is no client secret anywhere.
+#
+# Apply in this order (the namespace carries the default-deny label from the start;
+# it is empty, so there is nothing to break, and the policy then opens what Headlamp
+# needs before the chart's pod exists):
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/headlamp/namespace.yaml
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/headlamp/policy.yaml
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/headlamp/helmchart.yaml
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/headlamp/route.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: headlamp
+  namespace: kube-system
+spec:
+  repo: https://kubernetes-sigs.github.io/headlamp/
+  chart: headlamp
+  # Chart 0.45.0 ships Headlamp v0.45.0.
+  version: "0.45.0"
+  targetNamespace: headlamp
+  valuesContent: |-
+    replicaCount: 1
+    config:
+      oidc:
+        clientID: a4e9c885-67db-4a9e-854e-2aff8236d0cd
+        issuerURL: https://id.falconindy.com
+        scopes: "openid,profile,email,groups"
+        callbackURL: https://headlamp.service.home/oidc-callback
+        # Public client: authorization-code flow with PKCE, no client secret.
+        usePKCE: true
+        clientSecret: ""
+    # A dashboard tile, through the Consul catalog sync (k8s/README.md).
+    service:
+      annotations:
+        consul.hashicorp.com/service-sync: "true"
+        consul.hashicorp.com/service-tags: "traefik.enable=true"
+    # The service account must not be cluster-admin: users bring their own token.
+    clusterRoleBinding:
+      create: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 100
+      runAsGroup: 101
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      readOnlyRootFilesystem: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 256Mi

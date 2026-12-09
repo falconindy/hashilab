@@ -1,0 +1,19 @@
+# Route for Headlamp on the internal Traefik: headlamp.service.home. Nothing reaches it
+# until the name is flipped (`consul kv put dns/flip/headlamp ...`), or until a client
+# addresses the k3s Traefik directly (curl --resolve ... 10.0.100.200), which is how it
+# is first tested. This is a NEW name, so there is no Nomad job to hand over from.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: headlamp
+  namespace: headlamp
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`headlamp.service.home`)
+      kind: Rule
+      services:
+        - name: headlamp
+          port: 80
+  tls: {}

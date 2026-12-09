@@ -1,0 +1,49 @@
+# Network policy for Headlamp (K3S_MIGRATION.md, item 0.11). Everything else is denied by
+# the namespace's `lab.home/network-policy: baseline` label.
+#
+#   in:  the k3s Traefik, on Headlamp's port.
+#   out: the Kubernetes API (it forwards each user's own token to it), and pocket-id
+#        for the OIDC token exchange (a back-channel call from the pod, not just the
+#        browser), by NAME and on 443 only, so a compromised pod cannot reach the LAN,
+#        the nodes or other pods. toFQDNs works because the baseline routes all DNS
+#        through Cilium's proxy (its `rules.dns`), which is how the name's addresses
+#        are learned.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: headlamp
+  namespace: headlamp
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: headlamp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "4466", protocol: TCP }
+  egress:
+    # The entity is the API servers' addresses, which are the nodes' own, on EVERY port
+    # unless limited: without the port this would also reach e.g. the Consul API.
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+          rules:
+            dns:
+              - matchName: id.falconindy.com
+    - toFQDNs:
+        - matchName: id.falconindy.com
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }

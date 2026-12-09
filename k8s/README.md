@@ -218,7 +218,10 @@ egress:
 # Talking to the Kubernetes API (an operator or controller), and to Consul on the nodes
 # (HTTPS API 8501, TLS gRPC 8503), as the catalog sync does (consul-sync.yaml):
 egress:
+  # `kube-apiserver` is the API servers' addresses, which are the nodes' own: always
+  # give it the port, or it also opens every other port on those nodes.
   - toEntities: [kube-apiserver]
+    toPorts: [{ ports: [{ port: "6443", protocol: TCP }] }]
   - toEntities: [host, remote-node]
     toPorts:
       [
@@ -227,6 +230,23 @@ egress:
             [{ port: "8501", protocol: TCP }, { port: "8503", protocol: TCP }],
         },
       ]
+
+# Egress to ONE external service by NAME (an OIDC provider, an API), as Headlamp does
+# for pocket-id (headlamp/policy.yaml). Two rules, both needed: the DNS rule makes
+# Cilium proxy this pod's lookups so it learns the name's addresses, and toFQDNs then
+# allows exactly those. The baseline's own plain DNS allow does not interfere.
+egress:
+  - toEndpoints:
+      - matchLabels:
+          "k8s:io.kubernetes.pod.namespace": kube-system
+          "k8s:k8s-app": kube-dns
+    toPorts:
+      - ports: [{ port: "53", protocol: ANY }]
+        rules: { dns: [{ matchName: id.falconindy.com }] }
+  - toFQDNs: [{ matchName: id.falconindy.com }]
+    toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+# This needs the node firewall to admit Cilium's DNS proxy (the "cilium dns proxy" rules
+# in os/etc/nftables.conf.j2); without them every lookup from such a pod times out.
 
 # Prometheus scraping the app's metrics port:
 ingress:

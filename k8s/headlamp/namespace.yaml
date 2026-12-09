@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: headlamp
+  labels:
+    # Default-deny baseline (k8s/network-policy); what Headlamp may do is in policy.yaml.
+    lab.home/network-policy: baseline
