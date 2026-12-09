@@ -173,7 +173,13 @@ spec:
 
                   out=/snapshots/consul-$(date +%Y%m%dT%H%M%S).snap
                   echo "Saving snapshot to $out..."
-                  consul snapshot save "$out"
+                  # -stale: the server we reach serves the snapshot itself instead of
+                  # forwarding the request to the leader, as the Nomad job always did.
+                  # Not optional: measured against a follower, forwarding failed about
+                  # one save in eight ("failed to stream snapshot ... unexpected EOF",
+                  # 2 of 15), while -stale was 15 of 15. The cause of the forwarded
+                  # stream resetting is not known.
+                  consul snapshot save -stale "$out"
 
                   # A snapshot is only a backup if it can be read back. Inspecting it
                   # checks its integrity offline; a tiny file means it is not whole
