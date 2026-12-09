@@ -507,8 +507,18 @@ manifests in `k8s/` are the source of truth: re-apply them afterwards.
    ps -eo args | grep -c '[k]3s/data/.*containerd-shim'   # expect 0
    ```
 
-   **Still untested:** this stop-and-kill step on real nodes (the restore in step 2 has
-   been rehearsed, this has not).
+   **Rehearsed 2026-12-08, passed, on one node (nomad1) of three**, with Nomad's containers
+   running. `systemctl stop k3s` left all 9 k3s shims (and their pods) running, as
+   `KillMode=process` says it will; the snippet above then took the shim count to 0; the
+   60 Docker containers kept the same IDs throughout, and Nomad was untouched. The
+   `containerd` you will still see after the stop is **Docker's** (`/usr/bin/containerd`,
+   started at boot), not k3s's own, which exits with k3s, so there is nothing more of k3s
+   to kill, and never kill containerd by name. After `systemctl start k3s` the node was
+   Ready in about 10 seconds and every pod on it was running again within about two
+   minutes (a few showed `Unknown` for the first moments). What was NOT rehearsed: doing
+   this on all three nodes at once, which is what a restore needs, because that stops the
+   whole cluster; the quorum-safe single-node version above is the part that carried the
+   risk (killing the wrong processes).
 
 2. On S1, restore. The token and settings come from `/etc/rancher/k3s/config.yaml`;
    when restoring onto a different host, give the token as the **`K3S_TOKEN`
