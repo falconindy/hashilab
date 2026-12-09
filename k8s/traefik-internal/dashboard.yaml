@@ -1,0 +1,51 @@
+# The k3s Traefik's own dashboard, at https://traefik-k3s.service.home/dashboard/ (the
+# trailing slash matters). The chart enables the dashboard (`api.dashboard: true`) but,
+# with `api.insecure: false`, Traefik serves it only through a route to `api@internal`,
+# which is this IngressRoute: the same shape as the `api-dashboard` router in
+# jobs/traefik.hcl. It is not under `traefik.service.home`, which stays with the Nomad
+# Traefik until that is retired.
+#
+# Access control is the entrypoint's `internal-only` middleware (helmchart.yaml,
+# config.yaml): LAN clients only, never the 10.0.20.0/24 device VLAN. Nothing here adds
+# or relaxes it.
+#
+# Apply (after the chart's CRDs exist), then flip the name so LAN clients are sent to
+# this Traefik instead of the Nomad one:
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/traefik-internal/dashboard.yaml
+#   consul kv put dns/flip/traefik-k3s "dashboard of the k3s Traefik"   # via bin/supercow
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: dashboard
+  namespace: traefik
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`traefik-k3s.service.home`) && (PathPrefix(`/dashboard`) || PathPrefix(`/api`))
+      kind: Rule
+      services:
+        - name: api@internal
+          kind: TraefikService
+  tls: {}
+---
+# Only here so the dashboard shows a tile: the catalog sync registers a Service under its
+# name, and the route above is not one. Nothing routes to this Service (the route goes
+# to api@internal), but it must exist and select the pods so the entry follows their
+# health. The `homelabdash.uri` tag opens the tile at the dashboard rather than at `/`.
+apiVersion: v1
+kind: Service
+metadata:
+  name: traefik-k3s
+  namespace: traefik
+  annotations:
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true,homelabdash.uri=/dashboard/"
+spec:
+  selector:
+    app.kubernetes.io/name: traefik
+    app.kubernetes.io/instance: traefik-internal-traefik
+  ports:
+    - name: dashboard
+      port: 8080
+      targetPort: traefik
