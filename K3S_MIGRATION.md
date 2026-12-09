@@ -141,6 +141,8 @@ Everything is additive. No service changes.
 
 `static-www` (done in dark launch), `stirling`, `thelounge`. No dependencies other than ingress; persistent state is a single NFS directory each. This phase exists to **prove the machinery** (certificate, DNS flip, NFS volume, Vault auth, rollback) on services nobody depends on. Expected downtime: seconds (flip) to a minute (restart for the stateful two).
 
+**Status: done, 2026-12-08.** `stirling` and `thelounge` (Consul name `irc`) run on k3s, handed off with `bin/k8s-handoff` (a NAS snapshot each) and flipped. The Nomad jobs are stopped, not purged, so `bin/k8s-handoff to-nomad ...` is the rollback. Lessons: a pod's policy that uses `toFQDNs` needs the node firewall to admit Cilium's DNS proxy (the `cilium dns proxy` rules in `os/etc/nftables.conf.j2`), and `toEntities: [kube-apiserver]` must carry a port, because it is the nodes' own addresses. Headlamp (`k8s/headlamp/`) was added alongside as a new service.
+
 ### Phase 2: Media clique (M)
 
 `jackett`, `deluge`, `jellyfin`, `sonarr`, `radarr`. A **closed component**: every edge among them stays inside the clique, and none touches a hub. Shared `/clusterdata/media`. Specifics:
