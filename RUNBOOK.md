@@ -566,8 +566,8 @@ Source: the k3s `etcd-snapshot` documentation, which describes the same procedur
 **Where they are.** A nightly snapshot at 03:12 (New York time) is written to
 `/clusterdata/vault-snapshots/vault-<timestamp>.snap`, mode 600, kept 30 days. It is
 taken by the `vault-snapshot` CronJob on k3s (`k8s/platform/vault-snapshot/vault-snapshot.yaml`; it replaced
-the `vault` group of the Nomad `cluster-config-snapshotter` job, so the directory is
-one continuous series). The job verifies each snapshot with `vault operator raft
+the `vault` group of the Nomad `cluster-config-snapshotter` job, now removed, so the
+directory is one continuous series). The job verifies each snapshot with `vault operator raft
 snapshot inspect` before keeping it, and refuses to write unless the destination is the
 NFS share. **Filename times are UTC for the k3s job** (`T081201` is 03:12 in New York in
 winter), whereas the old Nomad job stamped local time (`T024200` is 02:42 local). Both

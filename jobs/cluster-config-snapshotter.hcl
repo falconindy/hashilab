@@ -1,3 +1,5 @@
+# Consul and Nomad snapshots. Vault's raft snapshot moved to a CronJob on k3s
+# (k8s/platform/vault-snapshot/vault-snapshot.yaml), so it does not depend on Nomad.
 job "cluster-config-snapshotter" {
   datacenters = ["dc1"]
   type        = "batch"
@@ -11,37 +13,6 @@ job "cluster-config-snapshotter" {
   vault {
     env  = true
     role = "raft-snapshotter"
-  }
-
-  group "vault" {
-    task "snapshotter" {
-      driver = "raw_exec"
-
-      config {
-        command = "/bin/sh"
-        args = ["-c", <<-EOF
-            set -e
-
-            out=$(date +/clusterdata/vault-snapshots/vault-%Y%m%dT%H%M%S.snap)
-
-            echo "Saving snapshot to $out..."
-            vault operator raft snapshot save "$out"
-
-            echo "Deleting any snapshots older than 30 days"
-            find /clusterdata/vault-snapshots -name '*.snap' -type f -mtime +30 -exec rm -v {} +
-          EOF
-        ]
-      }
-
-      env {
-        VAULT_ADDR = "https://active.vault.service.home:8200"
-      }
-
-      resources {
-        cpu    = 100
-        memory = 128
-      }
-    }
   }
 
   group "consul" {
