@@ -1,0 +1,235 @@
+# The nightly Consul snapshot, on k3s (K3S_MIGRATION.md, item 0.9): the successor of the
+# `consul` group in jobs/cluster-config-snapshotter.hcl, so Consul's backup keeps running
+# after Nomad is retired (Consul itself stays). Same destination and naming as the Nomad
+# job (/clusterdata/consul-snapshots/consul-<timestamp>.snap, mode 600, 30 days kept), so
+# the directory is one continuous series whichever side wrote a file.
+#
+# Consul's `snapshot save` requires a MANAGEMENT token and nothing narrower works, so this
+# is the most privileged thing on k3s. What bounds it: the token is minted per run from a
+# dedicated Vault role (`consul/creds/snapshot`, five-minute TTL, ten at most), by an init
+# container, through the jwt-k8s auth method, with the tofu role `k8s-consul-snapshotter`
+# that is pinned to THIS ServiceAccount and can read only that one path. The token lives in
+# a memory-backed volume that exists for the length of the run, and the network policy
+# below lets the pod talk to nothing but Vault and Consul.
+#
+# Two containers, because no single official image carries both CLIs: `mint-token` (the
+# Vault CLI) writes the token, `snapshot` (the Consul CLI) uses it, takes the snapshot,
+# verifies it before trusting it, and refuses to write unless the destination really is
+# the NFS share (never fills a node's local disk).
+#
+# Runs at 03:27, after the Vault one (03:12) and the Nomad job (02:42). Retire the Nomad
+# `consul` group once this has produced a good snapshot on its own schedule.
+#
+# The tofu role must exist first (tofu apply). Then apply, and run it once by hand:
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/consul-snapshot/consul-snapshot.yaml
+#   ssh nomad0.node.home k3s kubectl -n consul-snapshot create job --from=cronjob/consul-snapshot manual-1
+#   ssh nomad0.node.home k3s kubectl -n consul-snapshot logs job/manual-1 -c snapshot
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: consul-snapshot
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is below.
+    lab.home/network-policy: baseline
+---
+# The only things it needs: Vault's API (the token) and Consul's HTTPS API (the snapshot),
+# both on the nodes, so the destination is a node address, i.e. host or remote-node. DNS
+# comes from the baseline. It accepts no inbound connections at all.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-vault-and-consul
+  namespace: consul-snapshot
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "8200", protocol: TCP } # Vault: log in, mint the token
+            - { port: "8501", protocol: TCP } # Consul: the HTTPS API
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: consul-snapshot
+  namespace: consul-snapshot
+---
+# The home Root CA (public), so both CLIs can verify the servers' certificates.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: home-ca
+  namespace: consul-snapshot
+data:
+  home.pem: |
+    -----BEGIN CERTIFICATE-----
+    MIIDIDCCAgigAwIBAgIUUx8dnbRuU1+PgjLJe6bSGUIBU+YwDQYJKoZIhvcNAQEL
+    BQAwDzENMAsGA1UEAxMEaG9tZTAeFw0yNTA5MTUyMTMyMDFaFw0zNTA5MTMyMTMy
+    MzFaMA8xDTALBgNVBAMTBGhvbWUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
+    AoIBAQCVXsG2j3D7h7+vIn1KrVE5jWzNxOez2egx2vuMv0w/voW7LAAulYNuPeqI
+    +xrmHuVh1gdW53+BT6Afrx9LDBCoCBYkYb/KlSgzRHBQzck7NXS/FrLVucaLFKgu
+    5YTe62wJuQrAqV9/dzB6sJpM0VcH2dAj3FFu/DA9a2hEuYK0rkIBt9XS2FrJjlM8
+    Sw0aym3gDEi3D07nLRy7By+NlDwbxyivD+F9F71e1I0h1YYFNzYs8AyDcACjEb5w
+    NyJCftr0of8lTnpZAFGdZP6ByIWIzVzpV5Fo43ct34q0UJxOHzzl4e/AExFINo9b
+    Z+HywhnilXZHUf/T8a/jv86yyE79AgMBAAGjdDByMA4GA1UdDwEB/wQEAwIBBjAP
+    BgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRf24fitV0qncRNKQZx5ZrXRKeGHDAf
+    BgNVHSMEGDAWgBRf24fitV0qncRNKQZx5ZrXRKeGHDAPBgNVHREECDAGggRob21l
+    MA0GCSqGSIb3DQEBCwUAA4IBAQAbVQoHC84lQrAbKOsXttBvhP6sw9bweKnQz+Uw
+    S+NpJsv0O5vYRwiqz9NaR0xoqH38fYp6HROfr+GrioKwlimaNsrJu8ifXFqjTBax
+    WsRDyxyLMcjklHckf+ljJMs62YtstFmqzTPjV8l+3GNx7LvPIbWSyARyhZcpUw6b
+    VpxrAP7InZV1saO19T3z6xjf/G6lR54FNamUBFzLkIaqsTxZFjw+JDI8/cZMS7V+
+    /Xof915XGe1M/YyxGxunu/421ZcGY+XV+W3NNO8X1Dtg5l2OQAoDCkNw+Ubvf5Mj
+    Ihtv7mcx/P0T0Z48BqhkBZtCblt4+QolldJBTTngxRPwaEFo
+    -----END CERTIFICATE-----
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: consul-snapshot
+  namespace: consul-snapshot
+spec:
+  schedule: "27 3 * * *"
+  timeZone: America/New_York
+  # The Nomad job's prohibit_overlap. A missed start (the cluster was down at 03:27) is
+  # still run if it can start within the hour.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: consul-snapshot
+          # Only the projected audience-`vault` token below is mounted, not the default
+          # API token this pod has no use for.
+          automountServiceAccountToken: false
+          initContainers:
+            - name: mint-token
+              # The Vault server's own version (v2.2.2), so the CLI matches the API.
+              image: hashicorp/vault:2.2.2
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  umask 077
+
+                  VAULT_TOKEN=$(vault write -field=token auth/jwt-k8s/login \
+                    role=k8s-consul-snapshotter jwt=@/var/run/secrets/vault/token)
+                  export VAULT_TOKEN
+
+                  # A short-lived Consul management token, for the next container only.
+                  vault read -field=token consul/creds/snapshot > /creds/token
+                  echo "minted a Consul snapshot token ($(wc -c < /creds/token) bytes)"
+              env:
+                - {
+                    name: VAULT_ADDR,
+                    value: "https://active.vault.service.home:8200",
+                  }
+                - { name: VAULT_CACERT, value: /etc/home-ca/home.pem }
+                - { name: HOME, value: /tmp }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              securityContext:
+                runAsUser: 0
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - {
+                    name: vault-jwt,
+                    mountPath: /var/run/secrets/vault,
+                    readOnly: true,
+                  }
+                - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
+                - { name: creds, mountPath: /creds }
+                - { name: tmp, mountPath: /tmp }
+          containers:
+            - name: snapshot
+              # The Consul servers' own version (2.1.1), so the CLI matches the API.
+              image: hashicorp/consul:2.1.1
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  umask 077
+
+                  # Refuse to write anywhere but the NFS share: if /clusterdata were not
+                  # mounted on this node, the path would be an empty local directory.
+                  fstype=$(awk '$5 == "/snapshots" { for (i = 1; i <= NF; i++) if ($i == "-") print $(i + 1) }' /proc/self/mountinfo | head -1)
+                  case $fstype in
+                    nfs | nfs4) ;;
+                    *) echo "refusing: /snapshots is '$fstype', not NFS" >&2; exit 1 ;;
+                  esac
+
+                  CONSUL_HTTP_TOKEN=$(cat /creds/token)
+                  export CONSUL_HTTP_TOKEN
+                  rm -f /creds/token
+
+                  out=/snapshots/consul-$(date +%Y%m%dT%H%M%S).snap
+                  echo "Saving snapshot to $out..."
+                  consul snapshot save "$out"
+
+                  # A snapshot is only a backup if it can be read back. Inspecting it
+                  # checks its integrity offline; a tiny file means it is not whole
+                  # (the real ones are about 80 KB).
+                  size=$(wc -c < "$out")
+                  if [ "$size" -lt 10000 ]; then
+                    echo "snapshot is only $size bytes: not trusting it" >&2
+                    rm -f "$out"
+                    exit 1
+                  fi
+                  if ! consul snapshot inspect "$out" >/dev/null; then
+                    echo "snapshot failed its integrity check: removing it" >&2
+                    rm -f "$out"
+                    exit 1
+                  fi
+                  echo "snapshot ok: $size bytes"
+
+                  echo "Deleting any snapshots older than 30 days"
+                  find /snapshots -name 'consul-*.snap' -type f -mtime +30 -exec rm -v {} +
+              env:
+                - {
+                    name: CONSUL_HTTP_ADDR,
+                    value: "https://consul.service.home:8501",
+                  }
+                - { name: CONSUL_CACERT, value: /etc/home-ca/home.pem }
+                - { name: HOME, value: /tmp }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              securityContext:
+                # Root only because the share's directory is root-owned (as the Nomad
+                # job wrote it); everything else is taken away. Snapshots are mode 600.
+                runAsUser: 0
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
+                - { name: creds, mountPath: /creds }
+                - { name: snapshots, mountPath: /snapshots }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: vault-jwt
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      audience: vault
+                      expirationSeconds: 600
+                      path: token
+            - name: home-ca
+              configMap: { name: home-ca }
+            # The minted token, in memory only (never written to a node's disk), gone
+            # with the pod.
+            - name: creds
+              emptyDir: { medium: Memory }
+            - name: snapshots
+              hostPath: { path: /clusterdata/consul-snapshots, type: Directory }
+            - name: tmp
+              emptyDir: {}

@@ -1005,6 +1005,22 @@ job "monitoring" {
                     summary: "The nightly Vault raft snapshot has not succeeded in over 26 hours"
                     description: "The vault-snapshot CronJob on k3s has no successful run in the last 26 hours (or does not exist). Vault is the one backup that cannot be reconstructed from manifests. Check `kubectl -n vault-snapshot get jobs` and the logs of the latest one; snapshots land in /clusterdata/vault-snapshots."
 
+                - alert: K3sConsulSnapshotStale
+                  # The nightly Consul snapshot (k8s/platform/consul-snapshot/consul-snapshot.yaml,
+                  # 03:27), same shape as the Vault one above: no successful run in 26h, or
+                  # the CronJob missing. Consul holds the service catalog, the ACLs and the
+                  # mesh intentions, and snapshots are the only copy.
+                  expr: |
+                    (time() - max(kube_cronjob_status_last_successful_time{namespace="consul-snapshot", cronjob="consul-snapshot"}) > 26 * 3600)
+                    or
+                    absent(kube_cronjob_status_last_successful_time{namespace="consul-snapshot", cronjob="consul-snapshot"})
+                  for: 15m
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "The nightly Consul snapshot has not succeeded in over 26 hours"
+                    description: "The consul-snapshot CronJob on k3s has no successful run in the last 26 hours (or does not exist). Check `kubectl -n consul-snapshot get cronjob,jobs` and the log of the latest job."
+
                 - alert: K3sEtcdSnapshotCopyStale
                   # k3s snapshots etcd at 00:00 and 12:00 and k3s-snapshot-copy puts each
                   # on the share at :15 (os/usr/local/bin/k3s-snapshot-copy), publishing the
