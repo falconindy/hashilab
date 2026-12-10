@@ -145,14 +145,52 @@ Everything is additive. No service changes.
 
 ### Phase 2: Media clique (M)
 
-`jackett`, `deluge`, `jellyfin`, `sonarr`, `radarr`. A **closed component**: every edge among them stays inside the clique, and none touches a hub. Shared `/clusterdata/media`. Specifics:
+`jackett`, `deluge`, `jellyfin`, `sonarr`, `radarr`. A **closed component**: every edge among them stays inside the clique, and none touches a hub. They share `/clusterdata/media` (897 GB, with hardlinks between `downloads` and the library `movies` and `tv`).
 
-- `jellyfin` uses Quicksync (`/dev/dri`), available on all three nodes.
-- `sonarr`/`radarr`'s `exec2` "await-deluge" tasks become init containers.
-- `deluge`'s public TCP port (52520) goes through the **external** Traefik on Nomad until Phase 8, which needs a static TCP route to the k3s deluge service.
-- Move `jackett` and `jellyfin` first, then `deluge`, then `sonarr`/`radarr`, re-checking the download loop end to end.
+**Status: planning (2026-12-09).** Nothing is built. Open decisions are listed at the end.
 
-Expected downtime: minutes, scheduled. Watch for: hardlink and permission behavior on the media NFS path.
+**What was measured**
+
+| App      | Image                            | Port        | Data (config) | Runs as | Notes                                                                                |
+| -------- | -------------------------------- | ----------- | ------------- | ------- | ------------------------------------------------------------------------------------ |
+| jackett  | `linuxserver/jackett:0.25.57`    | 9117        | 9 MB          | 1000    | no media mount                                                                       |
+| deluge   | `linuxserver/deluge:2.2.0-ls381` | 8112, 52520 | 0.8 MB        | 911     | peer port 52520 is TCP only, through the external Traefik's TCP router               |
+| jellyfin | `jellyfin/jellyfin:12.4`         | 8096        | 347 MB        | 911     | Quicksync; `cap_drop all`; routed on **http and https** (TVs); needs `has_quicksync` |
+| sonarr   | `linuxserver/sonarr:4.0.20`      | 8989        | 140 MB        | 911     | `await-deluge` prestart task; transparent proxy                                      |
+| radarr   | `linuxserver/radarr:7.0.3`       | 7878        | 87 MB         | 911     | same                                                                                 |
+
+- **How they find each other.** Sonarr and Radarr store `deluge.virtual.home`, `jackett.virtual.home` and `jellyfin.virtual.home`, all on **port 80**, in their own databases (download client, indexer, notification). Those are Consul Connect virtual addresses, routed by the Envoy sidecar. Intentions allow only radarr and sonarr to reach those three, and Traefik to reach all five.
+- **That mechanism does not exist on k3s.** Consul there is a catalog sync with no mesh, and a virtual address only routes to services that have a sidecar.
+- **Nothing outside the clique depends on them**: no Home Assistant integration, no alert, no dashboard. What is lost is the Envoy sidecar metrics (the apps export none of their own).
+- **Hardware.** All three nodes have identical render devices (`renderD128` group 993 `render`, `card0` group 44 `video`), so Jellyfin needs no node pinning.
+
+**Design**
+
+1. **One unit, one namespace.** `k8s/apps/media/` with a single namespace `media` carrying the baseline label, one file per app, one `policy.yaml`, one `routes.yaml`. The five move and roll back together, which is the definition of a unit here.
+2. **Leave the apps' stored hostnames alone.** `coredns-custom` rewrites `<name>.virtual.home` to `<name>.media.svc.cluster.local`, and each Service exposes **port 80** mapped to the app's real port, so neither database needs an edit. To be proven in the rehearsal.
+3. **One window, not a staged move.** The plan's original order (jackett and jellyfin, then deluge, then sonarr and radarr) cannot work as separate cutovers: Sonarr and Radarr, still on Nomad, could not reach a jackett or jellyfin already on k3s through `virtual.home`. Staging the _verification_ instead: everything is rehearsed in a throwaway copy first, then all five move in one scheduled window (minutes).
+4. **Network policy = the intentions.** Ingress to deluge, jackett and jellyfin from sonarr, radarr and Traefik; to sonarr and radarr from Traefik only. Egress: sonarr and radarr to the three; deluge, jackett, jellyfin and the \*arrs to **public** addresses only (the thelounge pattern, with the private ranges excluded), and nothing else. Tested with a probe pod wearing the labels, as for thelounge.
+5. **Hardlinks.** Every app that touches media mounts `/clusterdata/media` once, as the same hostPath volume (the node's NFS automount, per the Phase 0 storage conventions), so a hardlink from `downloads` into the library stays one filesystem.
+6. **Containers.** The linuxserver images start as root and drop to `PUID`/`PGID`, so they need `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID` added back to `drop: [ALL]` (as stirling needed; to be proven). Jellyfin keeps `drop: [ALL]` and runs as 911 with supplemental groups 993 and 44.
+7. **Jellyfin's GPU is the biggest unknown, so it is spiked first.** A hostPath mount of `/dev/dri` in an unprivileged pod may be refused by the device cgroup. Fallbacks, in order: a CDI device, Intel's GPU device plugin, a privileged Jellyfin pod (undesirable). Decided by a throwaway pod that runs a real hardware transcode.
+8. **Entrypoints.** Jellyfin's route accepts `web` (http) as well as `websecure`, as the Nomad one does for TVs without the home CA.
+9. **`await-deluge` becomes an initContainer** that waits for deluge's Service.
+10. **Names.** The five old names are flipped to the k3s Traefik at cutover; the five new `*.i.falconindy.com` names stop passing through to Nomad (delete their files in `front-door/routes/`) and are added to the app routes.
+
+**Steps**
+
+- _Prepare (no impact):_ the GPU spike; the manifests; the rehearsal in `media-rehearsal` against **copies** of the five config directories, with `/clusterdata/media` mounted **read-only** and deluge's egress blocked so it cannot talk to a tracker or take the peer port. It checks: every app starts, the `virtual.home` rewrite resolves, Sonarr and Radarr's built-in Test buttons pass for the download client, the indexer and Jellyfin, a library scan, and a hardware transcode. Then the policy matrix, and a wrapper around `bin/k8s-handoff` for five jobs in order.
+- _Window (minutes):_ confirm it is idle (no Jellyfin session, nothing importing, nothing mid-transfer); NAS snapshot; stop sonarr, radarr, jellyfin, deluge, jackett on Nomad and verify none is left; start deluge, jackett, jellyfin, sonarr, radarr, each ready before the next; flip the five names; test the whole loop (Test buttons, a search, an import that makes a hardlink, a Jellyfin refresh and transcode, the peer port from outside).
+- _After:_ soak a day with the Nomad jobs **stopped, not purged**; then purge. Rollback is the reverse handoff plus un-flipping the names, with the same image tags, so no database migration is involved.
+
+**Watch for:** SQLite on NFS (as today), hardlink and permission behaviour on the media path (the top directory is root-owned, the contents 911), torrent connection counts against the conntrack tables, downloads in flight, and the s6 capabilities.
+
+**Open decisions**
+
+- **D1, window.** When household streaming is least likely.
+- **D2, deluge's peer port.** Either a MetalLB address (`10.0.100.201`, TCP 52520) with the router's port forward re-pointed at it, or keep the external Traefik's TCP router, which would need the Nomad containers to reach pod addresses (untested). Recommended: the direct address. It removes a hop and a dependency on Nomad, at the cost of one router change.
+- **D3, namespace.** One `media` namespace (recommended) or five.
+- **D4, order inside the window.** Fixed as above unless you want sonarr and radarr left until last for a manual look.
 
 ### Phase 3: Satellites on the bridge (M)
 
