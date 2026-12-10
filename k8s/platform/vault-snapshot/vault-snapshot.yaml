@@ -25,6 +25,9 @@ metadata:
   labels:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is below.
     lab.home/network-policy: baseline
+    # Pod Security: runs as root with every capability dropped, which `baseline` allows
+    # and `restricted` does not.
+    pod-security.kubernetes.io/enforce: baseline
 ---
 # The only thing it needs: Vault's API on the nodes (it runs on the hosts, so the
 # destination is a node address, i.e. host or remote-node). DNS comes from the
@@ -183,6 +186,31 @@ spec:
             - name: home-ca
               configMap: { name: home-ca }
             - name: snapshots
-              hostPath: { path: /clusterdata/vault-snapshots, type: Directory }
+              persistentVolumeClaim: { claimName: vault-snapshots }
             - name: tmp
               emptyDir: {}
+---
+# /clusterdata/vault-snapshots on the NAS share, declared by an administrator and bound to this one claim, so
+# no pod needs a hostPath (Pod Security forbids them). See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: vault-snapshots
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: vault-snapshot, name: vault-snapshots }
+  hostPath: { path: /clusterdata/vault-snapshots, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vault-snapshots
+  namespace: vault-snapshot
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: vault-snapshots
+  resources: { requests: { storage: 1Gi } }

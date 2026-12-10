@@ -31,6 +31,9 @@ metadata:
   labels:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is below.
     lab.home/network-policy: baseline
+    # Pod Security: runs as root with every capability dropped, which `baseline` allows
+    # and `restricted` does not.
+    pod-security.kubernetes.io/enforce: baseline
 ---
 # The only things it needs: Vault's API (the token) and Consul's HTTPS API (the snapshot),
 # both on the nodes, so the destination is a node address, i.e. host or remote-node. DNS
@@ -236,6 +239,31 @@ spec:
             - name: creds
               emptyDir: { medium: Memory }
             - name: snapshots
-              hostPath: { path: /clusterdata/consul-snapshots, type: Directory }
+              persistentVolumeClaim: { claimName: consul-snapshots }
             - name: tmp
               emptyDir: {}
+---
+# /clusterdata/consul-snapshots on the NAS share, declared by an administrator and bound to this one claim, so
+# no pod needs a hostPath (Pod Security forbids them). See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: consul-snapshots
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: consul-snapshot, name: consul-snapshots }
+  hostPath: { path: /clusterdata/consul-snapshots, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: consul-snapshots
+  namespace: consul-snapshot
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: consul-snapshots
+  resources: { requests: { storage: 1Gi } }

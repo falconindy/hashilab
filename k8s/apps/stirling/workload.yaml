@@ -23,6 +23,9 @@ metadata:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
     # stirling-policy.yaml, which must be applied first.
     lab.home/network-policy: baseline
+    # Pod Security: the image starts as root and drops to its own user, so it needs
+    # CHOWN/SETUID/etc., which `restricted` forbids; `baseline` allows exactly that set.
+    pod-security.kubernetes.io/enforce: baseline
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -31,6 +34,12 @@ metadata:
   namespace: stirling
 spec:
   replicas: 0
+  # One writer, ever (see thelounge/workload.yaml).
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
   selector:
     matchLabels:
       app: stirling
@@ -83,22 +92,40 @@ spec:
             limits:
               memory: 512Mi
           volumeMounts:
-            - { name: tessdata, mountPath: /usr/share/tessdata }
-            - { name: configs, mountPath: /configs }
-            - { name: customfiles, mountPath: /customfiles }
-            - { name: logs, mountPath: /logs }
-            - { name: pipeline, mountPath: /pipeline }
+            - { name: data, mountPath: /usr/share/tessdata, subPath: tessdata }
+            - { name: data, mountPath: /configs, subPath: configs }
+            - { name: data, mountPath: /customfiles, subPath: customfiles }
+            - { name: data, mountPath: /logs, subPath: logs }
+            - { name: data, mountPath: /pipeline, subPath: pipeline }
       volumes:
-        - name: tessdata
-          hostPath: { path: /clusterdata/stirling/tessdata, type: Directory }
-        - name: configs
-          hostPath: { path: /clusterdata/stirling/configs, type: Directory }
-        - name: customfiles
-          hostPath: { path: /clusterdata/stirling/customfiles, type: Directory }
-        - name: logs
-          hostPath: { path: /clusterdata/stirling/logs, type: Directory }
-        - name: pipeline
-          hostPath: { path: /clusterdata/stirling/pipeline, type: Directory }
+        - name: data
+          persistentVolumeClaim: { claimName: stirling-data }
+---
+# /clusterdata/stirling, declared by an administrator and bound to this one claim, so no
+# pod needs a hostPath (Pod Security forbids them). The five directories the Nomad job
+# bound are mounted from it with subPath; they already exist on the share.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: stirling-data
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: stirling, name: stirling-data }
+  hostPath: { path: /clusterdata/stirling, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stirling-data
+  namespace: stirling
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: stirling-data
+  resources: { requests: { storage: 1Gi } }
 ---
 apiVersion: v1
 kind: Service

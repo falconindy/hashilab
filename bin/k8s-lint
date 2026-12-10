@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+#
+# k8s-lint — static checks on k8s/ that the conventions in k8s/README.md depend on
+# (K3S_MIGRATION.md, Phase 1.5). It reads manifests only; it needs no cluster.
+#
+#   H1  A Deployment that writes to a PersistentVolumeClaim must use `strategy: Recreate`.
+#       The default RollingUpdate starts the new pod before stopping the old one, which
+#       is two writers on one directory for a moment.
+#   H4  No pod outside the Pod Security exempt namespaces may use a `hostPath` volume
+#       (Pod Security forbids them at every level above `privileged`); state goes through
+#       an administrator-declared PersistentVolume bound by `claimRef`. An app namespace
+#       must carry a `pod-security.kubernetes.io/enforce` label, and every PVC a pod uses
+#       must exist beside it, bound to a PersistentVolume whose `claimRef` names it back.
+#   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
+#       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
+#       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
+#
+# Usage: bin/k8s-lint [dir]       (default: the k8s/ next to this script)
+# Exit status: 0 when clean, 1 when any check fails.
+
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+# Pod-bearing kinds, and where each keeps its pod template.
+POD_KINDS = {
+    "Pod": lambda spec: spec,
+    "Deployment": lambda spec: spec["template"]["spec"],
+    "StatefulSet": lambda spec: spec["template"]["spec"],
+    "DaemonSet": lambda spec: spec["template"]["spec"],
+    "Job": lambda spec: spec["template"]["spec"],
+    "CronJob": lambda spec: spec["jobTemplate"]["spec"]["template"]["spec"],
+}
+PSA_ENFORCE = "pod-security.kubernetes.io/enforce"
+
+
+def exempt_namespaces() -> set[str]:
+    """The namespaces the API server's Pod Security config exempts (one source of truth)."""
+    defaults = yaml.safe_load((ROOT / "roles/k3s/defaults/main.yml").read_text())
+    return set(defaults["k3s_psa_exempt_namespaces"])
+
+
+def load(directory: Path):
+    for path in sorted(directory.rglob("*.yaml")):
+        try:
+            docs = list(yaml.safe_load_all(path.read_text()))
+        except yaml.YAMLError:
+            continue  # not a manifest (a kustomize snippet, a values fragment)
+        for doc in docs:
+            if isinstance(doc, dict) and "kind" in doc and "metadata" in doc:
+                yield path, doc
+
+
+def main() -> int:
+    directory = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "k8s"
+    exempt = exempt_namespaces()
+    problems: list[str] = []
+
+    def fail(path: Path, name: str, msg: str) -> None:
+        problems.append(
+            f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: {name}: {msg}"
+        )
+
+    namespaces: dict[str, tuple[Path, dict]] = {}
+    pvcs: dict[tuple[str, str], dict] = {}
+    pvs: dict[str, dict] = {}
+    pods = []
+    for path, doc in load(directory):
+        kind, meta = doc["kind"], doc["metadata"]
+        name = meta.get("name", "?")
+        if kind == "Namespace":
+            namespaces[name] = (path, meta.get("labels") or {})
+        elif kind == "PersistentVolumeClaim":
+            pvcs[(meta.get("namespace", "default"), name)] = doc
+        elif kind == "PersistentVolume":
+            pvs[name] = doc
+        elif kind in POD_KINDS:
+            pods.append((path, doc))
+
+    for path, doc in pods:
+        kind, meta = doc["kind"], doc["metadata"]
+        name, ns = meta["name"], meta.get("namespace", "default")
+        label = f"{kind}/{name}"
+        pod = POD_KINDS[kind](doc["spec"])
+        writable_claim = False
+        for vol in pod.get("volumes") or []:
+            if pod.get("hostUsers") is False and (
+                "hostPath" in vol or "persistentVolumeClaim" in vol or "nfs" in vol
+            ):
+                fail(
+                    path,
+                    label,
+                    f"hostUsers: false with volume {vol['name']!r}: the NAS share cannot be ID-mapped, so the pod would never start (H5)",
+                )
+            if "hostPath" in vol and ns not in exempt:
+                fail(
+                    path,
+                    label,
+                    f"volume {vol['name']!r} is a hostPath in namespace {ns!r}; use a PersistentVolume (README, Storage)",
+                )
+            claim = vol.get("persistentVolumeClaim")
+            if claim:
+                if (ns, claim["claimName"]) not in pvcs:
+                    fail(
+                        path,
+                        label,
+                        f"claim {claim['claimName']!r} is not declared in namespace {ns!r}",
+                    )
+                if not claim.get("readOnly"):
+                    writable_claim = True
+        if kind == "Deployment" and writable_claim:
+            strategy = (doc["spec"].get("strategy") or {}).get("type", "RollingUpdate")
+            if strategy != "Recreate":
+                fail(
+                    path,
+                    label,
+                    f"writes to a PersistentVolumeClaim with strategy {strategy}; set `strategy: {{type: Recreate}}`",
+                )
+
+    for (ns, name), pvc in pvcs.items():
+        pv_name = pvc["spec"].get("volumeName")
+        pv = pvs.get(pv_name)
+        if pv is None:
+            fail(
+                Path(directory),
+                f"PersistentVolumeClaim/{name}",
+                f"volumeName {pv_name!r} is not a PersistentVolume in this tree",
+            )
+            continue
+        ref = pv["spec"].get("claimRef") or {}
+        if (ref.get("namespace"), ref.get("name")) != (ns, name):
+            fail(
+                Path(directory),
+                f"PersistentVolume/{pv_name}",
+                f"claimRef must be {ns}/{name}, found {ref.get('namespace')}/{ref.get('name')}",
+            )
+
+    for ns, (path, labels) in namespaces.items():
+        if ns in exempt or "apps" not in path.parts:
+            continue
+        if labels.get(PSA_ENFORCE) not in ("baseline", "restricted"):
+            fail(
+                path,
+                f"Namespace/{ns}",
+                f"an app namespace needs {PSA_ENFORCE}: baseline or restricted",
+            )
+
+    for p in problems:
+        print("FAIL", p)
+    print(f"{len(problems)} problem(s)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

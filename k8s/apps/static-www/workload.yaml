@@ -12,6 +12,9 @@ metadata:
     # Opts the namespace into the default-deny baseline (k8s/platform/network-policy). What
     # this app is allowed is in static-www-policy.yaml, which must be applied first.
     lab.home/network-policy: baseline
+    # Pod Security: the nginx image starts as root and drops privileges, so it needs
+    # CHOWN/SETUID/etc., which `restricted` forbids; `baseline` allows that set.
+    pod-security.kubernetes.io/enforce: baseline
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -98,9 +101,7 @@ spec:
         # proper NFS PersistentVolume is the next step for anything that must
         # follow the pod between nodes.
         - name: www
-          hostPath:
-            path: /clusterdata/www
-            type: Directory
+          persistentVolumeClaim: { claimName: www, readOnly: true }
 ---
 apiVersion: v1
 kind: Service
@@ -114,3 +115,28 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+---
+# /clusterdata/www on the NAS share, declared by an administrator and bound to this one claim, so
+# no pod needs a hostPath (Pod Security forbids them). See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: static-www-www
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadOnlyMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: static-www, name: www }
+  hostPath: { path: /clusterdata/www, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: www
+  namespace: static-www
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: static-www-www
+  resources: { requests: { storage: 1Gi } }

@@ -21,8 +21,11 @@ metadata:
   name: thelounge
   labels:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # thelounge-policy.yaml, which must be applied first.
+    # policy.yaml, which must be applied first.
     lab.home/network-policy: baseline
+    # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so it
+    # meets the strictest level. The PVC below is why there is no hostPath here.
+    pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -31,6 +34,13 @@ metadata:
   namespace: thelounge
 spec:
   replicas: 0
+  # One writer, ever: stop the old pod before starting the new one (k8s/README.md,
+  # "Stateful services"). The default RollingUpdate would run two for a moment.
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
   selector:
     matchLabels:
       app: thelounge
@@ -78,7 +88,33 @@ spec:
             - { name: data, mountPath: /var/opt/thelounge }
       volumes:
         - name: data
-          hostPath: { path: /clusterdata/thelounge, type: Directory }
+          persistentVolumeClaim: { claimName: thelounge-data }
+---
+# The directory on the NAS share, declared by an administrator and bound to this one
+# claim (`claimRef`), so no other namespace can claim it and no pod needs a hostPath
+# (Pod Security forbids them). See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: thelounge-data
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: thelounge, name: thelounge-data }
+  hostPath: { path: /clusterdata/thelounge, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: thelounge-data
+  namespace: thelounge
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: thelounge-data
+  resources: { requests: { storage: 1Gi } }
 ---
 apiVersion: v1
 kind: Service
