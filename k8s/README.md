@@ -65,24 +65,63 @@ ssh nomad0.node.home k3s kubectl apply -f - < k8s/<app>.yaml
 
 ## Storage
 
-State lives on the NAS share, mounted at `/clusterdata` on every server. Use a
-`hostPath` to the same `/clusterdata/<service>` directory the Nomad job binds: it is
-the identical bind-mount model, needs no per-pod NFS mount, and keeps host-level
-ownership exactly as it is today.
+State lives on the NAS share, mounted at `/clusterdata` on every server. A pod does
+**not** mount it with a `hostPath`: Pod Security forbids `hostPath` volumes (at `baseline`
+and above), so an administrator declares the directory as a `PersistentVolume`, bound by
+`claimRef` to one claim in one namespace, and the pod mounts the claim. Only what is
+declared can be mounted, and no other namespace can claim it. It is still the identical
+bind-mount model as the Nomad job (the PV is a `hostPath` volume under the hood), needs no
+per-pod NFS mount, and keeps host-level ownership exactly as it is today.
 
 ```yaml
+# In the pod:
 volumes:
   - name: data
-    hostPath:
-      path: /clusterdata/<service>
-      type: Directory
+    persistentVolumeClaim: { claimName: <service>-data }
+---
+# Beside it (see apps/thelounge/workload.yaml; bin/k8s-lint checks the pairing):
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: <service>-data }
+spec:
+  capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
+  accessModes: [ReadWriteOnce] # ReadOnlyMany for content the pod only reads
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: <ns>, name: <service>-data }
+  hostPath: { path: /clusterdata/<service>, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: <service>-data, namespace: <ns> }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: <service>-data
+  resources: { requests: { storage: 1Gi } }
 ```
 
-The share is an autofs mount, so the first access mounts it. Match the user the
-Nomad job runs as with `securityContext.runAsUser`/`runAsGroup` (for example
+One directory per service with several subdirectories (stirling) is one volume with a
+`subPath` per mount. The share is an autofs mount, so the first access mounts it. Match
+the user the Nomad job runs as with `securityContext.runAsUser`/`runAsGroup` (for example
 `999:999` for postgres). `fsGroup` has no effect on a `hostPath`.
 
-A `hostPath` ties the pod to nodes that mount the share, which is all three servers
+**Pod Security.** The API server enforces `baseline` on every namespace by default
+(`os/etc/rancher/k3s/psa.yaml.j2`) and warns about anything short of `restricted`. A new
+app namespace states its own level in its `Namespace` manifest: `restricted` when the
+container runs as non-root with every capability dropped (thelounge), `baseline` when it
+must start as root and add a few capabilities back (the linuxserver images, stirling,
+nginx), with the reason beside the label. Namespaces the levels would break (`kube-system`,
+`metallb-system`, `observability`) are exempt in `k3s_psa_exempt_namespaces`. A privileged
+pod is never the answer; devices go through a device plugin.
+
+**User namespaces** (`hostUsers: false`) are a cheap container-escape mitigation and work
+on these nodes, but **only for pods with no volume from the NAS**: the share cannot be
+ID-mapped, so a pod that mounts a PVC or hostPath on it fails to start with `failed to set
+MOUNT_ATTR_IDMAP ... invalid argument`. Set it on stateless pods (the public edge, with
+only ConfigMap and Secret volumes, is the first); `bin/k8s-lint` rejects the combination.
+
+A PersistentVolume on a `hostPath` ties the pod to nodes that mount the share, which is all three servers
 and not the bastion (it is not in the cluster, by decision 9).
 
 ## Secrets from Vault
@@ -192,23 +231,28 @@ and the nodes' firewall admits 8503 from other nodes' pods only through the k3s 
 
 ## Network policy
 
-The Cilium equivalent of the Consul intentions. Every **app** namespace is
-default-deny in both directions, and the app states what it needs in a
-`CiliumNetworkPolicy` next to its manifests.
+The Cilium equivalent of the Consul intentions. Every namespace is default-deny in both
+directions **unless** it is labelled `lab.home/network-policy: exempt`, and the app states
+what it needs in a `CiliumNetworkPolicy` next to its manifests. A namespace you forget to
+label is denied, not allowed, so a new app needs **no label at all**.
 
-1. Put the label on the namespace, in its own `Namespace` manifest:
-   `lab.home/network-policy: baseline`. The baseline (`network-policy/baseline.yaml`,
-   cluster-wide, already applied) then denies everything for it except DNS to the
-   cluster resolver, including traffic between pods of the same namespace.
-2. Write the app's allows (below) and **apply them before labelling**, so there is
-   never a moment where the baseline denies what has not been allowed yet.
-3. Run `bin/k8s-netpol-check` after any change to the baseline or to Cilium. It
-   builds throwaway namespaces and checks every pattern below from real pods.
+1. Write the app's allows (below) and **apply them before the namespace exists** (or at
+   least before its pods start), so there is never a moment where the baseline denies what
+   has not been allowed yet. The baseline (`network-policy/baseline.yaml`, cluster-wide)
+   denies everything except DNS to the cluster resolver, including traffic between pods of
+   the same namespace.
+2. Run `bin/k8s-netpol-check` after any change to the baseline or to Cilium. It builds an
+   unlabelled and an exempt throwaway namespace and checks every pattern below from real
+   pods, including that the unlabelled one is denied.
+3. Existing app namespaces still carry `lab.home/network-policy: baseline`. It is accepted
+   and now redundant; leave it or drop it.
 
-The platform namespaces (`kube-system`, `traefik`, `observability`, `cert-manager`,
-`metallb-system`, `vault-secrets-operator-system`) are deliberately **not**
-baselined: they are cluster plumbing with many flows, and a mistake there takes the
-cluster down. Revisit them one at a time, with their own policies.
+The exempt namespaces (`network-policy/exempt-namespaces.yaml`: `kube-system`, `traefik`,
+`observability`, `cert-manager`, `metallb-system`, `vault-secrets-operator-system`,
+`front-door`) are cluster plumbing with many flows, where a mistake takes the cluster
+down. **Apply that file before the baseline**, and take a namespace off the list, one at a
+time, once it has its own policy. The cluster is IPv4 only, and every `except` list below
+is IPv4; add the IPv6 twin if that ever changes.
 
 The patterns (the `from`/`to` side is what to change):
 
@@ -289,8 +333,11 @@ How Cilium classifies traffic here, measured and not assumed (each cost a test):
 ## Stateful services: one writer, ever
 
 Services whose state is one directory (postgres, mosquitto, homeassistant,
-zwave-js, ...) must never run on both schedulers. Commit their Deployment with
-`replicas: 0` and move them with the fenced handoff, which stops and verifies the
+zwave-js, ...) must never run on both schedulers, and never two pods at once on one
+scheduler: their Deployment sets `strategy: { type: Recreate }`, because the default
+RollingUpdate starts the new pod before stopping the old one. `bin/k8s-lint` fails a
+Deployment that writes to a PersistentVolumeClaim and does not. Commit the Deployment with
+`replicas: 0` and move it with the fenced handoff, which stops and verifies the
 old side before starting the new one and is its own rollback:
 
 ```bash
@@ -302,8 +349,29 @@ bin/k8s-handoff to-nomad <nomad-job> <namespace>/<deployment>   # rollback
 
 The Nomad job is stopped, never purged, until the clique has soaked.
 
+## Node loss
+
+A pod gets a 30 s `not-ready` and `unreachable` toleration when it is created (set on the
+API server by `k3s_node_loss_toleration_seconds`, item H2), so a singleton on a dead node
+is rescheduled instead of waiting the Kubernetes default of 300 s. **Measured on
+2026-12-10** (a node's k3s stopped and its shims killed, with a `stirling` pod on it): the
+node was marked NotReady after about 70 s, the replacement was created about 30 s later,
+and it was serving 23 s after that, **about 2 minutes from the failure** against about 6.5
+minutes at the default. Most of it is the control plane noticing the node is gone, which is
+not tuned. The old pod stays `Terminating` until the node returns and never runs beside
+the replacement. A pod created before the setting keeps the old value until it is
+recreated. A workload that must not move sets its own `tolerations`.
+
+## Checks
+
+```bash
+bin/k8s-lint            # static: Recreate on writable state, no pod hostPath, PV/PVC pairing, Pod Security labels
+bin/k8s-netpol-check    # live: the network policy matrix, from real pods
+```
+
 ## Open
 
 - **Device exposure** (`/dev/dri` for Quicksync, the USB serial devices for Z-Wave
-  and the radio): a generic device plugin versus a privileged `hostPath`. Decide
-  when the first GPU or USB service moves (Phase 2 for `jellyfin`).
+  and the radio): through a device plugin (Intel's GPU plugin first), never a privileged
+  pod or a raw `hostPath`, which Pod Security refuses. Settle the USB side when the first
+  USB service moves (Phase 3 for `rtl433`).
