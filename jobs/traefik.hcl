@@ -136,6 +136,17 @@ job "traefik" {
               asDefault: false
               forwardedHeaders:
                 insecure: false
+                # The k3s Traefik, the front door for *.i.falconindy.com, passes requests on
+                # to this one and sets X-Forwarded-For to the real client. Trust it, so the
+                # backends see that client instead of the k3s node (Home Assistant's trusted
+                # networks and ip_ban depend on it). The nodes, for a hop from another node
+                # (masqueraded to its address), and the pod CIDR, for a hop from a pod on
+                # the same node (which keeps its own address). Nothing else is trusted.
+                trustedIPs: &forwardedTrustedIPs
+                  - 10.0.100.100/32
+                  - 10.0.100.101/32
+                  - 10.0.100.102/32
+                  - 10.42.0.0/16
               proxyProtocol:
                 insecure: false
                 trustedIPs: &trustedIPs
@@ -154,6 +165,7 @@ job "traefik" {
               asDefault: true
               forwardedHeaders:
                 insecure: false
+                trustedIPs: *forwardedTrustedIPs
               proxyProtocol:
                 insecure: false
                 trustedIPs: *trustedIPs
@@ -189,7 +201,9 @@ job "traefik" {
               watch: true
               exposedByDefault: false
               servicename: traefik
-              defaultRule: Host(`{{ .Name }}.service.home`)
+              # Both names, so a service answers to its old name directly and to its new one
+              # through the k3s Traefik's pass-through (k8s/platform/front-door).
+              defaultRule: Host(`{{ .Name }}.service.home`) || Host(`{{ .Name }}.i.falconindy.com`)
 
               endpoint:
                 address: consul.service.home:8501

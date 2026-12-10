@@ -147,6 +147,46 @@ job "coredns" {
 
             import default
           }
+
+          i.falconindy.com.:53 {
+            {{- /*
+              The new app names (K3S_MIGRATION.md, section 11.3): every one-label name
+              under i.falconindy.com is answered with the k3s ingress address, statically.
+              No flip, no Consul: the k3s Traefik is the front door for all of them
+              (k8s/platform/front-door passes through the services still on Nomad).
+              A longer match than `.` above, so it wins for this zone only.
+
+              CoreDNS's own template syntax for the name is written as a quoted string
+              inside this file's template action in the answer below, because this
+              file's template engine would otherwise try to evaluate it.
+
+              Every template needs `fallthrough` except the last: a template whose
+              pattern does not match the name ends the query with SERVFAIL, instead of
+              trying the next one (tested). In order: the one-label name gets its A
+              record; every other record type for it gets an empty NOERROR answer, so a
+              resolver does not take a missing AAAA/HTTPS as a reason to discard the A;
+              anything else (a.b.i.falconindy.com, the apex) is NXDOMAIN.
+            */}}
+            template IN A i.falconindy.com {
+              match "^[^.]+\.i\.falconindy\.com\.$"
+              answer "{{ "{{ .Name }}" }} 60 IN A 10.0.100.200"
+              fallthrough
+            }
+            template IN ANY i.falconindy.com {
+              match "^[^.]+\.i\.falconindy\.com\.$"
+              rcode NOERROR
+              fallthrough
+            }
+            template IN ANY i.falconindy.com {
+              rcode NXDOMAIN
+            }
+
+            header {
+              response set ra # set RecursionAvailable flag
+            }
+
+            import default
+          }
         EOF
         destination   = "local/corefile"
         change_mode   = "signal"

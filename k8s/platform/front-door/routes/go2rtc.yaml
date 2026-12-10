@@ -1,0 +1,20 @@
+# go2rtc.i.falconindy.com, passed through to the Nomad Traefik while go2rtc runs on Nomad.
+# When it moves: delete this file and add the route to k8s/apps/go2rtc/route.yaml.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: go2rtc
+  namespace: front-door
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`go2rtc.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: nomad-traefik
+          port: 443
+          scheme: https
+          serversTransport: nomad-traefik
+          passHostHeader: true
+  tls: {}

@@ -668,3 +668,65 @@ kubectl -n consul-snapshot create job --from=cronjob/consul-snapshot manual-$(da
 from `bin/supercow`) rewinds Consul's catalog, KV, ACLs and intentions to the snapshot's
 moment, so everything written since is lost; read the Consul documentation first.
 Check a file offline with `consul snapshot inspect <file>`.
+
+## The `*.i.falconindy.com` front door
+
+App names move to `<service>.i.falconindy.com` (K3S_MIGRATION.md, section 11.3). The k3s
+Traefik is the front door for all of them; infrastructure keeps `.home` and `.consul`.
+The old `<service>.service.home` names keep working beside them.
+
+**How a request flows.** A static wildcard (the `i.falconindy.com` zone block in
+`jobs/coredns.hcl`, and the same in `k8s/platform/coredns-custom`) answers every
+one-label name with the MetalLB address `10.0.100.200`. The k3s Traefik serves the public
+Let's Encrypt wildcard. For a service still on Nomad, its route in
+`k8s/platform/front-door/routes/` passes the request over TLS to the Nomad Traefik
+(`traefik.service.home`, verified against the home CA, original Host kept), whose default
+rule answers to both names. For a service on k3s, its own `k8s/apps/<name>/route.yaml`
+points at the pod.
+
+**Moving a service to k3s.** Delete its file in `front-door/routes/`, add the route to
+`k8s/apps/<name>/route.yaml` with the pod as backend, and add the new hostname to its old
+route's `Host(...)` so both names work. Clients keep their URL: no DNS flip is needed for
+the new name.
+
+**Rolling it back.** Remove the `i.falconindy.com` block from `jobs/coredns.hcl` and
+`i-falconindy.server` from `coredns-custom` (restart the k3s CoreDNS: it reads custom files
+at startup only). Every client then falls back to the old names, which never stopped working.
+
+**The certificate.** cert-manager issues one `*.i.falconindy.com` certificate from production
+Let's Encrypt (DNS-01 through Cloudflare) into the Secret `traefik/i-falconindy-wildcard`; both
+Traefik replicas serve it from the TLSStore and reload on renewal without a restart. The
+Cloudflare token lives only in Vault, at `kv/k8s/cloudflare` (field `token`, zone-scoped, Zone
+-> DNS -> Edit), delivered by the Vault Secrets Operator. To rotate it, write a new version
+there; the Secret follows within the hour. There is deliberately no ACME contact email.
+
+**Things that behave differently on the new names**
+
+- **Radarr and Sonarr ask for a login.** Their `DisabledForLocalAddresses` setting treats a
+  request as local only when `X-Forwarded-For` has a single entry. The Nomad Traefik trusts the
+  k3s hop (so backends see the real client), which makes the header two entries (client, then
+  the hop), and they then require their normal login. Decided 2026-12-09: keep the trusted
+  forwarding. The old names are unchanged.
+- **Home Assistant needs `trusted_proxies`.** Before it moves behind the front door, its
+  `http: trusted_proxies` must include the k3s nodes (`10.0.100.100-102`) and the pod CIDR
+  (`10.42.0.0/16`), or it will report a node as the client and trusted networks and `ip_ban`
+  will key on the wrong address. Home Assistant, its MCP server and maramon are the last to move.
+- **Vault's CORS list.** `os/etc/vault.d/vault.hcl.j2` allows only the origin
+  `https://d.service.home`. Before the dashboard moves to its new name, add
+  `https://d.i.falconindy.com` to it (keep the old one); the change restarts Vault.
+
+**Where the names do and do not resolve**
+
+- **Resolve:** LAN clients (DHCP hands out the Nomad CoreDNS), Nomad's Docker containers, k3s
+  pods, and the bastion.
+- **Do not resolve:** the three dc1 nodes' own processes. They send everything except `~home` and
+  `~consul` straight to Google, and that looks deliberate: CoreDNS runs on those nodes, so
+  routing their lookups through it would make them depend on themselves. Nothing node-level in
+  the repo calls an app by name today.
+- **Devices that bypass the LAN resolver** (Android Private DNS pinned to a provider, browser
+  secure DNS) cannot resolve the names, and a real domain leaks such lookups to a public
+  resolver. Away from home, add a Tailscale split-DNS entry for `i.falconindy.com` pointing at
+  `10.0.100.100` and `10.0.100.101` (admin console > DNS > Add nameserver > Custom, restricted
+  to the domain).
+- **A name looked up before the wildcard existed is cached as NXDOMAIN** by caching resolvers
+  (systemd-resolved) for the public zone's negative TTL. Flush with `resolvectl flush-caches`.

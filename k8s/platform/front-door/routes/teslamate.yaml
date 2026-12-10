@@ -1,0 +1,20 @@
+# teslamate.i.falconindy.com, passed through to the Nomad Traefik while teslamate runs on Nomad.
+# When it moves: delete this file and add the route to k8s/apps/teslamate/route.yaml.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: teslamate
+  namespace: front-door
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`teslamate.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: nomad-traefik
+          port: 443
+          scheme: https
+          serversTransport: nomad-traefik
+          passHostHeader: true
+  tls: {}
