@@ -14,3 +14,6 @@ metadata:
 spec:
   certificates:
     - secretName: service-home-wildcard
+    # The public wildcard for the new app names (i-wildcard.yaml). Selected by SNI next to
+    # the private one above; a name under neither is still refused.
+    - secretName: i-falconindy-wildcard

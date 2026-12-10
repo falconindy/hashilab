@@ -222,6 +222,18 @@ module "vault_k8s_wi" {
       }
     }
 
+    "k8s-cloudflare-token" = {
+      # The Cloudflare token for cert-manager's DNS-01 challenge
+      # (k8s/platform/cert-manager/cloudflare-token.yaml), delivered by the Vault Secrets
+      # Operator. The policy allows reading only kv/k8s/cloudflare, and the role is pinned
+      # to the one ServiceAccount the operator authenticates as for it.
+      owned_policies = ["k8s-cloudflare-token.hcl"]
+      token_policies = []
+      bound_claims = {
+        sub = "system:serviceaccount:cert-manager:cloudflare-token"
+      }
+    }
+
     "k8s-consul-snapshotter" = {
       # The nightly Consul snapshot CronJob (k8s/platform/consul-snapshot/consul-snapshot.yaml):
       # the k3s successor of the Nomad cluster-config-snapshotter's consul group, so

@@ -1,0 +1,35 @@
+# The *.i.falconindy.com wildcard: one ACME DNS-01 order, one Secret, shared by every k3s
+# Traefik replica through the TLSStore (K3S_MIGRATION.md, section 11.3, item 0.13). This is
+# what the two Nomad Traefik instances cannot do (each would run its own ACME client, and
+# Vault cannot issue ACME certificates), and why the k3s Traefik is the front door for the
+# new names. A one-label wildcard only: grafana.i.falconindy.com, never a.b.i.falconindy.com.
+#
+# It was first issued from the STAGING issuer, whose certificates no browser trusts, to prove
+# the chain (token, challenge, Secret, both replicas) without spending production rate limits;
+# changing issuerRef.name to letsencrypt-prod and re-applying made cert-manager re-issue into
+# the same Secret, and Traefik reloaded it with no restart. The Secret is in the TLSStore
+# (tls.yaml).
+#
+# Needs: the token (cert-manager/cloudflare-token.yaml) and the issuers
+# (cert-manager/issuers.yaml). The Secret must be in the `traefik` namespace, where the
+# TLSStore looks for it.
+#
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/i-wildcard.yaml
+#   ssh nomad0.node.home k3s kubectl -n traefik get certificate i-falconindy-wildcard
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: i-falconindy-wildcard
+  namespace: traefik
+spec:
+  secretName: i-falconindy-wildcard
+  issuerRef:
+    kind: ClusterIssuer
+    # Proven on staging first (2026-12-09): one order, one Secret, both replicas serving the
+    # same serial, nothing left in the public zone. Production from here.
+    name: letsencrypt-prod
+  dnsNames:
+    - "*.i.falconindy.com"
+  privateKey:
+    # A new key on every renewal, not a reused one.
+    rotationPolicy: Always

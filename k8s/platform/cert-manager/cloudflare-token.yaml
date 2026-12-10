@@ -1,0 +1,58 @@
+# The Cloudflare API token cert-manager uses for the ACME DNS-01 challenge of the
+# *.i.falconindy.com wildcard (K3S_MIGRATION.md, section 11.3, item 0.13). It lives in
+# Vault (kv/k8s/cloudflare, key `token`) and the Vault Secrets Operator copies it into the
+# Secret `cloudflare-api-token` in this namespace, which is where a ClusterIssuer looks for
+# it (cert-manager's cluster resource namespace). Nothing else holds the token.
+#
+# The token must be scoped to the falconindy.com zone with Zone -> DNS -> Edit (read-only
+# is not enough: cert-manager finds the zone, then fails listing records with Cloudflare
+# error 10000, which looks like a bad token). Store it WITHOUT a trailing newline:
+#   printf %s "$TOKEN" | vault kv put kv/k8s/cloudflare token=-
+# The template below trims whitespace anyway, because a pasted newline breaks the header.
+#
+# The tofu role `k8s-cloudflare-token` (tofu/main.tf, module.vault_k8s_wi) must exist
+# first: it is bound to exactly this ServiceAccount and its policy reads only that one path.
+#
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/cert-manager/cloudflare-token.yaml
+#   ssh nomad0.node.home k3s kubectl -n cert-manager get secret cloudflare-api-token
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cloudflare-token
+  namespace: cert-manager
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: cloudflare-token
+  namespace: cert-manager
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-cloudflare-token
+    serviceAccount: cloudflare-token
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: cloudflare-api-token
+  namespace: cert-manager
+spec:
+  vaultAuthRef: cloudflare-token
+  mount: kv
+  type: kv-v2
+  path: k8s/cloudflare
+  # A rotated token in Vault reaches the cluster within the hour.
+  refreshAfter: 1h
+  destination:
+    create: true
+    name: cloudflare-api-token
+    # Only the one trimmed key, not the raw Vault response.
+    transformation:
+      excludeRaw: true
+      templates:
+        token:
+          text: '{{- get .Secrets "token" | trim -}}'

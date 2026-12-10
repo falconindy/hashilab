@@ -1,0 +1,48 @@
+# ACME issuers for the *.i.falconindy.com wildcard (K3S_MIGRATION.md, section 11.3).
+# Both solve DNS-01 through Cloudflare, with the token from cloudflare-token.yaml.
+#
+# Staging first: Let's Encrypt's staging CA has far higher rate limits and issues
+# certificates no browser trusts, so the whole chain (token, DNS-01, the wildcard, both
+# Traefik replicas) is proven before the production issuer is pointed at. Production is
+# a one-line change to the Certificate's issuerRef (see i-wildcard.yaml).
+#
+# No `email` on purpose: it is optional for ACME, and it would put a personal address in
+# this public repo and in Let's Encrypt's hands. cert-manager renews on its own, and
+# Prometheus alerts on the certificate's expiry, so the expiry notices it would enable are
+# not needed. Add one here if you do want them.
+#
+# The cluster resource namespace is `cert-manager`, which is where the token Secret is.
+#
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/cert-manager/issuers.yaml
+#   ssh nomad0.node.home k3s kubectl get clusterissuer     # READY should be True
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-staging-account
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: token
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: token
