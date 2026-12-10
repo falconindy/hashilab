@@ -693,6 +693,16 @@ the new name.
 `i-falconindy.server` from `coredns-custom` (restart the k3s CoreDNS: it reads custom files
 at startup only). Every client then falls back to the old names, which never stopped working.
 
+**The dashboard is at the apex (2026-12-10).** `https://i.falconindy.com` itself serves the
+homelab dashboard, which is why that name, not just the one-label wildcard, is in the
+certificate and answered by the static DNS. It has no other name: `d.service.home` no longer
+resolves (its DNS flip, `dns/flip/d`, is deleted) and `d.i.falconindy.com` is not served.
+The Nomad job is gone (its file is in git history, `git log --diff-filter=D -- jobs/static-www.hcl`).
+To serve the dashboard on a different name, change all four places together: its route, the
+certificate's `dnsNames`, the static DNS in `jobs/coredns.hcl` and `coredns-custom`, and Vault's
+CORS origin (`os/etc/vault.d/vault.hcl.j2`), which allows exactly one name, so the Vault panel
+stays blank on any other until that is changed and Vault restarted.
+
 **The certificate.** cert-manager issues one `*.i.falconindy.com` certificate from production
 Let's Encrypt (DNS-01 through Cloudflare) into the Secret `traefik/i-falconindy-wildcard`; both
 Traefik replicas serve it from the TLSStore and reload on renewal without a restart. The
@@ -711,9 +721,12 @@ there; the Secret follows within the hour. There is deliberately no ACME contact
   `http: trusted_proxies` must include the k3s nodes (`10.0.100.100-102`) and the pod CIDR
   (`10.42.0.0/16`), or it will report a node as the client and trusted networks and `ip_ban`
   will key on the wrong address. Home Assistant, its MCP server and maramon are the last to move.
-- **Vault's CORS list.** `os/etc/vault.d/vault.hcl.j2` allows only the origin
-  `https://d.service.home`. Before the dashboard moves to its new name, add
-  `https://d.i.falconindy.com` to it (keep the old one); the change restarts Vault.
+- **Vault's CORS header allows one origin.** `os/etc/vault.d/vault.hcl.j2` sets a single
+  `Access-Control-Allow-Origin`, and a browser rejects a response that carries two, so the
+  homelab dashboard can read Vault's health from exactly one name. It is the apex,
+  `https://i.falconindy.com`, and the dashboard has no other name. Changing
+  the origin restarts Vault (one server at a time, standbys first, each one unsealed again by
+  the GCP KMS seal, so it needs the internet).
 
 **Where the names do and do not resolve**
 

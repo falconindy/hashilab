@@ -16,22 +16,22 @@ metadata:
   namespace: kube-system
 data:
   # The new app names (K3S_MIGRATION.md, section 11.3): every one-label name under
-  # i.falconindy.com is the k3s ingress address, answered HERE, statically, not forwarded
+  # i.falconindy.com, and the apex itself (the dashboard), is the k3s ingress address, answered HERE, statically, not forwarded
   # to the Nomad CoreDNS like `home` below, so pods resolve them with nothing else running.
   # Same templates as the Nomad CoreDNS (jobs/coredns.hcl), and tested the same way: every
   # template but the last needs `fallthrough`, or a name it does not match is SERVFAIL;
-  # other record types get an empty NOERROR so a resolver keeps the A answer; the apex and
-  # multi-label names are NXDOMAIN.
+  # other record types get an empty NOERROR so a resolver keeps the A answer; multi-label
+  # names are NXDOMAIN.
   i-falconindy.server: |
     i.falconindy.com:53 {
         errors
         template IN A i.falconindy.com {
-            match "^[^.]+\.i\.falconindy\.com\.$"
+            match "^([^.]+\.)?i\.falconindy\.com\.$"
             answer "{{ .Name }} 60 IN A 10.0.100.200"
             fallthrough
         }
         template IN ANY i.falconindy.com {
-            match "^[^.]+\.i\.falconindy\.com\.$"
+            match "^([^.]+\.)?i\.falconindy\.com\.$"
             rcode NOERROR
             fallthrough
         }

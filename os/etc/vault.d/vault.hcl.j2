@@ -47,7 +47,7 @@ listener "tcp" {
     unauthenticated_metrics_access = "true"
   }
 
-  # Lets the homelab dashboard (www/homelabdash, served at d.service.home)
+  # Lets the homelab dashboard (www/homelabdash, served at https://i.falconindy.com)
   # read each server's version off the unauthenticated /v1/sys/health. Set
   # here rather than via the sys/config/cors API: that config only takes
   # effect on the active node (standbys answer without the header, so the
@@ -57,7 +57,7 @@ listener "tcp" {
   # reject.
   custom_response_headers {
     "default" = {
-      "Access-Control-Allow-Origin" = ["https://d.service.home"]
+      "Access-Control-Allow-Origin" = ["https://i.falconindy.com"]
     }
   }
 }

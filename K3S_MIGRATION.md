@@ -1,6 +1,6 @@
 # Nomad to k3s migration plan
 
-Status: **draft, 2026-12-06.** k3s is running as three servers with a dark-launch internal Traefik and `static-www` (see `k8s/`). Nothing real has moved yet.
+Status: **in progress, updated 2026-12-10.** k3s runs as three servers. Phase 0 (the platform and the hub bridge) and Phase 1 (`static-www`, `stirling`, `thelounge`) are done, and the Phase 1.5 hardening gate is applied and verified. Phases 2 onward are not started; the plan from Phase 2 on is a design, not a record.
 
 ## 1. Goals and rules
 
@@ -139,9 +139,9 @@ Everything is additive. No service changes.
 
 ### Phase 1: Web leaves (S)
 
-`static-www` (done in dark launch), `stirling`, `thelounge`. No dependencies other than ingress; persistent state is a single NFS directory each. This phase exists to **prove the machinery** (certificate, DNS flip, NFS volume, Vault auth, rollback) on services nobody depends on. Expected downtime: seconds (flip) to a minute (restart for the stateful two).
+`static-www`, `stirling`, `thelounge`. No dependencies other than ingress; persistent state is a single NFS directory each. This phase exists to **prove the machinery** (certificate, DNS flip, NFS volume, Vault auth, rollback) on services nobody depends on. Expected downtime: seconds (flip) to a minute (restart for the stateful two).
 
-**Status: done, 2026-12-08.** `stirling` and `thelounge` (Consul name `irc`) run on k3s, handed off with `bin/k8s-handoff` (a NAS snapshot each) and flipped. The Nomad jobs are stopped, not purged, so `bin/k8s-handoff to-nomad ...` is the rollback. Lessons: a pod's policy that uses `toFQDNs` needs the node firewall to admit Cilium's DNS proxy (the `cilium dns proxy` rules in `os/etc/nftables.conf.j2`), and `toEntities: [kube-apiserver]` must carry a port, because it is the nodes' own addresses. Headlamp (`k8s/platform/headlamp/`) was added alongside as a new service.
+**Status: done, 2026-12-08, and `static-www` finished 2026-12-10.** `static-www` was only dark-launched at first; it now serves the dashboard at the apex `i.falconindy.com` (see 11.3), with the Nomad job purged and its old name `d.service.home` removed. `stirling` and `thelounge` (Consul name `irc`) run on k3s, handed off with `bin/k8s-handoff` (a NAS snapshot each) and flipped. The Nomad jobs are stopped, not purged, so `bin/k8s-handoff to-nomad ...` is the rollback. Lessons: a pod's policy that uses `toFQDNs` needs the node firewall to admit Cilium's DNS proxy (the `cilium dns proxy` rules in `os/etc/nftables.conf.j2`), and `toEntities: [kube-apiserver]` must carry a port, because it is the nodes' own addresses. Headlamp (`k8s/platform/headlamp/`) was added alongside as a new service.
 
 ### Phase 1.5: Platform hardening gate (S; before Phase 2)
 
@@ -510,6 +510,8 @@ What to confirm during the public-edge move (Phase 4.5, E4 and E8):
 - A publicly trusted wildcard certificate (Let's Encrypt, DNS-01 on Cloudflare, as the external Traefik already does) replaces the private CA on phones and guest devices.
 - App naming no longer depends on Consul DNS or the catalog, which advances retiring Consul ([11.1](#111-consul-retired-after-nomad-decision-14)).
 
+**The apex is the homelab dashboard (decided 2026-12-10).** `https://i.falconindy.com` itself, which the one-label wildcard does not cover, serves the dashboard (`static-www`): the apex is in the certificate's names, answered by the same static DNS as the one-label names, and named as the one origin Vault's CORS header allows. It has no other name: `d.service.home` and `d.i.falconindy.com` are deliberately not served (nothing depends on either). Every other name under `i.` is still one label.
+
 **What it needs, whichever order you choose.**
 
 - A one-label wildcard `*.i.falconindy.com` (`grafana.i.falconindy.com`, never `a.b.i...`).
@@ -568,7 +570,7 @@ What is still unverified for Option B: the pass-through routes to Nomad's Traefi
 
 | Job                                                | Phase | Notes                                                                                |
 | -------------------------------------------------- | ----- | ------------------------------------------------------------------------------------ |
-| `static-www`                                       | 1     | Running dark-launch on k3s already                                                   |
+| `static-www`                                       | 1     | Done 2026-12-10: serves the dashboard at `i.falconindy.com`; the Nomad job is purged |
 | `stirling`, `thelounge`                            | 1     |                                                                                      |
 | `jackett`, `jellyfin`                              | 2     | `jellyfin` uses Quicksync                                                            |
 | `deluge`, `sonarr`, `radarr`                       | 2     | `exec2` tasks become init containers; deluge TCP via external ingress                |

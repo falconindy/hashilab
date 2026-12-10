@@ -30,6 +30,9 @@ spec:
     name: letsencrypt-prod
   dnsNames:
     - "*.i.falconindy.com"
+    # The apex too: a wildcard never matches the bare name, and the homelab dashboard is
+    # served there. Both names are validated by the same _acme-challenge.i TXT records.
+    - "i.falconindy.com"
   privateKey:
     # A new key on every renewal, not a reused one.
     rotationPolicy: Always

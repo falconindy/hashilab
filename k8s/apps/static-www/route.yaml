@@ -1,10 +1,13 @@
-# Route for static-www on the internal Traefik (k8s/platform/traefik-internal). This is
-# what the `traefik.enable=true` tag on the Nomad job's service does: the host is
-# the Consul name (`d`) plus .service.home. Apply after the Traefik chart's CRDs
-# exist (see k8s/platform/traefik-internal/helmchart.yaml).
+# Route for static-www, the homelab dashboard, on the internal Traefik
+# (k8s/platform/traefik-internal). Its one name is the APEX, https://i.falconindy.com.
 #
-# Safe to apply while the Nomad job still serves d.service.home: nothing reaches
-# this route until a client addresses the k3s Traefik directly.
+# The apex needs three things this file does not do: it is in the Certificate in
+# platform/traefik-internal/i-wildcard.yaml (a wildcard never matches the bare name),
+# answered by the static DNS in jobs/coredns.hcl and platform/coredns-custom, and named in
+# Vault's CORS header (os/etc/vault.d/vault.hcl.j2), which allows exactly one origin, so the
+# dashboard must not be served from a second name. See RUNBOOK.md.
+#
+# It has no other name on purpose: d.service.home and d.i.falconindy.com are not served.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -14,7 +17,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`d.service.home`)
+    - match: Host(`i.falconindy.com`)
       kind: Rule
       services:
         - name: static-www

@@ -1,6 +1,6 @@
 # static-www on Kubernetes: nginx serving the homelab dashboard from the NFS
-# share. A port of jobs/static-www.hcl, which keeps running on Nomad until the
-# ingress/DNS side exists to cut over to this one.
+# share. A port of the Nomad job static-www, which was retired on 2026-12-10 once this one
+# served the dashboard at https://i.falconindy.com (see route.yaml); its file is in git history.
 #
 # Apply (k3s has no kubeconfig on the controller yet, so pipe it to a server):
 #   ssh nomad0.node.home k3s kubectl apply -f - < k8s/apps/static-www/workload.yaml
@@ -26,7 +26,7 @@ data:
     server {
         listen 8080;
 
-        server_name d.service.home;
+        server_name i.falconindy.com;
 
         location / {
             root /srv/www/homelabdash;

@@ -151,7 +151,8 @@ job "coredns" {
           i.falconindy.com.:53 {
             {{- /*
               The new app names (K3S_MIGRATION.md, section 11.3): every one-label name
-              under i.falconindy.com is answered with the k3s ingress address, statically.
+              under i.falconindy.com, and the apex i.falconindy.com itself (the homelab
+              dashboard), is answered with the k3s ingress address, statically.
               No flip, no Consul: the k3s Traefik is the front door for all of them
               (k8s/platform/front-door passes through the services still on Nomad).
               A longer match than `.` above, so it wins for this zone only.
@@ -165,15 +166,15 @@ job "coredns" {
               trying the next one (tested). In order: the one-label name gets its A
               record; every other record type for it gets an empty NOERROR answer, so a
               resolver does not take a missing AAAA/HTTPS as a reason to discard the A;
-              anything else (a.b.i.falconindy.com, the apex) is NXDOMAIN.
+              anything else (a.b.i.falconindy.com) is NXDOMAIN.
             */}}
             template IN A i.falconindy.com {
-              match "^[^.]+\.i\.falconindy\.com\.$"
+              match "^([^.]+\.)?i\.falconindy\.com\.$"
               answer "{{ "{{ .Name }}" }} 60 IN A 10.0.100.200"
               fallthrough
             }
             template IN ANY i.falconindy.com {
-              match "^[^.]+\.i\.falconindy\.com\.$"
+              match "^([^.]+\.)?i\.falconindy\.com\.$"
               rcode NOERROR
               fallthrough
             }
