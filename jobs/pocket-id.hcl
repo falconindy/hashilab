@@ -39,7 +39,7 @@ job "pocket-id" {
       driver = "docker"
 
       config {
-        image = "ghcr.io/pocket-id/pocket-id:v2.19.3"
+        image = "ghcr.io/pocket-id/pocket-id:v3.0.0"
 
         volumes = [
           "/clusterdata/pocket-id:/app/data:rw",
