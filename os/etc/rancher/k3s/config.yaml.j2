@@ -32,13 +32,21 @@ write-kubeconfig-mode: "0640"
 # etcd serves its own metrics (leader, fsync latency, db size) on http://<node>:2381,
 # which the etcd alerts in jobs/monitoring.hcl are written against. Off by default.
 etcd-expose-metrics: true
-{% if k3s_oidc_client_id | default('') %}
 
-# kubectl login through pocket-id. Group `k8s-admins` is bound in
-# k8s/platform/rbac/oidc-admins.yaml. The issuer must match the token's `iss` exactly.
-# Every entry is quoted: the prefixes end in a colon, which unquoted YAML reads as a
-# mapping key, not as part of the string.
+# API server arguments. Every entry is quoted: some values end in a colon, which unquoted
+# YAML reads as a mapping key, not as part of the string.
 kube-apiserver-arg:
+  # Node loss (K3S_MIGRATION.md, item H2). A pod gets these tolerations when it is
+  # CREATED, so a singleton on a node that goes NotReady or unreachable is evicted and
+  # rescheduled after 30 s, close to what Nomad did, instead of the Kubernetes default
+  # of 300 s. Pods that already exist keep the old value until they are recreated.
+  - "default-not-ready-toleration-seconds={{ k3s_node_loss_toleration_seconds }}"
+  - "default-unreachable-toleration-seconds={{ k3s_node_loss_toleration_seconds }}"
+  # Pod Security Admission levels and exemptions (item H4); see psa.yaml.j2.
+  - "admission-control-config-file=/etc/rancher/k3s/psa.yaml"
+{% if k3s_oidc_client_id | default('') %}
+  # kubectl login through pocket-id. Group `k8s-admins` is bound in
+  # k8s/platform/rbac/oidc-admins.yaml. The issuer must match the token's `iss` exactly.
   - "oidc-issuer-url={{ k3s_oidc_issuer_url }}"
   - "oidc-client-id={{ k3s_oidc_client_id }}"
   - "oidc-username-claim={{ k3s_oidc_username_claim }}"

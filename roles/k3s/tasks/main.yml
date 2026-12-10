@@ -71,6 +71,18 @@
     group: root
     mode: "0755"
 
+# Referenced by config.yaml's `admission-control-config-file`, so it must exist before
+# k3s next starts. A syntax error here stops the API server coming up on that node, which
+# is why a restart is rolled one server at a time (see the handler's note).
+- name: Install the Pod Security admission config
+  ansible.builtin.template:
+    src: os/etc/rancher/k3s/psa.yaml.j2
+    dest: /etc/rancher/k3s/psa.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Flag k3s restart
+
 # config.yaml carries the join token, so 0600.
 - name: Update k3s config
   ansible.builtin.template:

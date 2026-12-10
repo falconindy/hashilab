@@ -33,3 +33,23 @@ k3s_cilium_hubble_enabled: true
 # the host nftables, which makes it the safest first choice next to Nomad.
 # "native" needs the nodes on one L2 and drops the encapsulation overhead.
 k3s_cilium_routing_mode: tunnel
+
+# Pod Security Admission (K3S_MIGRATION.md, item H4). The API server enforces `baseline`
+# on every namespace by default and warns/audits against `restricted`; app namespaces
+# raise or state their own level with a pod-security.kubernetes.io/enforce label. Only
+# platform plumbing that genuinely needs more is exempt (and bin/k8s-lint reads this same
+# list): Cilium and the kubelet-adjacent pieces in kube-system, MetalLB's host-network
+# speaker, and the log shipper's hostPath. Before raising the level, evaluate it first with
+# `kubectl label --dry-run=server --overwrite ns --all pod-security.kubernetes.io/enforce=<level>`.
+k3s_psa_enforce: baseline
+k3s_psa_exempt_namespaces:
+  - kube-system
+  - metallb-system
+  - observability
+
+# How long a pod stays on a node that is NotReady or unreachable before it is evicted
+# (item H2). Nomad rescheduled in about 30 s; Kubernetes' own default is 300 s. A node must
+# be unresponsive for ~40 s before it counts as NotReady at all, so recovery is about
+# 70 s; lower this and a brief network blip starts evicting pods. A workload that must not
+# move overrides it with its own tolerations.
+k3s_node_loss_toleration_seconds: 30

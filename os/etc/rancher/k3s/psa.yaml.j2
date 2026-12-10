@@ -1,0 +1,39 @@
+# {{ ansible_managed }}
+# Pod Security Admission for the API server (K3S_MIGRATION.md, item H4), passed with
+# `admission-control-config-file` in config.yaml.
+#
+# Every namespace is held to the `{{ k3s_psa_enforce }}` level unless its own
+# pod-security.kubernetes.io/* labels say otherwise, and a pod that would not meet
+# `restricted` produces a warning on create and an audit event. App namespaces label
+# themselves (`enforce: restricted`, or `baseline` with the reason beside the label);
+# only the namespaces below are exempt, because they run what the levels forbid
+# (Cilium's privileged agents, MetalLB's host-network speaker, the log shipper's hostPath).
+# Keep that list in k3s_psa_exempt_namespaces; bin/k8s-lint reads it too.
+#
+# Enforcement happens when a pod is created, so tightening the default never evicts a
+# running pod, but a platform pod that violates it fails to come back after a restart.
+# Before changing the default level, ask the API server what would break, with no config
+# change: kubectl label --dry-run=server --overwrite ns --all \
+#   pod-security.kubernetes.io/enforce=<level>
+# and read the warnings it prints per namespace.
+apiVersion: apiserver.config.k8s.io/v1
+kind: AdmissionConfiguration
+plugins:
+  - name: PodSecurity
+    configuration:
+      apiVersion: pod-security.admission.config.k8s.io/v1
+      kind: PodSecurityConfiguration
+      defaults:
+        enforce: "{{ k3s_psa_enforce }}"
+        enforce-version: latest
+        audit: restricted
+        audit-version: latest
+        warn: restricted
+        warn-version: latest
+      exemptions:
+        usernames: []
+        runtimeClasses: []
+        namespaces:
+{% for ns in k3s_psa_exempt_namespaces %}
+          - {{ ns }}
+{% endfor %}
