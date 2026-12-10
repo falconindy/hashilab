@@ -1,0 +1,107 @@
+# Routes for the media clique on the internal Traefik (what the `traefik.enable=true` tags on the
+# Nomad jobs' services do). Apply them in the cutover window, with the Deployments.
+#
+# Only the `.service.home` names are here. The new `.i.falconindy.com` names of these five
+# already reach the Nomad copies through pass-through routes in platform/front-door/routes/. Two
+# routes for one host on one Traefik conflict, so at the cutover the SAME commit adds each
+# `<name>.i.falconindy.com` to the Host(...) rule below and deletes that app's front-door file
+# (the pattern thelounge's and stirling's routes follow). bin/k8s-lint fails if two routes claim
+# one host on one entrypoint, so the repo cannot be left in the conflicting state.
+#
+# Jellyfin answers plain HTTP as well, as the Nomad router did (`entrypoints=https,http`), for the
+# TVs that do not carry the home CA. A Traefik router with `tls` only matches TLS, so that is a
+# second route, without `tls`, on the `web` entrypoint.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: jackett
+  namespace: media
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`jackett.service.home`)
+      kind: Rule
+      services:
+        - name: jackett
+          port: 80
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: deluge
+  namespace: media
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`deluge.service.home`)
+      kind: Rule
+      services:
+        - name: deluge
+          port: 80
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: jellyfin
+  namespace: media
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`jellyfin.service.home`)
+      kind: Rule
+      services:
+        - name: jellyfin
+          port: 80
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: jellyfin-http
+  namespace: media
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`jellyfin.service.home`)
+      kind: Rule
+      services:
+        - name: jellyfin
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: sonarr
+  namespace: media
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`sonarr.service.home`)
+      kind: Rule
+      services:
+        - name: sonarr
+          port: 8989
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: radarr
+  namespace: media
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`radarr.service.home`)
+      kind: Rule
+      services:
+        - name: radarr
+          port: 7878
+  tls: {}

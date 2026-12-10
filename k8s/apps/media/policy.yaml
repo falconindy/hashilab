@@ -1,0 +1,215 @@
+# Network policy for the media clique (K3S_MIGRATION.md, Phase 2): the Cilium equivalent of the
+# Consul intentions in tofu/modules/consul/mesh. The namespace is default-deny in both directions
+# (the opt-out baseline), so this file states every flow, and nothing else is allowed.
+#
+#   in:  Traefik reaches all five (the web UIs).
+#        sonarr and radarr reach deluge, jackett and jellyfin (the three intentions that
+#        existed), and nothing else reaches any of them.
+#   out: sonarr and radarr reach those same three. All five reach PUBLIC addresses only (indexers,
+#        trackers and peers, metadata providers, notification services), with the private,
+#        link-local and carrier-grade ranges excluded so a compromised app cannot reach the LAN,
+#        the nodes, the cluster or another namespace through that rule (the thelounge pattern).
+#
+# The ports are the CONTAINER ports (8112, not the Service's 80): Cilium evaluates policy after
+# the Service has been translated to the pod. The Service's port 80 for deluge, jackett and
+# jellyfin exists only so the addresses stored in Sonarr and Radarr keep working.
+#
+# Deluge's peer port is deliberately not here: it stays closed until the public edge serves it
+# (Phase 4.5, D2), so nothing may reach it.
+#
+# Apply this BEFORE the Deployments start (nothing is allowed until it is).
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: jackett
+  namespace: media
+spec:
+  endpointSelector:
+    matchLabels:
+      app: jackett
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": sonarr
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": radarr
+      toPorts:
+        - ports:
+            - { port: "9117", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: deluge
+  namespace: media
+spec:
+  endpointSelector:
+    matchLabels:
+      app: deluge
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": sonarr
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": radarr
+      toPorts:
+        - ports:
+            - { port: "8112", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: jellyfin
+  namespace: media
+spec:
+  endpointSelector:
+    matchLabels:
+      app: jellyfin
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": sonarr
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": radarr
+      toPorts:
+        - ports:
+            - { port: "8096", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sonarr
+  namespace: media
+spec:
+  endpointSelector:
+    matchLabels:
+      app: sonarr
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "8989", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": deluge
+      toPorts:
+        - ports:
+            - { port: "8112", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": jackett
+      toPorts:
+        - ports:
+            - { port: "9117", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": jellyfin
+      toPorts:
+        - ports:
+            - { port: "8096", protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: radarr
+  namespace: media
+spec:
+  endpointSelector:
+    matchLabels:
+      app: radarr
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "7878", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": deluge
+      toPorts:
+        - ports:
+            - { port: "8112", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": jackett
+      toPorts:
+        - ports:
+            - { port: "9117", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": jellyfin
+      toPorts:
+        - ports:
+            - { port: "8096", protocol: TCP }

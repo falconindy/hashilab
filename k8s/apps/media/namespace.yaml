@@ -1,0 +1,23 @@
+# The media clique (K3S_MIGRATION.md, Phase 2): jackett, deluge, jellyfin, sonarr, radarr.
+# One namespace, one unit: the five move and roll back together, because Sonarr and Radarr
+# store the other three's addresses (deluge.virtual.home and the like) in their own databases,
+# which bin/media-hosts repoints and reverses, and all share the hardlinked /clusterdata/media tree.
+#
+# Every Deployment here is committed at `replicas: 0` and `strategy: Recreate`, like the other
+# apps with state: bin/k8s-handoff starts them, after stopping the Nomad job and fencing the
+# directory, and nothing in this directory is applied until the cutover window.
+#
+# Pod Security is `baseline`, not `restricted`, and the reason is the apps themselves:
+#   - the linuxserver images (jackett, deluge, sonarr, radarr) start as root and drop to
+#     PUID/PGID, so they need CHOWN, DAC_OVERRIDE, FOWNER, SETUID and SETGID added back to
+#     `drop: [ALL]`, which `restricted` forbids (as it does for stirling);
+#   - Jellyfin runs as ROOT with every capability dropped, exactly as it does on Nomad (its
+#     config, data, log and metadata directories are root-owned on the share, so a non-root
+#     user could not write them), and `restricted` requires runAsNonRoot.
+# `baseline` allows both and still forbids hostPath, privileged and host namespaces.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: media
+  labels:
+    pod-security.kubernetes.io/enforce: baseline

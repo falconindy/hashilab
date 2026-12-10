@@ -1,0 +1,115 @@
+# jellyfin (media server) on Kubernetes: a port of jobs/jellyfin.hcl (K3S_MIGRATION.md, Phase 2).
+# Same image, one replica, the config directory and the shared /media volume, and the iGPU through
+# Intel's device plugin (platform/intel-gpu-plugin): the pod asks for gpu.intel.com/i915 and gets
+# /dev/dri with no hostPath and no privilege. The spike ran QSV and VAAPI hardware encodes this
+# way on all three nodes. Note that Jellyfin's own setting is currently "no hardware acceleration"
+# (HardwareAccelerationType none in encoding.xml), so the GPU is available but not yet used;
+# turning it on afterwards is a setting in its UI, not a manifest change.
+#
+# /cache is an emptyDir, as the container's own filesystem was on Nomad (image and metadata
+# caches and transcodes, none of which must survive a restart).
+#
+# The Service answers on port 80 and forwards to 8096, because port 80 is what Sonarr and Radarr
+# have stored for their notification. bin/media-hosts repoints their stored name,
+# jellyfin.virtual.home, at jellyfin.media.svc.cluster.local in the cutover window. Its route also
+# answers plain HTTP, for the TVs without the home CA (routes.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellyfin
+  namespace: media
+spec:
+  replicas: 0
+  # One writer, ever: its config is a SQLite database on the share (k8s/README.md,
+  # "Stateful services"). `rollingUpdate: null` clears the defaulted block on an existing
+  # Deployment, which the API refuses to combine with Recreate.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: jellyfin
+  template:
+    metadata:
+      labels:
+        app: jellyfin
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: server
+          image: jellyfin/jellyfin:12.4
+          ports:
+            - name: http
+              containerPort: 8096
+          env:
+            - {
+                name: JELLYFIN_PublishedServerUrl,
+                value: "https://jellyfin.service.home",
+              }
+          securityContext:
+            # Root with nothing but its own files, exactly as on Nomad (`cap_drop = ["all"]`,
+            # no-new-privileges): its config, data and log directories on the share are
+            # root-owned. The device plugin hands /dev/dri to the pod's own user, so no
+            # supplementalGroups are needed (K3S_MIGRATION.md, Phase 2 item 7).
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              memory: 2Gi
+              gpu.intel.com/i915: 1
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: media, mountPath: /media }
+            - { name: cache, mountPath: /cache }
+      volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: jellyfin-config }
+        - name: media
+          persistentVolumeClaim: { claimName: media }
+        - name: cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellyfin
+  namespace: media
+  annotations:
+    # Keeps the dashboard tile and the host-level name, as the Nomad job's service did
+    # (k8s/README.md, "Showing a k3s service on the dashboard").
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: jellyfin
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

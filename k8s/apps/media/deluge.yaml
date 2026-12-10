@@ -1,0 +1,101 @@
+# deluge (torrent client) on Kubernetes: a port of jobs/deluge.hcl (K3S_MIGRATION.md, Phase 2).
+# Same image (the amd64 tag, which Renovate keys on), one replica, PUID/PGID 911, and the shared
+# /media volume so a download and its hardlink in the library stay one filesystem.
+#
+# Its peer port, TCP 52520, is NOT exposed: it stays closed from this move until the public edge
+# serves it (Phase 4.5, decision D2). Deluge still listens on it inside the pod; nothing reaches
+# it, so there is no inbound-peer Service and no ingress rule for it. Downloads still work.
+#
+# The Service answers on port 80 and forwards to the web UI's 8112, because port 80 is what Sonarr
+# and Radarr have stored for their download client. bin/media-hosts repoints their stored name,
+# deluge.virtual.home, at deluge.media.svc.cluster.local in the cutover window.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deluge
+  namespace: media
+spec:
+  replicas: 0
+  # One writer, ever: its config is a SQLite database on the share (k8s/README.md,
+  # "Stateful services"). `rollingUpdate: null` clears the defaulted block on an existing
+  # Deployment, which the API refuses to combine with Recreate.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: deluge
+  template:
+    metadata:
+      labels:
+        app: deluge
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: server
+          image: linuxserver/deluge:amd64-2.2.0-ls381
+          ports:
+            - name: http
+              containerPort: 8112
+          env:
+            - { name: PUID, value: "911" }
+            - { name: PGID, value: "911" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+            seccompProfile:
+              type: RuntimeDefault
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - { name: media, mountPath: /media }
+            - { name: config, mountPath: /config }
+      volumes:
+        - name: media
+          persistentVolumeClaim: { claimName: media }
+        - name: config
+          persistentVolumeClaim: { claimName: deluge-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: deluge
+  namespace: media
+  annotations:
+    # Keeps the dashboard tile and the host-level name, as the Nomad job's service did
+    # (k8s/README.md, "Showing a k3s service on the dashboard").
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: deluge
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

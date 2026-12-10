@@ -12,6 +12,11 @@
 #       an administrator-declared PersistentVolume bound by `claimRef`. An app namespace
 #       must carry a `pod-security.kubernetes.io/enforce` label, and every PVC a pod uses
 #       must exist beside it, bound to a PersistentVolume whose `claimRef` names it back.
+#   --  No two IngressRoutes may claim the same host on the same entrypoint (Traefik picks
+#       one of them arbitrarily). This is the hazard when an app moves to k3s while a
+#       pass-through route in platform/front-door still names it: the commit that adds the
+#       host to the app's route must delete the pass-through. Only routes that match on a
+#       host alone are compared; a route with a path or other condition can share one.
 #   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
 #       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
@@ -19,6 +24,7 @@
 # Usage: bin/k8s-lint [dir]       (default: the k8s/ next to this script)
 # Exit status: 0 when clean, 1 when any check fails.
 
+import re
 import sys
 from pathlib import Path
 
@@ -68,6 +74,7 @@ def main() -> int:
     pvcs: dict[tuple[str, str], dict] = {}
     pvs: dict[str, dict] = {}
     pods = []
+    claims: dict[tuple[str, str], list[str]] = {}
     for path, doc in load(directory):
         kind, meta = doc["kind"], doc["metadata"]
         name = meta.get("name", "?")
@@ -79,6 +86,17 @@ def main() -> int:
             pvs[name] = doc
         elif kind in POD_KINDS:
             pods.append((path, doc))
+        elif kind == "IngressRoute":
+            who = f"{meta.get('namespace', 'default')}/{name}"
+            for route in doc["spec"].get("routes") or []:
+                match = route.get("match", "")
+                if "&&" in match:
+                    continue
+                for host in re.findall(r"Host\(`([^`]+)`\)", match):
+                    for ep in doc["spec"].get("entryPoints") or ["(any)"]:
+                        claims.setdefault((host, ep), [])
+                        if who not in claims[(host, ep)]:
+                            claims[(host, ep)].append(who)
 
     for path, doc in pods:
         kind, meta = doc["kind"], doc["metadata"]
@@ -149,6 +167,12 @@ def main() -> int:
                 path,
                 f"Namespace/{ns}",
                 f"an app namespace needs {PSA_ENFORCE}: baseline or restricted",
+            )
+
+    for (host, ep), who in sorted(claims.items()):
+        if len(who) > 1:
+            problems.append(
+                f"Host({host}) on {ep} is claimed by {len(who)} IngressRoutes: {', '.join(who)}"
             )
 
     for p in problems:

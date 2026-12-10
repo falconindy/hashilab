@@ -383,7 +383,8 @@ recreated. A workload that must not move sets its own `tolerations`.
 ## Checks
 
 ```bash
-bin/k8s-lint            # static: Recreate on writable state, no pod hostPath, PV/PVC pairing, Pod Security labels
+bin/k8s-lint            # static: Recreate on writable state, no pod hostPath, PV/PVC pairing, Pod Security labels,
+                        # and no two IngressRoutes claiming one host on one entrypoint
 bin/k8s-netpol-check    # live: the network policy matrix, from real pods
 ```
 

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+#
+# media-hosts — repoint Sonarr and Radarr at the media clique's Kubernetes Services
+# (K3S_MIGRATION.md, Phase 2), and back again.
+#
+# On Nomad, Sonarr and Radarr reach deluge, jackett and jellyfin by Consul Connect virtual
+# addresses (deluge.virtual.home and so on), stored in their own SQLite databases: one download
+# client, one indexer and one notification each. Those names mean nothing on k3s, so this rewrites
+# them to the Service names in the `media` namespace. Nothing else in the database is touched,
+# and only the three Settings columns that hold addresses are looked at.
+#
+#   deluge.virtual.home   <->  deluge.media.svc.cluster.local
+#   jackett.virtual.home  <->  jackett.media.svc.cluster.local
+#   jellyfin.virtual.home <->  jellyfin.media.svc.cluster.local
+#
+# The ports stay as stored (80): the Services answer on 80 for exactly that reason.
+#
+# It reads and writes the database files directly, so RUN IT ONLY WHILE THE APP IS STOPPED (the
+# fenced handoff stops the Nomad job first), on a node that mounts /clusterdata, as root:
+#
+#   ssh nomad0.node.home 'python3 - /clusterdata/sonarr /clusterdata/radarr' < bin/media-hosts
+#   ssh nomad0.node.home 'python3 - --apply /clusterdata/sonarr /clusterdata/radarr' < bin/media-hosts
+#   ssh nomad0.node.home 'python3 - --apply --reverse /clusterdata/sonarr ...' < bin/media-hosts   # roll back
+#
+# Without --apply it only says what it would change (a dry run, and the default). With it, each
+# database is first copied with SQLite's own backup API to <name>.db.pre-media-hosts (or
+# .pre-media-hosts-reverse for a rollback), kept beside it and owned like the original, then updated in one transaction, then checkpointed so no stray
+# -wal or -shm file is left owned by root. It prints counts, never the settings themselves, which
+# hold API keys and passwords.
+#
+# Usage: media-hosts [--apply] [--reverse] <config-dir>...
+
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+NAMES = ("deluge", "jackett", "jellyfin")
+OLD = {n: f"{n}.virtual.home" for n in NAMES}
+NEW = {n: f"{n}.media.svc.cluster.local" for n in NAMES}
+# The only places Sonarr and Radarr keep an address for another app.
+COLUMNS = (
+    ("DownloadClients", "Settings"),
+    ("Indexers", "Settings"),
+    ("Notifications", "Settings"),
+)
+
+
+def find_db(directory: Path) -> Path:
+    """The app's main database: the one *.db that is not the logs database."""
+    found = [p for p in directory.glob("*.db") if p.name != "logs.db"]
+    if len(found) != 1:
+        raise SystemExit(
+            f"{directory}: expected exactly one main .db, found {len(found)}"
+        )
+    return found[0]
+
+
+def main(argv: list[str]) -> int:
+    apply = "--apply" in argv
+    reverse = "--reverse" in argv
+    dirs = [Path(a) for a in argv if not a.startswith("--")]
+    if not dirs:
+        raise SystemExit(__doc__.split("# Usage: ")[-1].strip() if __doc__ else "usage")
+    src, dst = (NEW, OLD) if reverse else (OLD, NEW)
+    arrow = "rollback" if reverse else "forward"
+    status = 0
+
+    for directory in dirs:
+        db = find_db(directory)
+        print(f"== {db} ({arrow}, {'APPLY' if apply else 'dry run'})")
+        con = sqlite3.connect(str(db), timeout=2)
+        try:
+            # A running app holds a write lock or has an open WAL; refuse rather than race it.
+            con.execute("pragma wal_checkpoint(TRUNCATE)")
+            con.execute("begin exclusive")
+        except sqlite3.OperationalError as e:
+            print(f"   REFUSING: cannot lock the database ({e}). Is the app stopped?")
+            con.close()
+            status = 1
+            continue
+        con.execute("rollback")
+
+        total = 0
+        plan = []
+        for table, column in COLUMNS:
+            for name in NAMES:
+                n = con.execute(
+                    f'select count(*) from "{table}" where "{column}" like ?',
+                    (f"%{src[name]}%",),
+                ).fetchone()[0]
+                if n:
+                    plan.append((table, column, name, n))
+                    total += n
+        for table, column, name, n in plan:
+            print(f"   {table}.{column}: {n} row(s) with {src[name]}")
+        if not plan:
+            print("   nothing to change")
+
+        # Anything else that still mentions a virtual address is reported, never edited.
+        left = 0
+        for table in [
+            r[0]
+            for r in con.execute("select name from sqlite_master where type='table'")
+        ]:
+            if table in {t for t, _ in COLUMNS}:
+                continue
+            for _, col, *_rest in con.execute(f'pragma table_info("{table}")'):
+                try:
+                    left += con.execute(
+                        f'select count(*) from "{table}" where typeof("{col}")=\'text\' and "{col}" like \'%virtual.home%\''
+                    ).fetchone()[0]
+                except sqlite3.Error:
+                    pass
+        if left:
+            print(
+                f"   note: {left} other row(s) elsewhere mention virtual.home; left alone"
+            )
+
+        if apply and plan:
+            # One backup per direction, so a rollback never collides with the cutover's.
+            backup = db.with_name(
+                db.name
+                + (".pre-media-hosts-reverse" if reverse else ".pre-media-hosts")
+            )
+            if backup.exists():
+                print(f"   REFUSING: {backup.name} already exists; move it aside first")
+                status = 1
+                con.close()
+                continue
+            out = sqlite3.connect(str(backup))
+            con.backup(out)
+            out.close()
+            st = db.stat()
+            os.chown(backup, st.st_uid, st.st_gid)
+            os.chmod(backup, st.st_mode & 0o777)
+            print(f"   backup: {backup.name}")
+            with con:
+                for table, column, name, _ in plan:
+                    con.execute(
+                        f'update "{table}" set "{column}" = replace("{column}", ?, ?) where "{column}" like ?',
+                        (src[name], dst[name], f"%{src[name]}%"),
+                    )
+            con.execute("pragma wal_checkpoint(TRUNCATE)")
+            print(f"   updated {total} row(s)")
+        con.close()
+
+        # A root-owned leftover would stop the app (uid 911) opening its own database.
+        for f in sorted(directory.glob(db.name + "*")):
+            if f.stat().st_uid != db.stat().st_uid:
+                print(
+                    f"   WARNING: {f.name} is owned by uid {f.stat().st_uid}, not {db.stat().st_uid}"
+                )
+                status = 1
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

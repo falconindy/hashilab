@@ -1,0 +1,128 @@
+# sonarr (TV series manager) on Kubernetes: a port of jobs/sonarr.hcl (K3S_MIGRATION.md, Phase 2).
+# Same image, one replica, PUID/PGID 911, the shared /media volume (so an import makes a
+# hardlink, not a copy) and its config directory. It reaches deluge, jackett and jellyfin by the
+# names it has stored in its own database, deluge.virtual.home and the like (Consul Connect
+# addresses, on port 80), which mean nothing on k3s: bin/media-hosts repoints those three rows at
+# the Services in this namespace (deluge.media.svc.cluster.local and so on) in the cutover window,
+# and reverses it for a rollback. The Services keep port 80 so no port is edited.
+#
+# The Nomad job's `await-deluge` prestart task is the initContainer below. There is no Envoy
+# sidecar and no transparent proxy: network policy (policy.yaml) is the equivalent of the
+# intentions. The Service keeps the app's own port.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sonarr
+  namespace: media
+spec:
+  replicas: 0
+  # One writer, ever: its config is a SQLite database on the share (k8s/README.md,
+  # "Stateful services"). `rollingUpdate: null` clears the defaulted block on an existing
+  # Deployment, which the API refuses to combine with Recreate.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: sonarr
+  template:
+    metadata:
+      labels:
+        app: sonarr
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        # Nomad's `await-deluge` prestart task, which waited for deluge's Consul name to
+        # resolve (it only does once deluge is healthy). A Kubernetes Service name resolves
+        # even with no pods behind it, so this waits for a connection instead.
+        - name: await-deluge
+          image: busybox:1.37.0
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo 'Waiting for deluge'
+              until nc -z -w 2 deluge 80; do sleep 2; done
+              echo done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+      containers:
+        - name: server
+          image: linuxserver/sonarr:4.0.20
+          ports:
+            - name: http
+              containerPort: 8989
+          env:
+            - { name: PUID, value: "911" }
+            - { name: PGID, value: "911" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+            seccompProfile:
+              type: RuntimeDefault
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - { name: media, mountPath: /media }
+            - { name: config, mountPath: /config }
+      volumes:
+        - name: media
+          persistentVolumeClaim: { claimName: media }
+        - name: config
+          persistentVolumeClaim: { claimName: sonarr-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sonarr
+  namespace: media
+  annotations:
+    # Keeps the dashboard tile and the host-level name, as the Nomad job's service did
+    # (k8s/README.md, "Showing a k3s service on the dashboard").
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: sonarr
+  ports:
+    - name: http
+      port: 8989
+      targetPort: http

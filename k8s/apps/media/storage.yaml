@@ -1,0 +1,150 @@
+# Storage for the media clique: one volume per app's config directory, and ONE shared volume for
+# /clusterdata/media (about 900 GB: downloads, movies, tv). They are administrator-declared
+# PersistentVolumes bound to a single claim each, because Pod Security forbids a hostPath in a
+# pod (k8s/README.md, "Storage").
+#
+# The media volume is mounted by deluge, sonarr, radarr and jellyfin, always as the SAME claim at
+# /media. That is what keeps a hardlink from `downloads` into the library one filesystem: they
+# are all one mount of one NFS export, so a hardlink made by Sonarr or Radarr never turns into a
+# copy. It is ReadWriteMany for that reason (four pods, on whichever nodes the scheduler picks).
+#
+# The config directories are one per app, ReadWriteOnce, and hold SQLite databases on NFS (as
+# they do today), so each app is a single replica with Recreate and is never run twice.
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-library
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: media, name: media }
+  hostPath: { path: /clusterdata/media, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media
+  namespace: media
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: media-library
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-jackett-config
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: media, name: jackett-config }
+  hostPath: { path: /clusterdata/jackett, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jackett-config
+  namespace: media
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: media-jackett-config
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-deluge-config
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: media, name: deluge-config }
+  hostPath: { path: /clusterdata/deluge, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: deluge-config
+  namespace: media
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: media-deluge-config
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-jellyfin-config
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: media, name: jellyfin-config }
+  hostPath: { path: /clusterdata/jellyfin, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellyfin-config
+  namespace: media
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: media-jellyfin-config
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-sonarr-config
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: media, name: sonarr-config }
+  hostPath: { path: /clusterdata/sonarr, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sonarr-config
+  namespace: media
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: media-sonarr-config
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-radarr-config
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: media, name: radarr-config }
+  hostPath: { path: /clusterdata/radarr, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: radarr-config
+  namespace: media
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: media-radarr-config
+  resources: { requests: { storage: 1Gi } }
