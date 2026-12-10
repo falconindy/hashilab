@@ -1,0 +1,19 @@
+# The media clique as a kustomize base (K3S_MIGRATION.md, Phase 2): `kubectl kustomize
+# k8s/apps/media` renders it, and applying the clique for real is
+# `kubectl kustomize k8s/apps/media | kubectl apply -f -`, with every Deployment still at
+# replicas 0; each one is then started in turn behind the fence (its Nomad job verified stopped,
+# its Deployment verified at 0).
+#
+# routes.yaml is deliberately NOT listed. The routes are applied by hand in the cutover window,
+# in the same step that deletes the front-door pass-throughs and flips the names.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - storage.yaml
+  - jackett.yaml
+  - deluge.yaml
+  - jellyfin.yaml
+  - sonarr.yaml
+  - radarr.yaml
+  - policy.yaml
