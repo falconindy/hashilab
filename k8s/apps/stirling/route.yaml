@@ -1,8 +1,8 @@
 # Route for stirling on the internal Traefik: what the `traefik.enable=true` tag on the
-# Nomad job's service does (host = the Consul name plus .service.home). Safe to apply
-# while the Nomad job still serves stirling.service.home: nothing reaches this route
-# until a client addresses the k3s Traefik, i.e. until the name is flipped
-# (`consul kv put dns/flip/stirling ...`).
+# Nomad job's service did (host = the Consul name plus .service.home). The old name was
+# flipped to this Traefik at the Phase 1 cutover (`dns/flip/stirling`); the new name,
+# stirling.i.falconindy.com, reaches it through the static wildcard and the front door
+# (K3S_MIGRATION.md, section 11.3), with no flip at all.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -12,7 +12,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`stirling.service.home`)
+    - match: Host(`stirling.service.home`) || Host(`stirling.i.falconindy.com`)
       kind: Rule
       services:
         - name: stirling

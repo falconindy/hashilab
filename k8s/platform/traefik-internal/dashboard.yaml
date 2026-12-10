@@ -22,7 +22,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`traefik-k3s.service.home`) && (PathPrefix(`/dashboard`) || PathPrefix(`/api`))
+    - match: (Host(`traefik-k3s.service.home`) || Host(`traefik-k3s.i.falconindy.com`)) && (PathPrefix(`/dashboard`) || PathPrefix(`/api`))
       kind: Rule
       services:
         - name: api@internal

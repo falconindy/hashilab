@@ -11,7 +11,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`headlamp.service.home`)
+    - match: Host(`headlamp.service.home`) || Host(`headlamp.i.falconindy.com`)
       kind: Rule
       services:
         - name: headlamp

@@ -1,8 +1,8 @@
 # Route for thelounge on the internal Traefik: what the `traefik.enable=true` tag on the
-# Nomad job's service (named `irc`) does, so the host is irc.service.home. Safe to apply
-# while the Nomad job still serves irc.service.home: nothing reaches this route until a
-# client addresses the k3s Traefik, i.e. until the name is flipped
-# (`consul kv put dns/flip/irc ...`).
+# Nomad job's service (named `irc`) did, so the old host is irc.service.home. That name
+# was flipped to this Traefik at the Phase 1 cutover (`dns/flip/irc`); the new name,
+# irc.i.falconindy.com, reaches it through the static wildcard and the front door
+# (K3S_MIGRATION.md, section 11.3), with no flip at all.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -12,7 +12,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`irc.service.home`)
+    - match: Host(`irc.service.home`) || Host(`irc.i.falconindy.com`)
       kind: Rule
       services:
         - name: irc
