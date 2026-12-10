@@ -40,7 +40,7 @@ done
 in=netpol-check # unlabelled on purpose: default-deny
 out=netpol-check-out # labelled exempt: no policy
 curl_img=curlimages/curl:8.23.0
-nginx_img=nginx:1.31.10-alpine
+nginx_img=nginx:1.31.11-alpine
 pass=0
 fail=0
 
