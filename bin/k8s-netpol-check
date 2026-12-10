@@ -15,7 +15,13 @@
 # Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"),
 #      NODES (default "nomad0.node.home nomad1.node.home nomad2.node.home")
 #
-# Needs: the baseline applied (kubectl apply -f k8s/platform/network-policy/baseline.yaml).
+# The baseline is opt-out (every namespace is denied unless labelled
+# lab.home/network-policy=exempt), so the namespace under test is deliberately left
+# UNLABELLED: that is the check that a forgotten label means deny, not allow-all. The
+# second namespace is labelled exempt and stands in for platform plumbing.
+#
+# Needs: the baseline applied, exempt-namespaces.yaml first and then baseline.yaml, both
+# under k8s/platform/network-policy/.
 # Exit status is the number of failed checks.
 set -uo pipefail
 
@@ -31,8 +37,8 @@ for arg in "$@"; do
   esac
 done
 
-in=netpol-check # labelled: default-deny
-out=netpol-check-out # unlabelled: no policy
+in=netpol-check # unlabelled on purpose: default-deny
+out=netpol-check-out # labelled exempt: no policy
 curl_img=curlimages/curl:8.23.0
 nginx_img=nginx:1.31.10-alpine
 pass=0
@@ -78,7 +84,7 @@ if k get namespace "$in" >/dev/null 2>&1 || k get namespace "$out" >/dev/null 2>
   exit 2
 fi
 if ! k get ccnp baseline-default-deny >/dev/null 2>&1; then
-  echo "the baseline is not applied: ${kc[*]} apply -f k8s/platform/network-policy/baseline.yaml" >&2
+  echo "the baseline is not applied: apply exempt-namespaces.yaml, then baseline.yaml (k8s/platform/network-policy/)" >&2
   exit 2
 fi
 
@@ -86,11 +92,11 @@ echo "creating throwaway namespaces and pods..."
 k apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Namespace
-metadata: { name: $in, labels: { lab.home/network-policy: baseline } }
+metadata: { name: $in }
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: $out }
+metadata: { name: $out, labels: { lab.home/network-policy: exempt } }
 ---
 apiVersion: v1
 kind: Pod
@@ -143,7 +149,7 @@ server_node=$(k -n "$in" get pod server -o 'jsonpath={.spec.nodeName}')
 
 # --- phase 1: the baseline alone ---------------------------------------------------
 echo
-echo "BASELINE ONLY (default-deny, DNS allowed):"
+echo "BASELINE ONLY (an unlabelled namespace: default-deny, DNS allowed):"
 if k -n "$in" exec client -c curl -- timeout 8 nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
   printf '  PASS  %-9s %s\n' reached "DNS through the cluster resolver"
   pass=$((pass + 1))
@@ -157,6 +163,7 @@ expect blocked "the Kubernetes API" "$in" client https://10.43.0.1/
 expect blocked "a k3s node (the Nomad API, :4646)" "$in" client "https://${nodes[0]}:4646/"
 expect blocked "the internet" "$in" client https://1.1.1.1/
 expect blocked "ingress from another namespace" "$out" peer "http://$server_ip/"
+expect reached "an exempt namespace is untouched (the internet)" "$out" stranger https://1.1.1.1/
 ready=$(k -n "$in" get pod server -o json | jq -r '.status.conditions[] | select(.type=="Ready") | .status')
 if [ "$ready" = True ]; then
   printf '  PASS  %-9s %s\n' ready "kubelet readiness probe still passes under default-deny"

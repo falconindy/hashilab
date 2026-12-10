@@ -1,35 +1,48 @@
-# Default-deny baseline for app namespaces (K3S_MIGRATION.md, item 0.11).
+# Default-deny baseline for every namespace except the ones labelled exempt
+# (K3S_MIGRATION.md, items 0.11 and H3).
 #
-# OPT-IN: it applies only to namespaces carrying the label
-#     lab.home/network-policy: baseline
-# so applying this changes nothing until a namespace is labelled, and the platform
-# namespaces (kube-system, traefik, observability, cert-manager, metallb-system,
-# vault-secrets-operator-system) are deliberately left alone. Every app namespace
-# should carry the label in its own Namespace manifest.
+# OPT-OUT: it selects every pod EXCEPT those in a namespace carrying the label
+#     lab.home/network-policy: exempt
+# so a namespace someone forgets to label is denied, not allow-all. The exempt set is
+# the platform plumbing (exempt-namespaces.yaml), which is left alone on purpose, and
+# each of those is meant to leave the list one at a time as it gets its own policy: remove
+# the label from its Namespace there. `lab.home/network-policy: baseline` on an app's
+# Namespace is still accepted and now redundant; new apps need no label at all.
 #
-# For a labelled namespace this denies EVERYTHING in both directions, including
-# traffic between pods of the same namespace, except for one thing: DNS to the
-# cluster resolver. Everything else an app needs is stated by the app, in a
-# CiliumNetworkPolicy next to its manifests (the Cilium equivalent of a Consul
-# intention): ingress from Traefik, egress to a hub through the bridge, and so on.
-# See k8s/README.md, "Network policy", for the patterns.
+# APPLY ORDER MATTERS. Apply exempt-namespaces.yaml FIRST (it only adds labels), then this
+# file. Doing it the other way round denies the cluster's own plumbing (CoreDNS, Cilium,
+# Traefik) the moment the policy lands. bin/k8s-netpol-check proves an unlabelled namespace
+# is denied and an exempt one is not.
 #
-# Things that keep working without a rule, and are verified in the lab: the
-# kubelet's health probes (Cilium always admits the local node), and traffic inside
-# a pod between its own containers (it never leaves the pod).
+# For a selected pod this denies EVERYTHING in both directions, including traffic between
+# pods of the same namespace, except for one thing: DNS to the cluster resolver.
+# Everything else an app needs is stated by the app, in a CiliumNetworkPolicy next to its
+# manifests (the Cilium equivalent of a Consul intention): ingress from Traefik, egress to
+# a hub through the bridge, and so on. See k8s/README.md, "Network policy", for the
+# patterns.
 #
-# The `ingress: [{}]` line is what switches ingress enforcement on with nothing
-# allowed: an empty rule selects no peers, but its presence makes the pod
-# default-deny in that direction.
+# IPv6: the cluster is IPv4 only (k3s_cluster_cidr and k3s_service_cidr are v4, and the
+# Cilium chart values enable no IPv6), and the egress `except` lists in the app policies
+# are IPv4. If IPv6 is ever turned on, every one of those lists needs its v6 twin.
+#
+# Things that keep working without a rule, and are verified in the lab: the kubelet's
+# health probes (Cilium always admits the local node), and traffic inside a pod between
+# its own containers (it never leaves the pod).
+#
+# The `ingress: [{}]` line is what switches ingress enforcement on with nothing allowed: an
+# empty rule selects no peers, but its presence makes the pod default-deny in that
+# direction.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
   name: baseline-default-deny
 spec:
-  description: "Default-deny for namespaces labelled lab.home/network-policy=baseline, allowing only DNS"
+  description: "Default-deny for every namespace not labelled lab.home/network-policy=exempt, allowing only DNS"
   endpointSelector:
-    matchLabels:
-      "k8s:io.cilium.k8s.namespace.labels.lab.home/network-policy": baseline
+    matchExpressions:
+      - key: "k8s:io.cilium.k8s.namespace.labels.lab.home/network-policy"
+        operator: NotIn
+        values: ["exempt"]
   ingress:
     - {}
   egress:

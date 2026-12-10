@@ -1,0 +1,54 @@
+# The namespaces the default-deny baseline leaves alone (K3S_MIGRATION.md, item H3). This
+# file only ADDS A LABEL to namespaces that other manifests or Helm charts create, so it
+# is safe to apply at any time, and it MUST be applied before baseline.yaml.
+#
+# Every entry is cluster plumbing with many flows, where a mistake takes the cluster down.
+# Take a namespace off this list by deleting its entry (and the label) once it has its own
+# policy; the baseline then covers it.
+#
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/network-policy/exempt-namespaces.yaml
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/network-policy/baseline.yaml
+#
+# `kubectl apply` on a namespace that exists only merges this label in; it does not touch
+# anything else on it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+  labels: { lab.home/network-policy: exempt }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: traefik
+  labels: { lab.home/network-policy: exempt }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels: { lab.home/network-policy: exempt }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels: { lab.home/network-policy: exempt }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: metallb-system
+  labels: { lab.home/network-policy: exempt }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vault-secrets-operator-system
+  labels: { lab.home/network-policy: exempt }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: front-door
+  labels: { lab.home/network-policy: exempt }
