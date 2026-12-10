@@ -6,7 +6,8 @@
 #   H1  A Deployment that writes to a PersistentVolumeClaim must use `strategy: Recreate`.
 #       The default RollingUpdate starts the new pod before stopping the old one, which
 #       is two writers on one directory for a moment.
-#   H4  No pod outside the Pod Security exempt namespaces may use a `hostPath` volume
+#   H4  No pod outside the Pod Security exempt namespaces, or a namespace labelled
+#       `enforce: privileged` (a device plugin's), may use a `hostPath` volume
 #       (Pod Security forbids them at every level above `privileged`); state goes through
 #       an administrator-declared PersistentVolume bound by `claimRef`. An app namespace
 #       must carry a `pod-security.kubernetes.io/enforce` label, and every PVC a pod uses
@@ -94,7 +95,10 @@ def main() -> int:
                     label,
                     f"hostUsers: false with volume {vol['name']!r}: the NAS share cannot be ID-mapped, so the pod would never start (H5)",
                 )
-            if "hostPath" in vol and ns not in exempt:
+            privileged_ns = (
+                namespaces.get(ns, (None, {}))[1].get(PSA_ENFORCE) == "privileged"
+            )
+            if "hostPath" in vol and ns not in exempt and not privileged_ns:
                 fail(
                     path,
                     label,

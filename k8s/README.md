@@ -349,6 +349,24 @@ bin/k8s-handoff to-nomad <nomad-job> <namespace>/<deployment>   # rollback
 
 The Nomad job is stopped, never purged, until the clique has soaked.
 
+## Devices
+
+**The Intel GPU** (`/dev/dri` for Quicksync, used by Jellyfin, and later immich and go2rtc)
+comes from the device plugin in `platform/intel-gpu-plugin/`. A pod asks for it and nothing
+else, with no hostPath, no `privileged` and no `supplementalGroups`:
+
+```yaml
+resources:
+  limits:
+    gpu.intel.com/i915: 1
+```
+
+The runtime gives the device nodes to the pod's own `runAsUser`/`runAsGroup`, so any user works
+(proved with a non-root transcode on all three nodes, K3S_MIGRATION.md Phase 2 item 7). Each
+node advertises three slots, so up to three containers share its one GPU. The plugin's own
+namespace is the one place a `hostPath` is allowed: it is labelled Pod Security `privileged`,
+and `bin/k8s-lint` allows `hostPath` only in a namespace carrying that label (or an exempt one).
+
 ## Node loss
 
 A pod gets a 30 s `not-ready` and `unreachable` toleration when it is created (set on the
@@ -371,7 +389,6 @@ bin/k8s-netpol-check    # live: the network policy matrix, from real pods
 
 ## Open
 
-- **Device exposure** (`/dev/dri` for Quicksync, the USB serial devices for Z-Wave
-  and the radio): through a device plugin (Intel's GPU plugin first), never a privileged
-  pod or a raw `hostPath`, which Pod Security refuses. Settle the USB side when the first
-  USB service moves (Phase 3 for `rtl433`).
+- **USB devices** (the Z-Wave stick and the radio): not decided. When the first USB service
+  moves (Phase 3 for `rtl433`), expose them through a device plugin, never a privileged pod
+  or a raw `hostPath`, which Pod Security refuses. The GPU is settled, see Devices below.

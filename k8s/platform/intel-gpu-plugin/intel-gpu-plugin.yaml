@@ -1,0 +1,106 @@
+# Intel's GPU device plugin (K3S_MIGRATION.md, Phase 2, the Jellyfin GPU spike). It is how an
+# UNPRIVILEGED pod gets /dev/dri without a hostPath (Pod Security forbids those) and without
+# `privileged: true`: the plugin runs once per node, advertises the node's iGPU to the kubelet
+# as the extended resource gpu.intel.com/i915 (or gpu.intel.com/xe on the newest GPUs), and the
+# kubelet hands the device nodes to any container that asks for one:
+#
+#   resources:
+#     limits:
+#       gpu.intel.com/i915: 1
+#
+# Jellyfin, immich and go2rtc all use the iGPU, so --shared-dev-num lets several containers
+# share one GPU: each node advertises that many i915 "slots" for its one device, and a
+# container takes a slot, not the whole GPU. It is a deployment-wide setting, not per pod.
+#
+# This is upstream's deployments/gpu_plugin (a plain DaemonSet, no NFD, no operator), v0.37.3,
+# with the image pinned to a release instead of upstream's floating `devel` tag. Differences:
+#   - the namespace is created here, labelled Pod Security `privileged`. The container itself is
+#     NOT privileged (every capability dropped, read-only root, seccomp), but it needs three
+#     hostPath mounts (the device directory, the kubelet's device-plugin socket directory and
+#     the CDI directory), which no lower level allows. The label is the narrowest way to say
+#     so: it needs no API server restart, unlike an exemption in psa.yaml. bin/k8s-lint
+#     allows hostPath in a namespace labelled this way and nowhere else.
+#   - upstream's seLinuxOptions are dropped: these nodes run no SELinux.
+#   - no `lab.home/network-policy` label: the opt-out baseline denies it all, and the plugin
+#     talks to the kubelet over a unix socket and needs no network.
+#
+# Apply, then check each node advertises the resource (an unset NODE is a node with no GPU):
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/intel-gpu-plugin/intel-gpu-plugin.yaml
+#   ssh nomad0.node.home k3s kubectl -n gpu-plugin rollout status ds/intel-gpu-plugin
+#   ssh nomad0.node.home k3s kubectl describe node nomad0.node.home | grep gpu.intel.com
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu-plugin
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    # warn and audit default to `restricted`, which would print a warning on every apply of
+    # a namespace that is privileged on purpose.
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/audit: privileged
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: intel-gpu-plugin
+  namespace: gpu-plugin
+  labels:
+    app: intel-gpu-plugin
+spec:
+  selector:
+    matchLabels:
+      app: intel-gpu-plugin
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: intel-gpu-plugin
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      containers:
+        - name: intel-gpu-plugin
+          image: intel/intel-gpu-plugin:0.37.3
+          imagePullPolicy: IfNotPresent
+          args:
+            - -prefix=/host
+            - -shared-dev-num=3
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef: { fieldPath: spec.nodeName }
+            - name: HOST_IP
+              valueFrom:
+                fieldRef: { fieldPath: status.hostIP }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 40m
+              memory: 45Mi
+            limits:
+              memory: 115Mi
+          volumeMounts:
+            - { name: devfs, mountPath: /host/dev, readOnly: true }
+            - {
+                name: kubeletsockets,
+                mountPath: /var/lib/kubelet/device-plugins,
+              }
+            - { name: cdipath, mountPath: /var/run/cdi }
+      volumes:
+        - name: devfs
+          hostPath: { path: /dev, type: Directory }
+        - name: kubeletsockets
+          hostPath: { path: /var/lib/kubelet/device-plugins }
+        - name: cdipath
+          hostPath: { path: /var/run/cdi, type: DirectoryOrCreate }
