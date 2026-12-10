@@ -80,7 +80,7 @@ job "traefik-ingress" {
         volumes = [
           "local/traefik.yml:/etc/traefik/traefik.yml:ro",
           "/clusterdata/traefik-ingress/acme:/certs:rw",
-          "/clusterdata/traefik-ingress/plugins/geoblock-0.3.8:/plugins-local/src/github.com/PascalMinder/geoblock:ro",
+          "/clusterdata/traefik-ingress/plugins/geoblock-0.3.9:/plugins-local/src/github.com/PascalMinder/geoblock:ro",
         ]
       }
 
