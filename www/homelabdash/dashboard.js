@@ -2,24 +2,64 @@ const CONSUL_ADDR = "https://consul.service.home:8501";
 const NOMAD_ADDR = "https://nomad.service.home:4646";
 const PROM_ADDR = "https://prometheus.service.home";
 const DOMAIN = "service.home";
+// Services that run on k3s are addressed by their new names.
+const K8S_DOMAIN = "i.falconindy.com";
+// Headlamp signs in from its .i.falconindy.com name only, so links use that one.
+const HEADLAMP_ADDR = "https://headlamp.i.falconindy.com";
+const HEADLAMP_CLUSTER = "main";
 
 const allocJobCache = {};
-const serviceAllocCache = {};
+const serviceBackendCache = {};
 
-async function resolveAllocId(name) {
-  if (name in serviceAllocCache) return serviceAllocCache[name];
+// What runs a service, read from its first catalog instance: a Nomad
+// allocation ({kind: "nomad", allocId}) or, for a service the k3s catalog sync
+// registered, a Kubernetes workload ({kind: "k8s", url}). Null if neither.
+async function resolveBackend(name) {
+  if (name in serviceBackendCache) return serviceBackendCache[name];
   try {
     const res = await fetch(
       `${CONSUL_ADDR}/v1/catalog/service/${encodeURIComponent(name)}`,
     );
     const data = res.ok ? await res.json() : [];
-    const allocId = extractAllocId(data[0]?.ServiceID);
-    serviceAllocCache[name] = allocId;
-    return allocId;
+    const backend = backendOf(data[0]);
+    serviceBackendCache[name] = backend;
+    return backend;
   } catch {
-    serviceAllocCache[name] = null;
+    serviceBackendCache[name] = null;
     return null;
   }
+}
+
+function backendOf(entry) {
+  const meta = entry?.ServiceMeta ?? {};
+  if (
+    meta["external-source"] === "kubernetes" &&
+    meta["external-k8s-ns"] &&
+    meta["external-k8s-ref-name"]
+  ) {
+    return {
+      kind: "k8s",
+      url: headlampUrl(meta["external-k8s-ns"], meta["external-k8s-ref-name"]),
+    };
+  }
+  const allocId = extractAllocId(entry?.ServiceID);
+  return allocId ? { kind: "nomad", allocId } : null;
+}
+
+// The sync records the pod, which changes on every rollout, so link to the
+// Deployment it belongs to (its name is the pod's minus the ReplicaSet hash and
+// the pod suffix); a name that doesn't fit that shape falls back to the pod.
+function deploymentFromPod(podName) {
+  const m = podName.match(/^(.+)-[a-z0-9]{5,10}-[a-z0-9]{5}$/);
+  return m ? m[1] : null;
+}
+
+function headlampUrl(namespace, podName) {
+  const deployment = deploymentFromPod(podName);
+  const [kind, name] = deployment
+    ? ["deployments", deployment]
+    : ["pods", podName];
+  return `${HEADLAMP_ADDR}/c/${HEADLAMP_CLUSTER}/${kind}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
 }
 
 function extractAllocId(serviceId) {
@@ -883,7 +923,11 @@ function render() {
       }
     }
 
-    const url = `https://${slug}.${DOMAIN}${extraUri}`;
+    const urlFor = (backend) =>
+      `https://${slug}.${backend?.kind === "k8s" ? K8S_DOMAIN : DOMAIN}${extraUri}`;
+    // The backend is usually cached by now; when it isn't (the first render)
+    // the tile starts on the old name and is corrected when the lookup lands.
+    const url = urlFor(serviceBackendCache[name]);
 
     let card = container.querySelector(`a.card[data-service-name="${name}"]`);
 
@@ -896,6 +940,7 @@ function render() {
       card.innerHTML = `
                 <div class="status-indicator"></div>
                 <span class="nomad-link hidden" title="Nomad job"></span>
+                <span class="k8s-link hidden" title="Kubernetes workload (Headlamp)"></span>
                 <span class="service-name"></span>
                 <span class="service-url"></span>
                 <div class="status-text">
@@ -922,24 +967,32 @@ function render() {
     card.querySelector(".status-label").textContent = statusText;
 
     const nomadLink = card.querySelector(".nomad-link");
+    const k8sLink = card.querySelector(".k8s-link");
     const applyJobId = (jobId) => {
       if (!jobId) return;
       nomadLink.dataset.href = `${NOMAD_ADDR}/ui/jobs/${jobId}@default`;
       nomadLink.classList.remove("hidden");
     };
-    const applyAllocId = (allocId) => {
-      if (!allocId) return;
-      if (allocId in allocJobCache) {
-        applyJobId(allocJobCache[allocId]);
+    const applyBackend = (backend) => {
+      if (!backend) return;
+      // One backend per service: showing one icon retires the other.
+      nomadLink.classList.toggle("hidden", backend.kind !== "nomad");
+      k8sLink.classList.toggle("hidden", backend.kind !== "k8s");
+      if (backend.kind === "k8s") {
+        k8sLink.dataset.href = backend.url;
+        card.href = urlFor(backend);
+        card.querySelector(".service-url").textContent = urlFor(backend);
+      } else if (backend.allocId in allocJobCache) {
+        applyJobId(allocJobCache[backend.allocId]);
       } else {
-        resolveNomadJob(allocId).then(applyJobId);
+        resolveNomadJob(backend.allocId).then(applyJobId);
       }
     };
 
-    if (name in serviceAllocCache) {
-      applyAllocId(serviceAllocCache[name]);
+    if (name in serviceBackendCache) {
+      applyBackend(serviceBackendCache[name]);
     } else {
-      resolveAllocId(name).then(applyAllocId);
+      resolveBackend(name).then(applyBackend);
     }
 
     processedCards.add(name);
@@ -1042,7 +1095,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("dashboard").addEventListener("click", (e) => {
-  const link = e.target.closest(".nomad-link");
+  const link = e.target.closest(".nomad-link, .k8s-link");
   if (link?.dataset.href) {
     e.preventDefault();
     e.stopPropagation();

@@ -759,13 +759,14 @@
         background: var(--md-err);
       }
 
-      .nomad-link {
+      /* A card shows one of these in its corner, by where the service runs. */
+      .nomad-link,
+      .k8s-link {
         position: absolute;
         top: 16px;
         right: 16px;
         width: 20px;
         height: 20px;
-        background-image: url("nomad.svg");
         background-size: contain;
         background-repeat: no-repeat;
         opacity: 0.35;
@@ -774,7 +775,16 @@
         transition: opacity 0.15s ease;
       }
 
-      .nomad-link:hover {
+      .nomad-link {
+        background-image: url("nomad.svg");
+      }
+
+      .k8s-link {
+        background-image: url("helm.svg");
+      }
+
+      .nomad-link:hover,
+      .k8s-link:hover {
         opacity: 1;
       }
 
