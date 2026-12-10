@@ -63,6 +63,19 @@ ssh nomad0.node.home k3s kubectl apply -f - < k8s/<app>.yaml
   from the private registry pull with the default `Always` policy, which is what
   `force_pull` does.
 
+## Apps that trust only a loopback proxy (Sonarr, Radarr)
+
+Behind the Nomad mesh these apps saw their Envoy sidecar on loopback and believed the client
+address it forwarded, so "no login from local addresses" worked. They believe an
+`X-Forwarded-For` **only from a loopback connection**, so behind Traefik, which connects from a
+pod address, they demand a login and build `http://` redirect URLs (a dead end when only
+`websecure` has a route). Their own setting fixes it: put the pod network in `TrustedNetworks`
+(`<TrustedNetworks>10.42.0.0/16</TrustedNetworks>` in `config.xml`, edited while the app is
+stopped). Then a LAN client is local and a public address still gets the login. It is not
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED`, which these apps ignore. Verify by the **first**
+response (a 200, not a redirect), never by following redirects: that is how this was once
+missed.
+
 ## Storage
 
 State lives on the NAS share, mounted at `/clusterdata` on every server. A pod does

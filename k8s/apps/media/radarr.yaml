@@ -6,6 +6,12 @@
 # the Services in this namespace (deluge.media.svc.cluster.local and so on) in the cutover window,
 # and reverses it for a rollback. The Services keep port 80 so no port is edited.
 #
+# Radarr believes an X-Forwarded-For only from a loopback connection (what the Envoy sidecar was),
+# so behind Traefik it would demand a login and build http:// redirect URLs. Its own
+# `TrustedNetworks` setting in config.xml is therefore the pod network, 10.42.0.0/16 (only Traefik
+# and the media apps can reach this pod), set in config.xml while the app is stopped. With it,
+# a LAN client is local (no login) and a public address still gets the login.
+#
 # The Nomad job's `await-deluge` prestart task is the initContainer below. There is no Envoy
 # sidecar and no transparent proxy: network policy (policy.yaml) is the equivalent of the
 # intentions. The Service keeps the app's own port.
