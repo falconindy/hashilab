@@ -18,6 +18,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: observability
+  labels: { lab.home/network-policy: exempt }
 ---
 apiVersion: v1
 kind: ServiceAccount

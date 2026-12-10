@@ -20,6 +20,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: front-door
+  labels: { lab.home/network-policy: exempt }
 ---
 # The home Root CA (public), to verify the Nomad Traefik's certificate.
 apiVersion: v1
