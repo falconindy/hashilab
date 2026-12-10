@@ -1,16 +1,16 @@
 # Routes for the media clique on the internal Traefik (what the `traefik.enable=true` tags on the
-# Nomad jobs' services do). Apply them in the cutover window, with the Deployments.
+# Nomad jobs' services do). Applied in the cutover window, with the Deployments.
 #
-# Only the `.service.home` names are here. The new `.i.falconindy.com` names of these five
-# already reach the Nomad copies through pass-through routes in platform/front-door/routes/. Two
-# routes for one host on one Traefik conflict, so at the cutover the SAME commit adds each
-# `<name>.i.falconindy.com` to the Host(...) rule below and deletes that app's front-door file
-# (the pattern thelounge's and stirling's routes follow). bin/k8s-lint fails if two routes claim
-# one host on one entrypoint, so the repo cannot be left in the conflicting state.
+# Each app answers to its old name, <app>.service.home, and its new one, <app>.i.falconindy.com.
+# Until the cutover the new names reached the Nomad copies through pass-through routes in
+# platform/front-door/routes/; those five files were deleted in the same commit that put the
+# names here, because two routes for one host on one Traefik conflict (bin/k8s-lint fails on
+# that).
 #
 # Jellyfin answers plain HTTP as well, as the Nomad router did (`entrypoints=https,http`), for the
 # TVs that do not carry the home CA. A Traefik router with `tls` only matches TLS, so that is a
-# second route, without `tls`, on the `web` entrypoint.
+# second route, without `tls`, on the `web` entrypoint, and only for the old name: the new names
+# have a public certificate, so those TVs have no need of plain HTTP there.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -20,7 +20,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`jackett.service.home`)
+    - match: Host(`jackett.service.home`) || Host(`jackett.i.falconindy.com`)
       kind: Rule
       services:
         - name: jackett
@@ -36,7 +36,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`deluge.service.home`)
+    - match: Host(`deluge.service.home`) || Host(`deluge.i.falconindy.com`)
       kind: Rule
       services:
         - name: deluge
@@ -52,7 +52,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`jellyfin.service.home`)
+    - match: Host(`jellyfin.service.home`) || Host(`jellyfin.i.falconindy.com`)
       kind: Rule
       services:
         - name: jellyfin
@@ -83,7 +83,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`sonarr.service.home`)
+    - match: Host(`sonarr.service.home`) || Host(`sonarr.i.falconindy.com`)
       kind: Rule
       services:
         - name: sonarr
@@ -99,7 +99,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`radarr.service.home`)
+    - match: Host(`radarr.service.home`) || Host(`radarr.i.falconindy.com`)
       kind: Rule
       services:
         - name: radarr
