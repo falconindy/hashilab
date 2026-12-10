@@ -6,10 +6,13 @@ path "kv/data/default/{{identity.entity.aliases.${accessor}.metadata.service_acc
   capabilities = ["read"]
 }
 
-path "kv/metadata/default/*" {
+# Listing is limited to the workload's own subtree. It used to be `kv/metadata/*`, which
+# let any workload enumerate every secret path in the KV; the Vault Secrets Operator reads
+# `kv/data/...` and needs no listing at all.
+path "kv/metadata/default/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}/*" {
   capabilities = ["list"]
 }
 
-path "kv/metadata/*" {
+path "kv/metadata/default/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}" {
   capabilities = ["list"]
 }
