@@ -8,3 +8,10 @@
 # floating job.
 firewall_job_ports:
   - { port: 6052, proto: tcp, comment: "esphome" }
+
+# The LVM partition on each node's sda4 (a PV that pvcreate made, empty) becomes this volume
+# group, which TopoLVM serves local volumes from (K3S_MIGRATION.md, Phase 3.5, G2). The base
+# role refuses a device that is anything but a free LVM PV or already in this group.
+base_local_volume_group:
+  name: vg_local
+  device: /dev/sda4

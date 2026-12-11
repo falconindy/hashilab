@@ -2,7 +2,7 @@
   ansible.builtin.apt:
     name:
       - linux-sysctl-defaults
-      # nomad0-2 carry an LVM PV on sda4 for Ceph (pvcreate'd by hand).
+      # The local-volume group below (nomad0-2's sda4), and lvmd in TopoLVM needs the tools.
       - lvm2
       - vim
     dpkg_options: "force-confdef,force-confold"
@@ -41,3 +41,49 @@
     dump: 0
     passno: 0
     state: present
+
+# The local-volume group (K3S_MIGRATION.md, Phase 3.5, G2): the LVM partition on nomad0-2's
+# sda4 becomes one volume group, from which TopoLVM carves volumes for databases. Declared per
+# host group in inventory (`base_local_volume_group`), so hosts without it, the bastion, skip
+# this entirely.
+#
+# This role only builds the VG. It will not create the partition or the PV (`pvcreate`), and it
+# refuses to go near a device that is anything but an LVM physical volume that is free or
+# already in this group, so a wrong device name can never reformat a disk. TopoLVM makes and
+# removes the logical volumes inside it; nothing here does.
+- name: Build the local-volume group
+  when: base_local_volume_group is defined
+  block:
+    - name: Read the signature on the local-volume device
+      ansible.builtin.command:
+        cmd: "blkid -o value -s TYPE {{ base_local_volume_group.device }}"
+      register: base_lvg_signature
+      changed_when: false
+      # blkid exits 2 when it finds no signature at all, which the check below reports.
+      failed_when: base_lvg_signature.rc not in [0, 2]
+      check_mode: false
+
+    - name: Read which volume group the device is already in
+      ansible.builtin.command:
+        cmd: "pvs --noheadings -o vg_name {{ base_local_volume_group.device }}"
+      register: base_lvg_current
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Refuse anything but a free LVM physical volume, or one already in this group
+      ansible.builtin.assert:
+        that:
+          - base_lvg_signature.stdout | trim == 'LVM2_member'
+          - base_lvg_current.stdout | trim in ['', base_local_volume_group.name]
+        fail_msg: >-
+          {{ base_local_volume_group.device }} is not a free LVM physical volume or this
+          group's own (signature '{{ base_lvg_signature.stdout | trim }}', in group
+          '{{ base_lvg_current.stdout | trim }}'). Not touching it.
+        quiet: true
+
+    - name: Create the local-volume group on it
+      community.general.lvg:
+        vg: "{{ base_local_volume_group.name }}"
+        pvs: "{{ base_local_volume_group.device }}"
+        state: present
