@@ -4,15 +4,17 @@
 # lives on one node, and the pod that uses it is scheduled there (storage capacity tracking,
 # not the scheduler extension; `WaitForFirstConsumer` makes the claim wait for the pod).
 #
-# SPIKE STATE (2026-12-11): only nomad1 has the volume group (created by hand, `vgcreate
-# vg_local /dev/sda4`), so lvmd and the node plugin are pinned there. Remove the two
-# nodeSelectors when the other nodes get the group (the `base` Ansible role, a later step).
+# The volume group exists on all three nodes: the `base` Ansible role builds it from each
+# node's `sda4` (inventory/group_vars/dc1.yml, `base_local_volume_group`), and refuses a device
+# that is anything but a free LVM physical volume. lvmd and the node plugin therefore run on
+# every node, and a volume is placed by capacity on whichever node the pod lands on.
 #
 # Choices:
 #   - ext4, as every other volume on these nodes; thick volumes (TopoLVM's snapshots need thin
 #     provisioning, and CloudNativePG backs up through the object store instead).
 #   - reclaimPolicy Retain: deleting a PVC (or a CloudNativePG Cluster) never deletes the disk.
-#     The cost is a leftover logical volume to remove by hand (`lvremove`).
+#     The cost is a leftover volume to remove: delete its PV, then its `LogicalVolume` object
+#     (`kubectl delete logicalvolumes.topolvm.io <pv-name>`), and TopoLVM removes the disk.
 #   - one controller, not the chart's two: it only provisions, and Nomad had no equivalent
 #     (k8s/README.md: redundancy follows Nomad).
 #   - no webhook and no scheduler extension (the chart's defaults), so no certificates.
@@ -35,16 +37,11 @@ spec:
     controller:
       replicaCount: 1
     lvmd:
-      nodeSelector:
-        kubernetes.io/hostname: nomad1
       deviceClasses:
         - name: local
           volume-group: vg_local
           default: true
           spare-gb: 10
-    node:
-      nodeSelector:
-        kubernetes.io/hostname: nomad1
     storageClasses:
       - name: local-lvm
         storageClass:
