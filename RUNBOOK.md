@@ -850,22 +850,28 @@ flux diff kustomization apps-teslamate --path k8s/apps/teslamate   # what a push
 - **A Flux upgrade** is regenerating `gotk-components.yaml` (the command is at the top of
   `k8s/platform/flux/kustomization.yaml`) and a normal commit; the root unit applies it.
 
-### A handoff from Nomad (until `bin/k8s-handoff` knows about Flux)
+### A handoff from Nomad
 
-`bin/k8s-handoff` starts the pod by scaling the Deployment by hand. Flux would scale it back to
-what git says, so **bracket the handoff with a suspend, and commit the new count before
-resuming**. Resuming before the commit is pushed makes Flux read the OLD count and stop the app.
+`bin/k8s-handoff` does the Flux bracket itself. Flux would put a hand-scaled Deployment back to what
+git says, so the tool **suspends the unit that owns the Deployment first** (found from the label
+Flux puts on it), makes the fenced move, then **edits `replicas:` in the manifest and commits it
+locally**. It **never pushes**. You push, then `resume` gives the unit back to Flux, and it
+**refuses until the commit is on `origin/main` and in the revision Flux has fetched**: resuming
+earlier would make Flux read the old count and stop the app. Needs `flux` on the PATH, pointed at
+the cluster.
 
 ```bash
-flux suspend kustomization apps-<name>                     # Flux leaves the unit alone
-bin/k8s-handoff to-k3s <nomad-job> <namespace>/<deployment> --snapshot
+bin/k8s-handoff to-k3s <nomad-job> <namespace>/<deployment> --snapshot   # suspends, moves, commits
 # ...verify the app works, flip the name if it has one...
-# edit the Deployment's `replicas: 0` to `replicas: 1`, commit, and PUSH
-flux reconcile source git homelab && flux get sources git  # the new revision is the one with your commit
-flux resume kustomization apps-<name>                      # git (1) now matches the cluster (1)
+git push                                                                  # yours to do
+bin/k8s-handoff resume <namespace>/<deployment>                           # checks, then flux resume
 ```
 
-The same bracket applies to `to-nomad` (scale to 0 in git before resuming).
+`to-nomad` is the same bracket the other way (the commit sets the count back to 0). If the tool is
+interrupted, the unit stays suspended (the Flux dashboard's "Units suspended" tile shows it) and
+`resume` is safe to run once git matches the cluster. For a Deployment no Flux unit owns, the tool
+skips the bracket and behaves as it always did. `--dry-run` shows each step, including which
+manifest line it would edit, and changes nothing.
 
 ### Backing out
 

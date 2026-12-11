@@ -9,15 +9,28 @@
 # The Nomad job is stopped but not purged, and the Deployment is scaled to zero
 # rather than deleted, so each direction is exactly the other's rollback.
 #
+# Flux owns the Deployment, and would put the replica count back on its next
+# reconcile, so a handoff is bracketed:
+#
+#   1. the Flux unit that owns the Deployment is SUSPENDED first,
+#   2. the fenced move is made by hand (as above),
+#   3. the new count is edited into the manifest and COMMITTED locally, and
+#   4. you PUSH (this tool never pushes), then run `resume`, which refuses to
+#      un-suspend the unit until that commit is on origin/main AND in the
+#      revision Flux has fetched. Resuming earlier would make Flux read the old
+#      count and undo the handoff.
+#
 # Usage:
 #   bin/k8s-handoff to-k3s   <nomad-job> <namespace>/<deployment> [--snapshot] [--yes] [--dry-run]
 #   bin/k8s-handoff to-nomad <nomad-job> <namespace>/<deployment> [--yes] [--dry-run]
+#   bin/k8s-handoff resume   <namespace>/<deployment> [--dry-run]
 #
 #   --snapshot  take a NAS snapshot first (bin/nas-snapshot create pre-<job>)
 #   --yes       do not ask for confirmation (required without a terminal)
 #   --dry-run   run the read-only checks, print what would change, change nothing
 #
 # Prerequisite: the Deployment is committed with `replicas: 0` until its handoff.
+# Needs: `flux` on the PATH, pointed at the k3s cluster (as in RUNBOOK.md).
 # Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"), HANDOFF_TIMEOUT
 #      (seconds to wait for each stop or start, default 180)
 set -euo pipefail
@@ -25,6 +38,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 read -ra kc <<<"${KUBECTL:-ssh nomad0.node.home k3s kubectl}"
 timeout=${HANDOFF_TIMEOUT:-180}
+flux_ns=flux-system
+flux_source=homelab
 
 usage() {
   sed -n '/^# Usage:/,/^# Env:/p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -37,11 +52,21 @@ die() {
 }
 
 mode=${1:-}
-job=${2:-}
-target=${3:-}
-[[ $mode == to-k3s || $mode == to-nomad ]] || usage
-[[ -n $job && $target == */* ]] || usage
-shift 3
+case $mode in
+to-k3s | to-nomad)
+  job=${2:-}
+  target=${3:-}
+  [[ -n $job && $target == */* ]] || usage
+  shift 3
+  ;;
+resume)
+  job=
+  target=${2:-}
+  [[ $target == */* ]] || usage
+  shift 2
+  ;;
+*) usage ;;
+esac
 
 snapshot=0 yes=0 dry=0
 for a in "$@"; do
@@ -110,21 +135,153 @@ confirm() {
   [[ $ans == y || $ans == Y ]] || die "aborted"
 }
 
-echo "== $mode: Nomad job '$job' <-> Deployment $ns/$dep"
+# --- Flux and the manifest in git ---------------------------------------------
+
+# The Flux unit (Kustomization) that applies this Deployment, from the label Flux
+# puts on everything it applies. Empty if Flux does not manage it.
+flux_unit() {
+  deploy_json | jq -r '.metadata.labels["kustomize.toolkit.fluxcd.io/name"] // empty'
+}
+
+unit_suspended() {
+  [[ $(k -n "$flux_ns" get kustomization "$1" -o jsonpath='{.spec.suspend}') == true ]]
+}
+
+# Where the manifest declares this Deployment's replica count: prints
+# "<path relative to the repo>:<line>:<count>". Fails unless exactly one
+# Deployment in k8s/ has this name (and this namespace, or none stated).
+declared() {
+  python3 -I - "$root" "$ns" "$dep" <<'PY'
+import sys
+from pathlib import Path
+
+import yaml
+
+root, ns, dep = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+found = []
+for f in sorted((root / "k8s").rglob("*.yaml")):
+    if f.name == "kustomization.yaml" or "gotk" in f.name:
+        continue
+    try:
+        nodes = list(yaml.compose_all(f.read_text()))
+    except yaml.YAMLError:
+        continue
+    for n in nodes:
+        if not isinstance(n, yaml.MappingNode):
+            continue
+        d = {k.value: v for k, v in n.value}
+        if d.get("kind") is None or d["kind"].value != "Deployment":
+            continue
+        meta = {k.value: v for k, v in d["metadata"].value}
+        if meta["name"].value != dep:
+            continue
+        # A namespace the file does not state is set by the unit's kustomization.
+        if "namespace" in meta and meta["namespace"].value != ns:
+            continue
+        spec = {k.value: v for k, v in d["spec"].value}
+        if "replicas" not in spec:
+            sys.exit(f"{f}: Deployment {dep} has no replicas: field to edit")
+        found.append((f.relative_to(root), spec["replicas"].start_mark.line + 1, spec["replicas"].value))
+if len(found) != 1:
+    sys.exit(f"expected exactly one Deployment {ns}/{dep} in k8s/, found {len(found)}")
+print(f"{found[0][0]}:{found[0][1]}:{found[0][2]}")
+PY
+}
+
+# Edit the declared count to $1 and commit it locally. Never pushes.
+commit_replicas() {
+  local want=$1 msg=$2 loc file line now
+  loc=$(declared) || die "cannot locate $ns/$dep in the manifests (see above)"
+  IFS=: read -r file line now <<<"$loc"
+  if ((dry)); then
+    echo "  DRY-RUN: set replicas $now -> $want at $file:$line and commit locally"
+    return 0
+  fi
+  [[ $now != "$want" ]] || die "$file already declares replicas: $want; nothing to commit"
+  sed -i "${line}s/\(replicas:[[:space:]]*\)[0-9][0-9]*/\1${want}/" "$root/$file"
+  [[ $(declared) == "$file:$line:$want" ]] || die "editing $file:$line did not take; check the file by hand"
+  git -C "$root" add -- "$file"
+  git -C "$root" commit -q -m "$msg" || die "the commit failed (pre-commit?). The cluster is already moved and the unit is still suspended: fix $file, commit it, push, then run 'bin/k8s-handoff resume $target'"
+  echo "  committed: $(git -C "$root" log -1 --format='%h %s')"
+}
+
+what="Deployment $ns/$dep"
+[[ -z $job ]] || what="Nomad job '$job' <-> $what"
+echo "== $mode: $what"
 
 # Read-only checks, identical for a dry run.
-nomad job status -short "$job" >/dev/null 2>&1 || die "no Nomad job named '$job' (is NOMAD_TOKEN valid?)"
+if [[ $mode != resume ]]; then
+  nomad job status -short "$job" >/dev/null 2>&1 || die "no Nomad job named '$job' (is NOMAD_TOKEN valid?)"
+fi
 deploy_json >/dev/null || die "cannot read Deployment $ns/$dep through: ${kc[*]}"
-active=$(nomad_active)
 replicas=$(deploy_replicas)
+unit=$(flux_unit)
+if [[ -n $unit ]]; then
+  echo "  Flux unit: $unit (suspended: $(unit_suspended "$unit" && echo yes || echo no))"
+else
+  echo "  note: no Flux unit owns this Deployment; skipping the suspend/commit/resume bracket"
+fi
+
+# --- resume: give the Deployment back to Flux, once git says what the cluster does ---
+if [[ $mode == resume ]]; then
+  [[ -n $unit ]] || die "no Flux unit owns $ns/$dep, nothing to resume"
+  unit_suspended "$unit" || {
+    echo "  $unit is not suspended; nothing to do."
+    exit 0
+  }
+  loc=$(declared) || die "cannot locate $ns/$dep in the manifests (see above)"
+  IFS=: read -r file line want <<<"$loc"
+  echo "  manifest declares replicas: $want ($file:$line)    cluster has: $replicas"
+  [[ $want == "$replicas" ]] || die "refusing: git declares $want replica(s) but the cluster runs $replicas, so Flux would change it. Commit the count you want first."
+
+  # The commit that last touched the manifest must be on the remote, and in what Flux fetched.
+  git -C "$root" fetch -q origin main || die "cannot fetch origin"
+  [[ -z $(git -C "$root" status --porcelain -- "$file") ]] || die "$file has uncommitted changes"
+  commit=$(git -C "$root" log -1 --format=%H -- "$file")
+  git -C "$root" merge-base --is-ancestor "$commit" origin/main ||
+    die "refusing: commit ${commit:0:7} (the last change to $file) is not on origin/main. Push it first."
+  echo "  on origin/main: ${commit:0:7}"
+  ((dry)) && {
+    echo "  DRY-RUN: reconcile the Flux source, require it to contain ${commit:0:7}, then flux resume $unit"
+    exit 0
+  }
+  run flux reconcile source git "$flux_source" -n "$flux_ns"
+  fetched=$(k -n "$flux_ns" get gitrepository "$flux_source" -o jsonpath='{.status.artifact.revision}')
+  fetched=${fetched##*:}
+  git -C "$root" merge-base --is-ancestor "$commit" "$fetched" 2>/dev/null ||
+    die "refusing: Flux has fetched ${fetched:0:7}, which does not contain ${commit:0:7} yet. Wait and run this again."
+  echo "  Flux source is at ${fetched:0:7}, which contains it"
+  run flux resume kustomization "$unit" -n "$flux_ns"
+  [[ $(deploy_replicas) == "$want" ]] || die "after the resume $ns/$dep has $(deploy_replicas) replica(s), not $want. Check it NOW."
+  echo "== done. $unit is back under Flux and $ns/$dep still has $want replica(s)."
+  exit 0
+fi
+
+active=$(nomad_active)
 echo "  Nomad: $active active allocation(s)    k3s: $replicas replica(s)"
+if [[ -n $unit ]]; then
+  # Fail before touching anything if the manifest cannot be edited afterwards.
+  loc=$(declared) || die "cannot locate $ns/$dep in the manifests (see above)"
+  echo "  manifest: $loc"
+fi
+
+# Stop Flux touching the Deployment, before anything moves.
+suspend_unit() {
+  [[ -n $unit ]] || return 0
+  if unit_suspended "$unit"; then
+    echo "  $unit is already suspended"
+  else
+    run flux suspend kustomization "$unit" -n "$flux_ns"
+  fi
+}
 
 case $mode in
 to-k3s)
   ((replicas == 0)) || die "refusing: $ns/$dep already has $replicas replica(s), so two writers could run. Scale it to 0 first."
   ((active > 0)) || echo "  note: the Nomad job has nothing running (already stopped?)"
-  echo "  plan: [snapshot] -> stop '$job' (no purge) -> verify stopped -> scale $dep to 1 -> wait ready"
+  echo "  plan: suspend ${unit:-(no unit)} -> [snapshot] -> stop '$job' (no purge) -> verify stopped -> scale $dep to 1 -> wait ready -> commit replicas: 1"
   ((dry)) || confirm
+  suspend_unit
   if ((snapshot)); then
     run "$root/bin/nas-snapshot" create "pre-$job"
   fi
@@ -137,14 +294,23 @@ to-k3s)
   fi
   run "${kc[@]}" -n "$ns" scale "deploy/$dep" --replicas=1
   run "${kc[@]}" -n "$ns" rollout status "deploy/$dep" "--timeout=${timeout}s"
+  [[ -z $unit ]] || commit_replicas 1 ":rocket: Hand $job to k3s: $dep runs one replica
+
+The handoff scaled $ns/$dep to 1 after verifying the Nomad job stopped. The manifest said 0 only
+to stop an apply from starting a second writer beside the Nomad copy, so it now says 1, which
+keeps Flux from putting the count back."
   echo "== done. Next: smoke-test, then flip the name."
+  if [[ -n $unit ]]; then
+    echo "   $unit is SUSPENDED. Push the commit above, then:  bin/k8s-handoff resume $target"
+  fi
   echo "   Rollback: bin/k8s-handoff to-nomad $job $target"
   ;;
 to-nomad)
   ((active == 0)) || die "refusing: Nomad job '$job' has $active active allocation(s), so two writers could run. Stop it first."
   [[ -f $root/jobs/$job.hcl ]] || die "no job file jobs/$job.hcl to run"
-  echo "  plan: scale $dep to 0 -> verify no pods -> nomad job run jobs/$job.hcl -> wait running"
+  echo "  plan: suspend ${unit:-(no unit)} -> scale $dep to 0 -> verify no pods -> nomad job run jobs/$job.hcl -> wait running -> commit replicas: 0"
   ((dry)) || confirm
+  suspend_unit
   run "${kc[@]}" -n "$ns" scale "deploy/$dep" --replicas=0
   if ((dry)); then
     echo "  DRY-RUN: wait until no pods remain, then:"
@@ -159,6 +325,13 @@ to-nomad)
     wait_until "Nomad to start '$job'" nomad_running
     echo "  verified: Nomad allocation running"
   fi
+  [[ -z $unit ]] || commit_replicas 0 ":rewind: Hand $job back to Nomad: $dep is scaled to zero
+
+The handoff scaled $ns/$dep to 0 after verifying no pod remained and before starting the Nomad
+job, so the manifest says 0 and Flux does not start a second writer."
   echo "== done. Remember to un-flip the DNS name if it was flipped."
+  if [[ -n $unit ]]; then
+    echo "   $unit is SUSPENDED. Push the commit above, then:  bin/k8s-handoff resume $target"
+  fi
   ;;
 esac

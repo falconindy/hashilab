@@ -361,8 +361,10 @@ file (a plain `kubectl apply`, which put an app's count back to 0 and removed it
 ```bash
 bin/nas-snapshot create pre-<service>                     # instant restore point
 bin/k8s-handoff to-k3s   <nomad-job> <namespace>/<deployment> --dry-run
-bin/k8s-handoff to-k3s   <nomad-job> <namespace>/<deployment> --snapshot
-bin/k8s-handoff to-nomad <nomad-job> <namespace>/<deployment>   # rollback
+bin/k8s-handoff to-k3s   <nomad-job> <namespace>/<deployment> --snapshot   # suspends the Flux unit, commits replicas: 1
+git push                                                                    # yours; the tool never pushes
+bin/k8s-handoff resume   <namespace>/<deployment>                           # refuses until Flux has fetched the commit
+bin/k8s-handoff to-nomad <nomad-job> <namespace>/<deployment>               # rollback, same bracket
 ```
 
 The Nomad job is stopped, never purged, until the clique has soaked.
