@@ -1,0 +1,165 @@
+# rtl433 (decodes 433 MHz sensor transmissions from an RTL-SDR dongle and publishes them to
+# MQTT, where Home Assistant and maramon read them) on Kubernetes: a port of jobs/rtl433.hcl
+# (K3S_MIGRATION.md, Phase 3). It consumes the hub bridge's MQTT leg: Mosquitto is still on
+# Nomad, and the pod reaches it through the forwarder sidecar, so the config says `localhost`.
+#
+# The Deployment is committed at `replicas: 0`: one process may hold the radio, and one MQTT
+# client id may publish, so bin/k8s-handoff stops the Nomad job, verifies it gone, and only
+# then starts this.
+#   bin/k8s-handoff to-k3s rtl433 rtl433/rtl433
+#
+# THE RADIO. The dongle is plugged into nomad0, and the generic device plugin
+# (platform/generic-device-plugin) advertises it there as `lab.home/rtl-sdr`. Asking for one
+# below is all the pod does: the scheduler puts it on nomad0, and the kubelet hands the pod
+# that one device node, /dev/bus/usb/001/002, and nothing else on the USB bus (jobs/rtl433.hcl
+# gave its container the whole tree, the Bluetooth adapter included). The node is `root:plugdev`
+# mode 660 and containerd keeps the host's ownership, so a non-root pod needs the `plugdev`
+# group (gid 46 on these hosts), added as a supplemental group. Verified 2026-12-11 with a
+# throwaway pod: non-root, `restricted`, opened the node read/write.
+#
+# THE IMAGE is built by hand (falconindy/rtl_433@mqtt-dead-broker-detection, which fixes the
+# MQTT client hanging forever on a broker that accepts the TCP connection and never answers,
+# as the bridge or a restarting Mosquitto can) with ~/code/rtl_433/Dockerfile.local, and pushed
+# to docker-registry.service.home:5000. k3s pulls from it with no extra configuration. The tag
+# is rebuilt in place, so the pod pins the DIGEST: a rebuild changes nothing until the digest
+# here is changed, which is a commit.
+#
+# Mirrors the Nomad job otherwise: one replica, every capability dropped and no privilege
+# escalation, the same arguments. It is stricter: non-root, a read-only root filesystem.
+#
+# There is no probe, as there was none on Nomad: rtl_433 serves nothing. A wedged process is
+# noticed by its readings stopping (Home Assistant's sensors go stale), not by the kubelet.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rtl433
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy). The only thing it may do is reach
+    # the bridge's MQTT port, which is the hub-bridge base's policy; it accepts no traffic.
+    lab.home/network-policy: baseline
+    # Pod Security: both containers run non-root, drop everything and set a seccomp profile,
+    # so the namespace meets the strictest level. The radio arrives as a device, not a hostPath.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rtl433
+  namespace: rtl433
+spec:
+  replicas: 0
+  # One holder of the radio, ever: stop the old pod before starting the new one.
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: rtl433
+  template:
+    metadata:
+      labels:
+        app: rtl433
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # plugdev, which owns the radio's device node (see THE RADIO).
+        supplementalGroups: [46]
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on the
+        # pod's loopback (1883 for MQTT) and speaks TLS to the bridge. Roll the pod when
+        # forwarder.cfg changes; a ConfigMap edit alone is not picked up.
+        #
+        # It is a NATIVE sidecar (an init container with `restartPolicy: Always`) and not a
+        # second entry in `containers`, for ordering: the kubelet does not start `server` until
+        # this one's startup probe passes, so the forwarder is listening before rtl_433 first
+        # dials it. Without that the first dial can be refused (seen 2026-12-11, with two
+        # ordinary containers: "MQTT connect error: Connection refused" at startup). rtl_433
+        # does reconnect by itself, since readings reached Home Assistant within minutes, but
+        # every transmission before it does is lost, and how long that takes is not known.
+        # The ordering removes the gap instead of relying on the retry.
+        - name: hub-forwarder
+          restartPolicy: Always
+          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          # The listener is on the pod's loopback, which the kubelet's own network probe cannot
+          # reach (it dials the pod address), so ask from inside: the image's busybox `nc`.
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "nc -z 127.0.0.1 1883"]
+            periodSeconds: 1
+            timeoutSeconds: 2
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 99 # the image's `haproxy` user
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - {
+                name: hub-forwarder,
+                mountPath: /usr/local/etc/haproxy,
+                readOnly: true,
+              }
+            - {
+                name: hub-forwarder-ca,
+                mountPath: /etc/hub-bridge,
+                readOnly: true,
+              }
+      containers:
+        - name: server
+          image: docker-registry.service.home:5000/rtl_433@sha256:70d9d9fcdcdb7427cdaec65d26a665be9158e76103ff0543babcdb3003839c5f # 25.12-mqttfix
+          args:
+            - -c
+            - /etc/rtl_433/rtl_433.conf
+            - -C
+            - si
+            - -F
+            - log
+          # The image's own working directory is /root, which a non-root user cannot use.
+          workingDir: /tmp
+          env:
+            - { name: TZ, value: America/New_York }
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 64Mi
+              # The radio. An extended resource is requested by its limit.
+              lab.home/rtl-sdr: 1
+          volumeMounts:
+            - { name: config, mountPath: /etc/rtl_433, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        # rtl_433.conf, rendered by the Vault Secrets Operator (vault.yaml) because the MQTT
+        # password is part of it.
+        - name: config
+          secret:
+            secretName: rtl433
+            items: [{ key: rtl_433.conf, path: rtl_433.conf }]
+            defaultMode: 0444
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 8Mi }
+        - name: hub-forwarder
+          configMap:
+            name: hub-forwarder
+            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
+        - name: hub-forwarder-ca
+          configMap:
+            name: hub-forwarder
+            items: [{ key: home.pem, path: home.pem }]

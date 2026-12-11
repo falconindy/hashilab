@@ -1,0 +1,14 @@
+# rtl433 as a kustomize unit (K3S_MIGRATION.md, Phase 3), because it consumes the hub-bridge
+# base: `kubectl kustomize k8s/apps/rtl433 | kubectl apply -f -` creates the namespace, the
+# workload at replicas 0 and its Vault secret, and, from the base, the `hub-forwarder`
+# ConfigMap and the policy that lets its pods reach the bridge ports.
+#
+# There is no policy.yaml of its own, no Service and no route: the app accepts no traffic
+# (the baseline denies it all) and its only way out is the base's bridge-ports rule.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rtl433
+resources:
+  - ../../platform/hub-bridge
+  - workload.yaml
+  - vault.yaml

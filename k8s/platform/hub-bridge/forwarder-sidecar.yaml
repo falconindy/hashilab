@@ -9,6 +9,26 @@
 # hubs the app uses need to be reachable, so a consumer that needs only MQTT could
 # trim forwarder.cfg; the unused listeners are harmless.
 #
+# START ORDER. As written below (a second entry in `containers`) the app may start before the
+# forwarder is listening, and a client that dials once at startup has its first attempt
+# refused. rtl_433 did exactly that (2026-12-11) and only reconnected on its own later, losing
+# the transmissions in between; teslamate and mqtt-explorer happened to be fine. For a client
+# like that, declare the forwarder as a NATIVE SIDECAR instead: an `initContainers` entry with
+# `restartPolicy: Always` and a startup probe, so the kubelet starts the app only once the
+# forwarder answers. The probe must run inside the pod (the listener is on loopback, which the
+# kubelet's network probe cannot reach); the image's busybox `nc` does:
+#
+#   initContainers:
+#     - name: hub-forwarder
+#       restartPolicy: Always
+#       startupProbe:
+#         exec: { command: ["sh", "-c", "nc -z 127.0.0.1 1883"] }
+#         periodSeconds: 1
+#         failureThreshold: 30
+#       # ...the same image, args, resources, securityContext and volumeMounts as below
+#
+# See apps/rtl433/workload.yaml for the whole thing.
+#
 # spec.template.spec:
 #   containers:
 #     - name: hub-forwarder

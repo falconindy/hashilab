@@ -1,0 +1,53 @@
+# rtl433's configuration, from Vault (K3S_MIGRATION.md, Phase 3; k8s/README.md, "Secrets from
+# Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and the
+# `template { ... }` that rendered rtl_433.conf: the pod's ServiceAccount token logs in to the
+# `jwt-k8s` method and may read kv/default/<its namespace>, which is exactly the secret the
+# Nomad job reads (kv/default/rtl433: mqtt_password), so no secret moves and nothing changes
+# in tofu. The namespace is named after the job for that reason.
+#
+# Unlike the other apps, the secret IS the config file: the MQTT password is part of the one
+# `output` line. It is the Nomad template's line with one change, the broker: the forwarder on
+# the pod's loopback answers `localhost`, where Nomad's mesh answered mosquitto.virtual.home.
+# (The password has no comma, space, quote or hash, which would break this option syntax;
+# checked before this was written.)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rtl433
+  namespace: rtl433
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: rtl433
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: rtl433
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: rtl433
+  namespace: rtl433
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/rtl433
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: rtl433
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        rtl_433.conf:
+          text: |
+            output mqtt://localhost,user=rtl_433,pass={{ get .Secrets "mqtt_password" }},events=rtl_433[/model][/id]
