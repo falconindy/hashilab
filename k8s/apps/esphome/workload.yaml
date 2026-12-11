@@ -85,7 +85,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: esphome/esphome:2026.11.2
+          image: esphome/esphome:2026.11.3
           ports:
             - name: http
               containerPort: 6052
