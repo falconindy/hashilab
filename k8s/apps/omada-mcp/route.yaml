@@ -1,11 +1,12 @@
 # Route for omada-mcp on the internal Traefik: what the `traefik.enable=true` tag on the
-# Nomad job's service did, so the old host is omada-mcp.service.home. It is applied by hand
-# in the cutover window together with `dns/flip/omada-mcp`.
+# Nomad job's service did, so the old host is omada-mcp.service.home. That name is flipped
+# to this Traefik (`dns/flip/omada-mcp`); the new name, omada-mcp.i.falconindy.com, reaches
+# it through the static wildcard and the front door (K3S_MIGRATION.md, section 11.3), with
+# no flip at all.
 #
-# It carries only the old name for now. The new name, omada-mcp.i.falconindy.com, is added
-# in the cutover commit, which also deletes the front-door pass-through for it
-# (k8s/platform/front-door/routes/omada-mcp.yaml): two routes for one host conflict, and
-# bin/k8s-lint fails on that.
+# Applied by hand in the cutover window, not by the kustomization: it goes in the same
+# step that deletes the front-door pass-through for this name, so two routes never claim
+# one host (bin/k8s-lint fails on that).
 #
 # The access gate is the entrypoint's `internal-only` allow-list, which applies to every
 # route on this Traefik (platform/traefik-internal/helmchart.yaml), so nothing is repeated
@@ -19,7 +20,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`omada-mcp.service.home`)
+    - match: Host(`omada-mcp.service.home`) || Host(`omada-mcp.i.falconindy.com`)
       kind: Rule
       services:
         - name: omada-mcp
