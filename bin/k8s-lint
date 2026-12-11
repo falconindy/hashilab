@@ -24,6 +24,8 @@
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
 #   --  Every manifest file beside a `kustomization.yaml` is listed in its `resources`. Flux
 #       applies only what is listed, so an unlisted route or policy would silently never apply.
+#   --  platform/flux/units.yaml (one Flux Kustomization per directory) is what bin/flux-units
+#       would generate now, so a new app directory cannot be left without a unit.
 #   --  Every `home-ca.pem` under k8s/ is byte-identical. It is the public home root CA, and
 #       a kustomize base can only read files inside its own directory, so each base that
 #       ships it (platform/hub-bridge, platform/home-ca) carries a copy; this keeps the
@@ -35,6 +37,7 @@
 # Exit status: 0 when clean, 1 when any check fails.
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -254,6 +257,18 @@ def main() -> int:
                         f"ConfigMap/home-ca ({ns}, key {key})",
                         "its certificate differs from home-ca.pem",
                     )
+
+    # Flux reconciles one unit per directory, and the list of units is generated. A new app
+    # directory with no unit would simply never be deployed, so the committed list must be
+    # current. (Only for the real tree; a scratch directory has no units.yaml to compare.)
+    flux_units = ROOT / "bin" / "flux-units"
+    if directory == ROOT / "k8s" and flux_units.exists():
+        r = subprocess.run([str(flux_units), "--check"], capture_output=True, text=True)
+        if r.returncode:
+            problems.append(
+                r.stderr.strip()
+                or "k8s/platform/flux/units.yaml is out of date; run bin/flux-units"
+            )
 
     for p in problems:
         print("FAIL", p)

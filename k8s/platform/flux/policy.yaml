@@ -1,0 +1,74 @@
+# Network policy for Flux (K3S_MIGRATION.md, item 0.11), replacing the permissive ones upstream
+# ships (see kustomization.yaml). The namespace carries `lab.home/network-policy: baseline`, so
+# everything not allowed here is denied:
+#
+#   source-controller: out to GitHub over SSH (by name, so the DNS rule and toFQDNs both, as
+#     k8s/README.md describes) and to the API server; in only from the other two controllers,
+#     which fetch the artifact from it.
+#   kustomize-controller, helm-controller: out to the API server (that is the whole job: apply
+#     and watch objects) and to source-controller for the artifact; nothing else, and no ingress.
+#
+# The API server is `toEntities: [kube-apiserver]`, limited to port 6443: the entity is the
+# nodes' own addresses on EVERY port unless limited (Consul's API lives there too).
+# Their metrics ports (8080) accept nothing yet; Prometheus scraping them is a Phase 4 job.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: source-controller
+  namespace: flux-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app: source-controller
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: kustomize-controller
+        - matchLabels:
+            app: helm-controller
+      toPorts:
+        - ports:
+            - { port: "9090", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+          rules:
+            dns:
+              - matchName: github.com
+    - toFQDNs:
+        - matchName: github.com
+      toPorts:
+        - ports:
+            - { port: "22", protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kustomize-and-helm-controllers
+  namespace: flux-system
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [kustomize-controller, helm-controller]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            app: source-controller
+      toPorts:
+        - ports:
+            - { port: "9090", protocol: TCP }

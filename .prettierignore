@@ -1,0 +1,3 @@
+# Generated verbatim by `flux install --export` (see k8s/platform/flux/kustomization.yaml);
+# keeping it byte-identical to the export makes a Flux upgrade a clean diff.
+k8s/platform/flux/gotk-components.yaml

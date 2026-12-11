@@ -1,0 +1,44 @@
+# Flux CD (K3S_MIGRATION.md, Phase 3.5, G1): the controllers, how they reach GitHub, and the
+# list of what they reconcile. This directory is the ROOT unit: Flux applies it to itself
+# (sync.yaml), so a change here, including a Flux upgrade, is a commit like any other. The
+# first time it is applied by hand (RUNBOOK.md, "Flux CD").
+#
+# gotk-components.yaml is `flux install --export` verbatim, so an upgrade is one command and a
+# clean diff:
+#
+#   flux install --export --namespace=flux-system \
+#     --components=source-controller,kustomize-controller,helm-controller \
+#     --network-policy=false > k8s/platform/flux/gotk-components.yaml
+#
+# Three choices in how it is generated, each deliberate:
+#   --components: no notification or image controllers (decision 16). The helm controller sits
+#     idle until there is a HelmRelease: k3s's own helm controller reconciles the HelmChart
+#     objects in this repo, and converting them is optional and later.
+#   --network-policy=false: upstream ships three permissive NetworkPolicies (all egress from the
+#     namespace, ingress inside it, scraping and webhooks) that would undo the default-deny
+#     baseline; policy.yaml is the narrow replacement.
+#   the namespace is patched below, not edited in the generated file.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gotk-components.yaml
+  - policy.yaml
+  - sync.yaml
+  - units.yaml
+patches:
+  # The generated namespace only WARNS at `restricted`. The controllers meet it (non-root, every
+  # capability dropped, read-only root, seccomp), so enforce it, put the namespace under the
+  # default-deny baseline, and never let Flux prune its own namespace.
+  - target:
+      kind: Namespace
+      name: flux-system
+    patch: |-
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: flux-system
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+          lab.home/network-policy: baseline
+        annotations:
+          kustomize.toolkit.fluxcd.io/prune: disabled

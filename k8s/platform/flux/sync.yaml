@@ -1,0 +1,43 @@
+# What Flux reads, and the root unit (K3S_MIGRATION.md, Phase 3.5, G1).
+#
+# The source is this repository on GitHub, over SSH with a READ-ONLY deploy key. The key is the
+# one Secret created by hand (RUNBOOK.md, "Flux CD"), because Flux has to exist before the Vault
+# Secrets Operator can deliver anything to it. The cluster depends on GitHub only for CHANGES:
+# if it is unreachable everything keeps running and nothing new is applied.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: homelab
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: ssh://git@github.com/falconindy/hashilab
+  ref:
+    branch: main
+  secretRef:
+    name: flux-deploy-key
+  # Only k8s/ is the cluster's business: Ansible, the Nomad jobs, tofu and scripts never enter
+  # the artifact, and neither does the kubeconfig that sits at the top of k8s/ (it is not a
+  # manifest and would fail a unit that picked it up).
+  ignore: |-
+    /*
+    !/k8s/
+    /k8s/kubeconfig.yaml
+---
+# The root unit: this directory, applied to itself, which is what creates every other unit.
+# Not `wait`-ing, because it applies the controller that is reconciling it (an upgrade restarts
+# that controller in the middle of its own run).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 2m
+  timeout: 5m
+  path: ./k8s/platform/flux
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: homelab

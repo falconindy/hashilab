@@ -24,7 +24,7 @@ repos:
         name: k8s manifest conventions
         entry: bin/k8s-lint
         language: system
-        files: ^(k8s/|bin/k8s-lint|roles/k3s/defaults/)
+        files: ^(k8s/|bin/k8s-lint|bin/flux-units|roles/k3s/defaults/)
         # It scans the whole tree, so it takes no file arguments.
         pass_filenames: false
 
