@@ -1,0 +1,16 @@
+# omada-mcp as a kustomize unit (K3S_MIGRATION.md, Phase 3), because it consumes the
+# home-ca base: `kubectl kustomize k8s/apps/omada-mcp | kubectl apply -f -` creates the
+# namespace, the workload at replicas 0, its policy and Vault secret, and, from the base,
+# the `home-ca` ConfigMap it uses to verify the Omada controller's certificate.
+#
+# route.yaml is deliberately NOT listed. It is applied by hand in the cutover window, in
+# the same step that deletes the front-door pass-through for this name and flips it, so
+# two routes never claim one host.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: omada-mcp
+resources:
+  - ../../platform/home-ca
+  - workload.yaml
+  - vault.yaml
+  - policy.yaml

@@ -1,0 +1,142 @@
+# omada-mcp (an MCP server for the Omada controller, over HTTP) on Kubernetes: a port of
+# jobs/omada-mcp.hcl (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it only
+# talks to the Omada controller on the bastion (which stays there).
+#
+# The Deployment is committed at `replicas: 0`: bin/k8s-handoff stops the Nomad job,
+# verifies it gone, and only then starts this.
+#   bin/k8s-handoff to-k3s omada-mcp omada-mcp/omada-mcp
+#
+# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability dropped
+# and no privilege escalation, the same environment and the same read-only tool set, with
+# ONE deliberate change:
+#
+#   MCP_HTTP_BIND_ADDR is 0.0.0.0, not 127.0.0.1. On Nomad the Connect sidecar delivered
+#   inbound traffic to the app over loopback, so binding loopback worked. Here Traefik
+#   connects to the pod address, and a loopback-only listener would refuse it. The pod is
+#   still not exposed: policy.yaml admits the Traefik pods only, on this one port.
+#
+# NO AUTH. The server has no authentication of its own (no bearer or API-key support
+# upstream as of v0.15.0), and it exposes network and client data. The gates are, in order:
+# the internal Traefik's entrypoint `internal-only` allow-list (the home LAN subnets, applied
+# to every route, as on Nomad), the network policy that lets only Traefik reach the pod, and
+# the read-only tool set below. Do not add a write category without adding real auth first.
+#
+# TRUST. The `home-ca` ConfigMap (platform/home-ca) holds the home root, and
+# NODE_EXTRA_CA_CERTS adds it to Node's own roots so the controller's certificate (issued by
+# the home PKI) verifies.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omada-mcp
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
+    # policy.yaml.
+    lab.home/network-policy: baseline
+    # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so the
+    # namespace meets the strictest level. It mounts only a ConfigMap, never a hostPath.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omada-mcp
+  namespace: omada-mcp
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: omada-mcp
+  template:
+    metadata:
+      labels:
+        app: omada-mcp
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: jmtvms/tplink-omada-mcp:v0.15.0
+          ports:
+            - name: http
+              containerPort: 3000
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - {
+                name: OMADA_BASE_URL,
+                value: "https://omada-controller.service.home:8043",
+              }
+            - { name: NODE_EXTRA_CA_CERTS, value: /etc/home-ca/home.pem }
+            # Read-only by default across dashboard/client-insights/clients/devices. No
+            # write categories are enabled; the only write tools this server ships today
+            # (setClientRateLimit, setClientRateLimitProfile, disableClientRateLimit) live
+            # under clients:w. Add it deliberately, and only with auth in front (see NO AUTH).
+            - {
+                name: OMADA_TOOL_CATEGORIES,
+                value: "dashboard:r,client-insights:r,clients:r,devices-all:r",
+              }
+            - { name: MCP_SERVER_USE_HTTP, value: "true" }
+            - { name: MCP_HTTP_BIND_ADDR, value: "0.0.0.0" }
+            - { name: MCP_HTTP_PORT, value: "3000" }
+            - { name: MCP_SERVER_LOG_LEVEL, value: info }
+          # OMADA_CLIENT_ID, OMADA_CLIENT_SECRET, OMADA_OMADAC_ID and OMADA_SITE_ID,
+          # delivered by the Vault Secrets Operator from the secret the Nomad job read
+          # (vault.yaml).
+          envFrom:
+            - secretRef: { name: omada-mcp }
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
+      volumes:
+        - name: home-ca
+          configMap:
+            name: home-ca
+            items: [{ key: home.pem, path: home.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: omada-mcp
+  namespace: omada-mcp
+  annotations:
+    # Registered in the Consul catalog with the same tags the Nomad job's service carries:
+    # routed by Traefik, hidden from the dashboard.
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true,homelabdash.hide"
+spec:
+  selector:
+    app: omada-mcp
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

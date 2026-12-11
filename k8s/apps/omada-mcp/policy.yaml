@@ -1,0 +1,47 @@
+# Network policy for omada-mcp (K3S_MIGRATION.md, item 0.11). Everything not allowed here
+# is denied by the namespace's `lab.home/network-policy: baseline` label:
+#
+#   in:  the k3s Traefik, on the server's port, and nothing else. This is a gate that
+#        matters more than usual: the server has no authentication of its own, so the only
+#        things that can talk to it are Traefik (behind the entrypoint's `internal-only`
+#        allow-list) and nothing in the cluster.
+#   out: the Omada controller on the bastion, BY NAME, on its HTTPS port and nothing else.
+#        Two rules, both needed: the DNS rule makes Cilium proxy this pod's lookups so it
+#        learns the name's address (10.0.1.99), and toFQDNs then allows exactly that. This
+#        needs the node firewall to admit Cilium's DNS proxy (already in place).
+#
+# Apply this BEFORE the namespace is labelled; `kubectl apply -k` is safe here only because
+# the Deployment is at replicas 0.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omada-mcp
+  namespace: omada-mcp
+spec:
+  endpointSelector:
+    matchLabels:
+      app: omada-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "3000", protocol: TCP }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+          rules:
+            dns:
+              - matchName: omada-controller.service.home
+    - toFQDNs:
+        - matchName: omada-controller.service.home
+      toPorts:
+        - ports:
+            - { port: "8043", protocol: TCP }
