@@ -763,13 +763,22 @@ Prerequisite: the work is on GitHub's `main`, not just on a local branch. Flux r
 git fetch origin && git log --oneline origin/main -1     # is the commit you expect there?
 ```
 
-1. Install the controllers and their CRDs, and wait for the CRDs:
+1. Install the controllers, their CRDs and **their network policy together**, and wait for the CRDs.
+   The baseline denies every namespace that is not labelled exempt, so a controller started without
+   its allow rules cannot reach the API server and crash-loops (it did, on 2026-12-11, until the
+   policy was applied). Apply **server-side**, under Flux's own field-manager name: some CRDs are
+   too big for the annotation a client-side apply writes, and Flux then owns the objects from the
+   start.
 
    ```bash
-   kubectl apply -f k8s/platform/flux/gotk-components.yaml
+   kubectl apply --server-side --force-conflicts --field-manager=kustomize-controller \
+     -f k8s/platform/flux/gotk-components.yaml -f k8s/platform/flux/policy.yaml
    kubectl wait --for=condition=established --timeout=60s crd/gitrepositories.source.toolkit.fluxcd.io \
      crd/kustomizations.kustomize.toolkit.fluxcd.io
    ```
+
+   (The deploy key in step 2 needs the `flux-system` namespace that this step creates. Until step 3
+   gives the controllers a source they simply have nothing to do.)
 
 2. Create the deploy key. This is the one Secret made by hand, because Flux has to exist before the
    Vault Secrets Operator can deliver anything. The command generates the key pair, stores it in
@@ -787,17 +796,27 @@ git fetch origin && git log --oneline origin/main -1     # is the commit you exp
    the units), then watch:
 
    ```bash
-   kubectl apply -k k8s/platform/flux
+   kubectl apply --server-side --force-conflicts --field-manager=kustomize-controller -k k8s/platform/flux
    flux get sources git
    flux get kustomizations
    ```
 
-   Expect `homelab` to turn Ready first, then every unit in dependency order. Every unit's first
-   reconcile should change **nothing** (the cluster was diffed against git before this was
-   written and was identical), so no pod should restart. Check that:
+   Expect `homelab` to turn Ready first, then every unit in dependency order (all 26 were Ready
+   within a few minutes on 2026-12-11).
+
+   **The first reconcile is not a no-op, and the pre-flight diff will not say so.** Flux takes
+   over fields from `kubectl` and removes whatever git does not declare, so a stray
+   `kubectl.kubernetes.io/restartedAt` annotation (left on a pod template by `kubectl rollout
+restart`) is dropped, which changes the template and **rolls that Deployment**. On 2026-12-11
+   that replaced three pods (`mqtt-explorer`, `stirling`, `static-www`) and moved the spec
+   generation of twelve other Deployments without touching their pods. A second reconcile of every
+   unit then changed nothing at all, so it is a one-time migration, not a steady cost. Use
+   **`flux diff kustomization <unit> --path k8s/<unit>`** to predict it, not `kubectl diff`: the
+   latter only sees the fields its own manager owns and reported "identical" for all of them. To
+   measure what actually happened, snapshot the pods before (UIDs and restart counts) and compare:
 
    ```bash
-   kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail -8     # nothing new but flux-system
+   kubectl get pods -A -o json   # keep uid and restartCount per pod; compare after the reconcile
    ```
 
    If `homelab` does not become Ready, it is almost always the network or the key:
@@ -825,6 +844,9 @@ flux diff kustomization apps-teslamate --path k8s/apps/teslamate   # what a push
 - **A manual change on the cluster** (an emergency edit, a test) is reverted at the next
   reconcile. Suspend the unit first: `flux suspend kustomization apps-teslamate`, and resume it
   once git says the same.
+- **`kubectl get helmchart` is now ambiguous.** The Flux CRDs add a second kind with that name
+  (`helmcharts.source.toolkit.fluxcd.io`) beside k3s's own `helmcharts.helm.cattle.io`, which
+  holds this repository's charts; name the group when it matters.
 - **A Flux upgrade** is regenerating `gotk-components.yaml` (the command is at the top of
   `k8s/platform/flux/kustomization.yaml`) and a normal commit; the root unit applies it.
 
