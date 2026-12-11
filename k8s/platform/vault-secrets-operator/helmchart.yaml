@@ -19,7 +19,7 @@ metadata:
 spec:
   repo: https://helm.releases.hashicorp.com
   chart: vault-secrets-operator
-  version: "1.6.2"
+  version: "2.0.0"
   targetNamespace: vault-secrets-operator-system
   createNamespace: true
   valuesContent: |-
