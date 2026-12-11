@@ -1,11 +1,10 @@
-# The media clique as a kustomize base (K3S_MIGRATION.md, Phase 2): `kubectl kustomize
-# k8s/apps/media` renders it, and applying the clique for real is
-# `kubectl kustomize k8s/apps/media | kubectl apply -f -`, with every Deployment still at
-# replicas 0; each one is then started in turn behind the fence (its Nomad job verified stopped,
-# its Deployment verified at 0).
+# The media clique as a kustomize unit (K3S_MIGRATION.md, Phase 2): what Flux applies for it;
+# `kubectl kustomize k8s/apps/media` renders it.
 #
-# routes.yaml is deliberately NOT listed. The routes are applied by hand in the cutover window,
-# in the same step that deletes the front-door pass-throughs and flips the names.
+# Every file in this directory is listed, because Flux applies only what a kustomization
+# lists (bin/k8s-lint fails on one that is missing). routes.yaml answers to the .service.home
+# name, and to the .i name once the cutover commit adds it, which also deletes the
+# front-door pass-through for this name so two routes never claim one host.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -17,3 +16,4 @@ resources:
   - sonarr.yaml
   - radarr.yaml
   - policy.yaml
+  - routes.yaml

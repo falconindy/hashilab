@@ -1,7 +1,7 @@
 # omada-exporter as a kustomize unit (K3S_MIGRATION.md, Phase 3), because it consumes the
-# home-ca base: `kubectl kustomize k8s/apps/omada-exporter | kubectl apply -f -` creates the
-# namespace, the workload at replicas 0, its policy and Vault secret, and, from the base,
-# the `home-ca` ConfigMap it uses to verify the Omada controller's certificate.
+# home-ca base (the `home-ca` ConfigMap it uses to verify the Omada controller's
+# certificate). This is what Flux applies for the unit; `kubectl kustomize
+# k8s/apps/omada-exporter` renders it.
 #
 # There is no route: the exporter is scraped, not browsed.
 apiVersion: kustomize.config.k8s.io/v1beta1

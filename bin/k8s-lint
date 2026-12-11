@@ -22,6 +22,8 @@
 #   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
 #       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
+#   --  Every manifest file beside a `kustomization.yaml` is listed in its `resources`. Flux
+#       applies only what is listed, so an unlisted route or policy would silently never apply.
 #   --  Every `home-ca.pem` under k8s/ is byte-identical. It is the public home root CA, and
 #       a kustomize base can only read files inside its own directory, so each base that
 #       ships it (platform/hub-bridge, platform/home-ca) carries a copy; this keeps the
@@ -201,6 +203,32 @@ def main() -> int:
             problems.append(
                 f"Host({host}) on {ep} is claimed by {len(who)} IngressRoutes: {', '.join(who)}"
             )
+
+    # Flux applies only what a kustomization lists, so a manifest file beside one that is not
+    # listed would simply never be applied (a route kept out "to apply by hand" was the case
+    # that prompted this). Files with no manifest in them, such as a comment-only snippet, are
+    # not meant to be applied and are ignored.
+    for kfile in sorted(directory.rglob("kustomization.yaml")):
+        try:
+            listed = (yaml.safe_load(kfile.read_text()) or {}).get("resources") or []
+        except yaml.YAMLError:
+            continue
+        listed_names = {Path(r).name for r in listed if not str(r).endswith("/")}
+        for f in sorted(kfile.parent.glob("*.y*ml")):
+            if f.name == "kustomization.yaml" or f.name in listed_names:
+                continue
+            try:
+                docs = [
+                    d for d in yaml.safe_load_all(f.read_text()) if isinstance(d, dict)
+                ]
+            except yaml.YAMLError:
+                continue
+            if any("kind" in d for d in docs):
+                fail(
+                    f,
+                    f.name,
+                    f"is a manifest but is not listed in {kfile.name}, so Flux would never apply it",
+                )
 
     copies = sorted(directory.rglob("home-ca.pem"))
     if len({p.read_bytes() for p in copies}) > 1:

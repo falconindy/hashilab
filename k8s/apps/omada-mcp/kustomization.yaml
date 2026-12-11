@@ -1,11 +1,12 @@
 # omada-mcp as a kustomize unit (K3S_MIGRATION.md, Phase 3), because it consumes the
-# home-ca base: `kubectl kustomize k8s/apps/omada-mcp | kubectl apply -f -` creates the
-# namespace, the workload at replicas 0, its policy and Vault secret, and, from the base,
-# the `home-ca` ConfigMap it uses to verify the Omada controller's certificate.
+# home-ca base (the `home-ca` ConfigMap it uses to verify the Omada controller's
+# certificate). This is what Flux applies for the unit; `kubectl kustomize
+# k8s/apps/omada-mcp` renders it.
 #
-# route.yaml is deliberately NOT listed. It is applied by hand in the cutover window, in
-# the same step that deletes the front-door pass-through for this name and flips it, so
-# two routes never claim one host.
+# Every file in this directory is listed, because Flux applies only what a kustomization
+# lists (bin/k8s-lint fails on one that is missing). route.yaml answers to the .service.home
+# name, and to the .i name once the cutover commit adds it, which also deletes the
+# front-door pass-through for this name so two routes never claim one host.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: omada-mcp
@@ -14,3 +15,4 @@ resources:
   - workload.yaml
   - vault.yaml
   - policy.yaml
+  - route.yaml
