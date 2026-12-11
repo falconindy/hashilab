@@ -10,7 +10,9 @@
 #       `enforce: privileged` (a device plugin's), may use a `hostPath` volume
 #       (Pod Security forbids them at every level above `privileged`); state goes through
 #       an administrator-declared PersistentVolume bound by `claimRef`. An app namespace
-#       must carry a `pod-security.kubernetes.io/enforce` label, and every PVC a pod uses
+#       must carry a `pod-security.kubernetes.io/enforce` label (baseline or restricted; an
+#       app that genuinely needs `privileged`, such as esphome's host network, may use it only
+#       with a `lab.home/privileged-reason` annotation saying why), and every PVC a pod uses
 #       must exist beside it, bound to a PersistentVolume whose `claimRef` names it back.
 #   --  No two IngressRoutes may claim the same host on the same entrypoint (Traefik picks
 #       one of them arbitrarily). This is the hazard when an app moves to k3s while a
@@ -47,6 +49,7 @@ POD_KINDS = {
     "CronJob": lambda spec: spec["jobTemplate"]["spec"]["template"]["spec"],
 }
 PSA_ENFORCE = "pod-security.kubernetes.io/enforce"
+PRIVILEGED_REASON = "lab.home/privileged-reason"
 
 
 def exempt_namespaces() -> set[str]:
@@ -77,6 +80,7 @@ def main() -> int:
         )
 
     namespaces: dict[str, tuple[Path, dict]] = {}
+    ns_annotations: dict[str, dict] = {}
     pvcs: dict[tuple[str, str], dict] = {}
     pvs: dict[str, dict] = {}
     pods = []
@@ -87,6 +91,7 @@ def main() -> int:
         name = meta.get("name", "?")
         if kind == "Namespace":
             namespaces[name] = (path, meta.get("labels") or {})
+            ns_annotations[name] = meta.get("annotations") or {}
         elif kind == "ConfigMap" and name == "home-ca":
             inline_cas.append(
                 (path, meta.get("namespace", "default"), doc.get("data") or {})
@@ -173,11 +178,22 @@ def main() -> int:
     for ns, (path, labels) in namespaces.items():
         if ns in exempt or "apps" not in path.parts:
             continue
-        if labels.get(PSA_ENFORCE) not in ("baseline", "restricted"):
+        level = labels.get(PSA_ENFORCE)
+        if level == "privileged":
+            # An app that needs what only `privileged` allows (the host network, ...) may have
+            # it, but must say why, so the exception is visible in review and in `kubectl`.
+            if not str(ns_annotations.get(ns, {}).get(PRIVILEGED_REASON, "")).strip():
+                fail(
+                    path,
+                    f"Namespace/{ns}",
+                    f"a privileged app namespace must state why in the {PRIVILEGED_REASON} annotation",
+                )
+        elif level not in ("baseline", "restricted"):
             fail(
                 path,
                 f"Namespace/{ns}",
-                f"an app namespace needs {PSA_ENFORCE}: baseline or restricted",
+                f"an app namespace needs {PSA_ENFORCE}: baseline or restricted "
+                f"(or privileged, with a {PRIVILEGED_REASON} annotation)",
             )
 
     for (host, ep), who in sorted(claims.items()):
