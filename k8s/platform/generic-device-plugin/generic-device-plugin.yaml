@@ -1,0 +1,116 @@
+# squat/generic-device-plugin (K3S_MIGRATION.md, Phase 3, rtl433). It is how an UNPRIVILEGED
+# pod gets a USB device without a hostPath (Pod Security forbids those) and without
+# `privileged: true`: the plugin advertises the device to the kubelet as an extended resource,
+# and the kubelet hands the device node, with the container runtime's device-cgroup allowance,
+# to any container that asks for one:
+#
+#   resources:
+#     limits:
+#       lab.home/rtl-sdr: 1
+#
+# The Intel GPU gets the same treatment from platform/intel-gpu-plugin; this one is for devices
+# no vendor ships a plugin for. It exposes ONE device here: the RTL-SDR dongle (Realtek
+# RTL2838, USB 0bda:2838) that rtl_433 reads. It is selected by USB vendor and product, not by
+# its /dev/bus/usb/<bus>/<device> number, so it survives being re-plugged into a new port, and
+# nothing else on the host's USB bus (the Intel Bluetooth adapter, the hubs) reaches the pod.
+# jobs/rtl433.hcl, by contrast, handed its container the whole /dev/bus/usb tree.
+#
+# Why not the lighter routes: a hostPath mount of the device node does not work (the container's
+# device cgroup still denies opening it) without `privileged: true`; and containerd does not
+# honour a pod's `cdi.k8s.io` annotation (tried 2026-12-11: CDI is enabled on these nodes and
+# the spec was never read), only the devices a device plugin or DRA driver hands it.
+#
+# Upstream is a plain DaemonSet (its manifests/generic-device-plugin.yaml). Differences:
+#   - the namespace is created here, labelled Pod Security `privileged`. The container itself is
+#     NOT privileged (every capability dropped, read-only root, seccomp, the same context as
+#     upstream's), but it needs two hostPath mounts (/dev and the kubelet's device-plugin socket
+#     directory), which no lower level allows. bin/k8s-lint allows hostPath in a namespace
+#     labelled this way and nowhere else.
+#   - it runs only on nomad0, the node with the dongle, instead of on every node.
+#   - the image is pinned to a build and its digest. Upstream publishes per-commit tags
+#     (no version tags), so this is the build of 2026-11-23, not `latest`.
+#   - the resource lives under lab.home, not upstream's default devic.es.
+#   - no `lab.home/network-policy` label: the plugin talks to the kubelet over a unix socket and
+#     needs no network (its :8080 metrics port is unused).
+#
+# If the dongle moves to another node, change the nodeSelector. If it is unplugged, the node
+# advertises no `lab.home/rtl-sdr` and the rtl433 pod stays Pending (it asks for one).
+#
+# Apply, then check nomad0 advertises the resource:
+#   kubectl apply -f k8s/platform/generic-device-plugin/generic-device-plugin.yaml
+#   kubectl -n device-plugin rollout status ds/generic-device-plugin
+#   kubectl describe node nomad0 | grep lab.home/rtl-sdr
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: device-plugin
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    # warn and audit default to `restricted`, which would print a warning on every apply of
+    # a namespace that is privileged on purpose.
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/audit: privileged
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: generic-device-plugin
+  namespace: device-plugin
+  labels:
+    app: generic-device-plugin
+spec:
+  selector:
+    matchLabels:
+      app: generic-device-plugin
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: generic-device-plugin
+    spec:
+      automountServiceAccountToken: false
+      # The node with the dongle.
+      nodeSelector:
+        kubernetes.io/hostname: nomad0
+      containers:
+        - name: generic-device-plugin
+          image: squat/generic-device-plugin:0ae0011@sha256:6fd8023741b24c0302a97153605ff77f4d55535a4b5a8b0c8502b208e8310525
+          args:
+            - --domain=lab.home
+            # One slot, so one pod at a time may hold the radio (a second would fight the
+            # first for the device and for the MQTT client id).
+            - --device
+            - |
+              name: rtl-sdr
+              groups:
+                - usb:
+                    - vendor: "0bda"
+                      product: "2838"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 20m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          volumeMounts:
+            - { name: dev, mountPath: /dev }
+            - {
+                name: kubeletsockets,
+                mountPath: /var/lib/kubelet/device-plugins,
+              }
+      volumes:
+        - name: dev
+          hostPath: { path: /dev }
+        - name: kubeletsockets
+          hostPath: { path: /var/lib/kubelet/device-plugins }
