@@ -34,6 +34,11 @@
 #       copies from drifting apart when the CA is ever renewed. The same goes for every
 #       ConfigMap named `home-ca` that carries the certificate inline (the platform
 #       components that are applied as single files): its certificate must match.
+#   --  The Consul freeze (K3S_MIGRATION.md, G3 and decision 14): no NEW manifest may carry the
+#       `consul.hashicorp.com/service-sync` annotation. Consul retires after Nomad, so the services
+#       already registered in it are listed below and the list may only shrink: a manifest that
+#       no longer carries the annotation must leave the list too. Adding to it needs a reason
+#       that survives review; see "Consul is frozen" in k8s/README.md.
 #
 # Usage: bin/k8s-lint [dir]       (default: the k8s/ next to this script)
 # Exit status: 0 when clean, 1 when any check fails.
@@ -56,6 +61,28 @@ POD_KINDS = {
     "CronJob": lambda spec: spec["jobTemplate"]["spec"]["template"]["spec"],
 }
 PSA_ENFORCE = "pod-security.kubernetes.io/enforce"
+# The Consul freeze. Manifests (relative to k8s/) that may carry the catalog-sync annotation. The
+# sync's own manifest names the annotation as configuration; every other entry is a Service that
+# is registered in the Consul catalog today, for the dashboard tile and for the `.service.home`
+# name (K3S_MIGRATION.md, Phase 3.5 G3). Shrink this list; never grow it without a written reason.
+CONSUL_SYNC_ANNOTATION = "consul.hashicorp.com/service-sync"
+CONSUL_SYNC_ALLOWED = {
+    "platform/consul-sync/consul-sync.yaml",
+    "platform/headlamp/helmchart.yaml",
+    "platform/traefik-internal/dashboard.yaml",
+    "apps/esphome/workload.yaml",
+    "apps/media/deluge.yaml",
+    "apps/media/jackett.yaml",
+    "apps/media/jellyfin.yaml",
+    "apps/media/radarr.yaml",
+    "apps/media/sonarr.yaml",
+    "apps/mqtt-explorer/workload.yaml",
+    "apps/omada-exporter/workload.yaml",
+    "apps/omada-mcp/workload.yaml",
+    "apps/stirling/workload.yaml",
+    "apps/teslamate/workload.yaml",
+    "apps/thelounge/workload.yaml",
+}
 PRIVILEGED_REASON = "lab.home/privileged-reason"
 # Kinds that have no namespace, so the same name in two units is the same object.
 CLUSTER_KINDS = {
@@ -310,6 +337,26 @@ def main() -> int:
             problems.append(
                 r.stderr.strip()
                 or "k8s/platform/flux/units.yaml is out of date; run bin/flux-units"
+            )
+
+    # The Consul freeze: the annotation is allowed only where it already is. Plain text, so one
+    # written inside a Helm chart's values (a HelmChart manifest) is caught too.
+    carrying = {
+        str(f.relative_to(directory))
+        for f in directory.rglob("*.yaml")
+        if CONSUL_SYNC_ANNOTATION in f.read_text()
+    }
+    if directory == ROOT / "k8s":
+        for f in sorted(carrying - CONSUL_SYNC_ALLOWED):
+            problems.append(
+                f"k8s/{f}: carries {CONSUL_SYNC_ANNOTATION}, which is frozen: Consul retires after "
+                "Nomad (K3S_MIGRATION.md G3). Do not register a new service in it; if the dashboard "
+                "genuinely needs a tile, add the file to CONSUL_SYNC_ALLOWED in bin/k8s-lint with the reason"
+            )
+        for f in sorted(CONSUL_SYNC_ALLOWED - carrying):
+            problems.append(
+                f"k8s/{f}: is on CONSUL_SYNC_ALLOWED but no longer carries the annotation; "
+                "remove it from the list in bin/k8s-lint (the list may only shrink)"
             )
 
     for p in problems:

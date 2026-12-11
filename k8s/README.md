@@ -203,7 +203,45 @@ addresses, since a pod on another node arrives masqueraded as its node (enforced
 HAProxy: bridge-mode job ports bypass the host firewall). The hubs still authenticate for
 themselves (mosquitto users and ACLs, postgres passwords).
 
+## Consul is frozen
+
+Consul retires after Nomad (K3S_MIGRATION.md, decision 14 and Phase 9b). Until then everything that
+uses it keeps working, and **nothing new is built on it**. What k3s still gets from Consul, so you
+know what you are not extending:
+
+- the **catalog sync** (`platform/consul-sync`), which registers a Service so the dashboard shows it
+  and `<name>.service.home` resolves (next section);
+- the **`dns/flip/<name>` keys** in Consul's KV store, which point a name at the k3s Traefik;
+- **DNS**: `.service.home` and `.consul` names reach pods through CoreDNS, which forwards them to
+  the LAN resolvers, which ask Consul (`vault.service.home`, and `hub-bridge.service.home` for the
+  forwarder sidecar);
+- the **Nomad Prometheus**, which finds `omada-exporter` (and the node, Vault, Traefik and CoreDNS
+  targets) through the Consul catalog;
+- **tofu**: the sync's token and the hub bridge's intentions (`tofu/modules/consul/`).
+
+The rules, from now on:
+
+1. **No new Consul tofu**: no new intention, ACL policy or token for a k3s workload.
+2. **No new `consul.hashicorp.com/service-sync` annotation.** A new app on k3s therefore has no
+   dashboard tile and no `.service.home` name through the sync until Phase 4 replaces the dashboard's
+   feed; reach it by its `.i.falconindy.com` route. `bin/k8s-lint` enforces this: it fails on any
+   manifest not on its `CONSUL_SYNC_ALLOWED` list, and also on a listed manifest that no longer
+   carries the annotation, so the list only shrinks. If a tile truly cannot wait, add the file to the
+   list with the reason in the commit message, where it will be reviewed.
+3. **No new consumer of Consul DNS.** Address a service on k3s as `<service>.<namespace>.svc`.
+   The one sanctioned user is the hub-bridge forwarder (`hub-bridge.service.home`), which ends with
+   Phase 7.
+4. **No new Prometheus job that discovers through Consul** for a k3s target: use Kubernetes pod
+   discovery like the other `k3s-*` jobs. `omada-exporter` is the one existing exception and moves
+   off Consul before Phase 9b.
+5. **No new keys in Consul's KV store.** The flip list is the only use.
+
+Each existing use leaves when the thing that reads it moves (the dashboard's feed in Phase 4, the
+flips with the Nomad Traefik, the hub-bridge names with Phase 7); Phase 9b removes what is left.
+
 ## Showing a k3s service on the dashboard (the Consul catalog sync)
+
+**Frozen** (above): this is how services already on k3s appear, not how to add a new one.
 
 The homelab dashboard reads the Consul catalog, so a service that has moved to k3s
 disappears from it unless the catalog sync (`platform/consul-sync/consul-sync.yaml`) registers it. The sync
