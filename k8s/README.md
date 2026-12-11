@@ -380,6 +380,31 @@ node advertises three slots, so up to three containers share its one GPU. The pl
 namespace is the one place a `hostPath` is allowed: it is labelled Pod Security `privileged`,
 and `bin/k8s-lint` allows `hostPath` only in a namespace carrying that label (or an exempt one).
 
+**A USB device** (the RTL-SDR dongle that `rtl433` reads) comes from
+`platform/generic-device-plugin`, which advertises it as `lab.home/rtl-sdr` and, like the GPU,
+needs a pod to ask for nothing else:
+
+```yaml
+resources:
+  limits:
+    lab.home/rtl-sdr: 1
+```
+
+It selects the device by USB vendor and product, not by `/dev/bus/usb/<bus>/<device>`, so a
+re-plug does not break it, and the pod sees that one device node and nothing else on the bus.
+The node keeps the host's ownership (containerd here has `device_ownership_from_security_context
+= false`), so a non-root pod needs the owning group: `supplementalGroups: [46]` (`plugdev`) for
+the dongle. To add a device, add another `--device` to the DaemonSet's arguments. Two things
+that do **not** work, both tried: a `hostPath` of the device node (the container's device
+cgroup still refuses to open it without `privileged: true`), and a pod's `cdi.k8s.io`
+annotation (containerd has CDI enabled here but only takes devices from a device plugin or DRA,
+and logged nothing for the annotation).
+
+**A pod that needs the host network** (`esphome`) is the other thing only `privileged` allows.
+Label its namespace that way and state why in a `lab.home/privileged-reason` annotation, which
+`bin/k8s-lint` requires. A host-network pod is not a Cilium endpoint, so no network policy
+applies to it: its exposure is the node firewall's port (`firewall_job_ports`).
+
 ## Node loss
 
 A pod gets a 30 s `not-ready` and `unreachable` toleration when it is created (set on the
@@ -396,13 +421,16 @@ recreated. A workload that must not move sets its own `tolerations`.
 ## Checks
 
 ```bash
-bin/k8s-lint            # static: Recreate on writable state, no pod hostPath, PV/PVC pairing, Pod Security labels,
-                        # and no two IngressRoutes claiming one host on one entrypoint
+bin/k8s-lint            # static: Recreate on writable state, no pod hostPath, PV/PVC pairing, Pod Security labels
+                        # (privileged only with a stated reason), no two IngressRoutes claiming one host on one
+                        # entrypoint, and every copy of the home CA identical
 bin/k8s-netpol-check    # live: the network policy matrix, from real pods
 ```
 
 ## Open
 
-- **USB devices** (the Z-Wave stick and the radio): not decided. When the first USB service
-  moves (Phase 3 for `rtl433`), expose them through a device plugin, never a privileged pod
-  or a raw `hostPath`, which Pod Security refuses. The GPU is settled, see Devices below.
+- **The Z-Wave stick** (Phase 6, with Home Assistant): the radio is settled (see Devices
+  below) and the stick should take the same route, another `--device` entry in
+  `platform/generic-device-plugin`. A serial adapter is a `/dev/ttyUSB*` or `/dev/ttyACM*`
+  node, which that plugin also handles; check its group (`dialout`) and whether the stick
+  must stay at a fixed path for Home Assistant's own config.
