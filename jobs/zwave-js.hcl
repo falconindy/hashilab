@@ -42,7 +42,7 @@ job "zwave-js" {
       kill_signal = "SIGINT"
 
       config {
-        image = "zwavejs/zwave-js-ui:11.27.3"
+        image = "zwavejs/zwave-js-ui:11.28.0"
 
         volumes = [
           "/clusterdata/zwave-js:/usr/src/app/store:rw",
