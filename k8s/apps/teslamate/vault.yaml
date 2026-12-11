@@ -1,0 +1,57 @@
+# TeslaMate's secrets, from Vault (K3S_MIGRATION.md, Phase 3; k8s/README.md, "Secrets
+# from Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and its
+# `template { secret ... }`: the pod's ServiceAccount token logs in to the `jwt-k8s` method
+# and may read kv/default/<its namespace>, which is exactly the secret the Nomad job reads
+# (kv/default/teslamate: encryption_key, postgres_password, mqtt_password), so no secret
+# moves and nothing changes in tofu. The namespace is named after the job for that reason.
+#
+# Each value is passed through UNCHANGED (no `trim`): the database is encrypted with
+# ENCRYPTION_KEY, so the pod must receive the key byte for byte as the Nomad job does.
+# (None of the three has whitespace or quotes, checked before this was written.)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: teslamate
+  namespace: teslamate
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: teslamate
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: teslamate
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: teslamate
+  namespace: teslamate
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/teslamate
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: teslamate
+    transformation:
+      # Only the three environment variables below: not the raw Vault response, and not
+      # the source keys either (the operator copies those across by default, which would
+      # put each value in the pod's environment a second time under its lowercase name).
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        ENCRYPTION_KEY:
+          text: '{{ get .Secrets "encryption_key" }}'
+        DATABASE_PASS:
+          text: '{{ get .Secrets "postgres_password" }}'
+        MQTT_PASSWORD:
+          text: '{{ get .Secrets "mqtt_password" }}'

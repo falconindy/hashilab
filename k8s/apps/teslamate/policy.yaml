@@ -1,0 +1,46 @@
+# Network policy for teslamate (K3S_MIGRATION.md, item 0.11). Everything not allowed here
+# is denied by the namespace's `lab.home/network-policy: baseline` label:
+#
+#   in:  the k3s Traefik, on the web UI's port.
+#   out: (1) the hub bridge's ports on the nodes, for Postgres and MQTT: that rule is not
+#            here, it is the `allow-egress-hub-bridge` policy the hub-bridge base ships
+#            (see kustomization.yaml);
+#        (2) the internet on 443 only, for what TeslaMate exists to do: the Tesla API
+#            (auth, owner API and the streaming endpoint) and the OpenStreetMap geocoder.
+#            Only PUBLIC addresses: the excluded ranges are the private, link-local and
+#            carrier-grade ones, so a compromised pod cannot reach the LAN, the nodes, the
+#            cluster or other pods through this rule.
+#
+# Apply this BEFORE the namespace is labelled, so there is never a moment where the
+# baseline denies what has not been allowed yet. `kubectl apply -k k8s/apps/teslamate`
+# creates everything in one go, which is safe here only because the Deployment is at
+# replicas 0 (no pod exists to be denied in the gap).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: teslamate
+  namespace: teslamate
+spec:
+  endpointSelector:
+    matchLabels:
+      app: teslamate
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }

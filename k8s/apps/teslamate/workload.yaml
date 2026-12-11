@@ -1,0 +1,168 @@
+# teslamate (a datalogger for a Tesla) on Kubernetes: a port of jobs/teslamate.hcl
+# (K3S_MIGRATION.md, Phase 3). It is the first consumer of BOTH hub-bridge legs that carry
+# real data: the database (Postgres) and MQTT. Both are still on Nomad, and the pod reaches
+# them through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they are
+# still on Nomad"), so DATABASE_HOST and MQTT_HOST are `localhost`.
+#
+# The Deployment is committed at `replicas: 0` on purpose, and this one matters: TeslaMate
+# must run as ONE instance, because two would both log the car and both write the same
+# database. Its state is in Postgres, so there is no volume; the fence is the Nomad job.
+# bin/k8s-handoff stops it, verifies it is gone, and only then scales this to 1:
+#   bin/nas-snapshot create pre-teslamate
+#   bin/k8s-handoff to-k3s teslamate teslamate/teslamate --snapshot
+#
+# Mirrors the Nomad job: same image, one replica, every capability dropped and no privilege
+# escalation, the same environment. The image's own user is the numeric `nonroot`
+# (10000:10001), so the namespace meets Pod Security `restricted`.
+#
+# Home Assistant reads the car through MQTT (the discovery topics TeslaMate publishes), so
+# it follows the broker, not this pod: nothing on the Home Assistant side moves.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: teslamate
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
+    # policy.yaml (plus the hub-bridge base's own policy for the bridge ports).
+    lab.home/network-policy: baseline
+    # Pod Security: both containers run non-root, drop everything and set a seccomp
+    # profile, so the namespace meets the strictest level.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: teslamate
+  namespace: teslamate
+spec:
+  replicas: 0
+  # One instance, ever: stop the old pod before starting the new one (k8s/README.md,
+  # "Stateful services"). The default RollingUpdate would run two for a moment.
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: teslamate
+  template:
+    metadata:
+      labels:
+        app: teslamate
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: teslamate/teslamate:4.5.0
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - { name: PORT, value: "8080" }
+            # The hubs, through the forwarder on the pod's own loopback (and see
+            # forwarder.cfg for why that works for `localhost`).
+            - { name: DATABASE_HOST, value: localhost }
+            - { name: DATABASE_USER, value: teslamate }
+            - { name: DATABASE_NAME, value: teslamate }
+            - { name: MQTT_HOST, value: localhost }
+            - { name: MQTT_USERNAME, value: teslamate }
+            - { name: MQTT_HOME_ASSISTANT_DISCOVERY, value: "true" }
+            - {
+                name: MQTT_HOME_ASSISTANT_DISCOVERY_URL,
+                value: "https://teslamate.service.home",
+              }
+          # ENCRYPTION_KEY, DATABASE_PASS and MQTT_PASSWORD, delivered by the Vault Secrets
+          # Operator from the secret the Nomad job read (vault.yaml).
+          envFrom:
+            - secretRef: { name: teslamate }
+          # Elixir boots slowly and runs migrations first, so give it room before the
+          # liveness probe starts to count.
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on
+        # the pod's loopback (1883 for MQTT, 5432 for Postgres) and speaks TLS to the
+        # bridge. Roll the pod when forwarder.cfg changes; a ConfigMap edit alone is not
+        # picked up.
+        - name: hub-forwarder
+          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 99 # the image's `haproxy` user
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - {
+                name: hub-forwarder,
+                mountPath: /usr/local/etc/haproxy,
+                readOnly: true,
+              }
+            - {
+                name: hub-forwarder-ca,
+                mountPath: /etc/hub-bridge,
+                readOnly: true,
+              }
+      volumes:
+        - name: hub-forwarder
+          configMap:
+            name: hub-forwarder
+            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
+        - name: hub-forwarder-ca
+          configMap:
+            name: hub-forwarder
+            items: [{ key: home.pem, path: home.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: teslamate
+  namespace: teslamate
+  annotations:
+    # Show the tile on the dashboard: the same tag the Nomad job's service carries.
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: teslamate
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
