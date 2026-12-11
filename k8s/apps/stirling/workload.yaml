@@ -1,7 +1,8 @@
 # stirling (Stirling-PDF) on Kubernetes: a port of jobs/stirling.hcl (K3S_MIGRATION.md,
-# Phase 1). The Deployment is committed at `replicas: 0` on purpose: its state lives on
-# the NFS share, so it must never run on both schedulers, and bin/k8s-handoff is what
-# starts it (and stops the Nomad job first):
+# Phase 1). The Deployment is committed at `replicas: 1` because it is running and git
+# states what runs. Until its handoff it was committed at 0: its state lives on the NFS
+# share, so it must never run on both schedulers, and bin/k8s-handoff started it (after
+# stopping the Nomad job):
 #   bin/nas-snapshot create pre-stirling
 #   bin/k8s-handoff to-k3s stirling stirling/stirling --snapshot
 #
@@ -33,7 +34,7 @@ metadata:
   name: stirling
   namespace: stirling
 spec:
-  replicas: 0
+  replicas: 1
   # One writer, ever (see thelounge/workload.yaml).
   strategy:
     type: Recreate

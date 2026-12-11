@@ -4,10 +4,11 @@
 # them through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they are
 # still on Nomad"), so DATABASE_HOST and MQTT_HOST are `localhost`.
 #
-# The Deployment is committed at `replicas: 0` on purpose, and this one matters: TeslaMate
-# must run as ONE instance, because two would both log the car and both write the same
-# database. Its state is in Postgres, so there is no volume; the fence is the Nomad job.
-# bin/k8s-handoff stops it, verifies it is gone, and only then scales this to 1:
+# The Deployment is committed at `replicas: 1` because it is running and git states what
+# runs. Until its handoff it was committed at 0, and that one mattered: TeslaMate must run as
+# ONE instance, because two would both log the car and both write the same database. Its
+# state is in Postgres, so there is no volume; the fence was the Nomad job. bin/k8s-handoff
+# stopped it, verified it gone, and only then scaled this to 1:
 #   bin/nas-snapshot create pre-teslamate
 #   bin/k8s-handoff to-k3s teslamate teslamate/teslamate --snapshot
 #
@@ -35,7 +36,7 @@ metadata:
   name: teslamate
   namespace: teslamate
 spec:
-  replicas: 0
+  replicas: 1
   # One instance, ever: stop the old pod before starting the new one (k8s/README.md,
   # "Stateful services"). The default RollingUpdate would run two for a moment.
   strategy:

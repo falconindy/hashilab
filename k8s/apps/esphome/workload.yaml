@@ -3,9 +3,10 @@
 # bridge. Home Assistant reaches the devices itself; this dashboard compiles firmware and
 # pushes it to them over the network (OTA), and checks which are online.
 #
-# The Deployment is committed at `replicas: 0`: its state (the device configs and the
+# The Deployment is committed at `replicas: 1` because it is running and git states what
+# runs. Until its handoff it was committed at 0: its state (the device configs and the
 # PlatformIO build cache) is on the NFS share, and it holds port 6052 on whichever node it
-# runs, so the Nomad copy must be stopped and verified gone first. bin/k8s-handoff does that:
+# runs, so the Nomad copy had to be stopped and verified gone first. bin/k8s-handoff did that:
 #   bin/k8s-handoff to-k3s esphome esphome/esphome
 #
 # HOST NETWORK. jobs/esphome.hcl runs with `network_mode = "host"`, and so does this
@@ -57,7 +58,7 @@ metadata:
   name: esphome
   namespace: esphome
 spec:
-  replicas: 0
+  replicas: 1
   # One writer, ever: stop the old pod before starting the new one (k8s/README.md,
   # "Stateful services"). A second would also fail to bind port 6052 on a shared node.
   strategy:

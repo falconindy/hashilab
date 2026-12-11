@@ -11,7 +11,8 @@ replaces a Nomad job:
 
 - `apps/<name>/` has a Nomad job it replaces and moves over with `bin/k8s-handoff`.
   It lives in a `lab.home/network-policy: baseline` namespace and is committed at
-  `replicas: 0` until its handoff. Every app has the same files: `workload.yaml`
+  `replicas: 0` until its handoff, then at `replicas: 1` (git states what runs; see
+  "Stateful services"). Every app has the same files: `workload.yaml`
   (Namespace, Deployment, Service), `policy.yaml` (its allow rules, applied BEFORE
   the namespace carries the baseline label) and `route.yaml` (the Traefik route).
   Add `pvc`/`secret` files beside them only if the app needs them.
@@ -351,7 +352,11 @@ scheduler: their Deployment sets `strategy: { type: Recreate }`, because the def
 RollingUpdate starts the new pod before stopping the old one. `bin/k8s-lint` fails a
 Deployment that writes to a PersistentVolumeClaim and does not. Commit the Deployment with
 `replicas: 0` and move it with the fenced handoff, which stops and verifies the
-old side before starting the new one and is its own rollback:
+old side before starting the new one and is its own rollback. **After the handoff, commit
+`replicas: 1`.** The 0 only exists to stop an apply from starting a second writer beside
+the Nomad copy; once that copy is gone it is a falsehood, and anything that applies the
+file (a plain `kubectl apply`, which put an app's count back to 0 and removed its pod on
+2026-12-11, or Flux, which does it on every reconcile) would stop the app:
 
 ```bash
 bin/nas-snapshot create pre-<service>                     # instant restore point

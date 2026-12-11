@@ -3,9 +3,10 @@
 # only talks to the Omada controller on the bastion (which stays there) and is scraped by
 # Prometheus.
 #
-# The Deployment is committed at `replicas: 0` for the same reason as every other handoff,
-# although this app keeps no state: bin/k8s-handoff stops the Nomad job, verifies it gone,
-# and only then starts this, so Prometheus never sees two exporters for one controller.
+# The Deployment is committed at `replicas: 1` because it is running and git states what
+# runs. Until its handoff it was committed at 0, as for every other handoff, although this
+# app keeps no state: bin/k8s-handoff stopped the Nomad job, verified it gone, and only then
+# started this, so Prometheus never saw two exporters for one controller.
 #   bin/k8s-handoff to-k3s omada-exporter omada-exporter/omada-exporter
 #
 # Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability dropped
@@ -40,7 +41,7 @@ metadata:
   name: omada-exporter
   namespace: omada-exporter
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
     # Clears the defaulted rollingUpdate block on a Deployment that already exists (the

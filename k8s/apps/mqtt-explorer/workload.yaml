@@ -6,9 +6,10 @@
 # which supplies the `hub-forwarder` ConfigMap and the policy that lets this namespace's
 # pods reach the bridge ports.
 #
-# The Deployment is committed at `replicas: 0` on purpose: its settings (including the
-# saved broker connections and their credentials) live on the NFS share, and the Nomad
-# copy must be stopped and verified gone first. bin/k8s-handoff does that:
+# The Deployment is committed at `replicas: 1` because it is running and git states what
+# runs. Until its handoff it was committed at 0: its settings (including the saved broker
+# connections and their credentials) live on the NFS share, and the Nomad copy had to be
+# stopped and verified gone first. bin/k8s-handoff did that:
 #   bin/nas-snapshot create pre-mqtt-explorer
 #   bin/k8s-handoff to-k3s mqtt-explorer mqtt-explorer/mqtt-explorer --snapshot
 # but its saved connections must be repointed first, while it is stopped (see below).
@@ -40,7 +41,7 @@ metadata:
   name: mqtt-explorer
   namespace: mqtt-explorer
 spec:
-  replicas: 0
+  replicas: 1
   # One writer, ever: stop the old pod before starting the new one (k8s/README.md,
   # "Stateful services"). The default RollingUpdate would run two for a moment.
   strategy:

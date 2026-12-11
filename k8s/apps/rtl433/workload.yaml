@@ -3,9 +3,10 @@
 # (K3S_MIGRATION.md, Phase 3). It consumes the hub bridge's MQTT leg: Mosquitto is still on
 # Nomad, and the pod reaches it through the forwarder sidecar, so the config says `localhost`.
 #
-# The Deployment is committed at `replicas: 0`: one process may hold the radio, and one MQTT
-# client id may publish, so bin/k8s-handoff stops the Nomad job, verifies it gone, and only
-# then starts this.
+# The Deployment is committed at `replicas: 1` because it is running and git states what
+# runs. Until its handoff it was committed at 0: one process may hold the radio, and one MQTT
+# client id may publish, so bin/k8s-handoff stopped the Nomad job, verified it gone, and only
+# then started this.
 #   bin/k8s-handoff to-k3s rtl433 rtl433/rtl433
 #
 # THE RADIO. The dongle is plugged into nomad0, and the generic device plugin
@@ -47,7 +48,7 @@ metadata:
   name: rtl433
   namespace: rtl433
 spec:
-  replicas: 0
+  replicas: 1
   # One holder of the radio, ever: stop the old pod before starting the new one.
   strategy:
     type: Recreate

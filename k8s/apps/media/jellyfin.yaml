@@ -19,7 +19,7 @@ metadata:
   name: jellyfin
   namespace: media
 spec:
-  replicas: 0
+  replicas: 1
   # One writer, ever: its config is a SQLite database on the share (k8s/README.md,
   # "Stateful services"). `rollingUpdate: null` clears the defaulted block on an existing
   # Deployment, which the API refuses to combine with Recreate.

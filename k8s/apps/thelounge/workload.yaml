@@ -1,8 +1,9 @@
 # thelounge (a web IRC client) on Kubernetes: a port of jobs/thelounge.hcl
-# (K3S_MIGRATION.md, Phase 1). The Deployment is committed at `replicas: 0` on purpose:
-# its state (configuration, users and message history) lives on the NFS share, and it
-# holds live IRC connections, so two copies would fight over the same nicks and sessions.
-# bin/k8s-handoff is what starts it, after stopping the Nomad job and verifying it is gone:
+# (K3S_MIGRATION.md, Phase 1). The Deployment is committed at `replicas: 1` because it is
+# running and git states what runs. Until its handoff it was committed at 0: its state
+# (configuration, users and message history) lives on the NFS share, and it holds live IRC
+# connections, so two copies would fight over the same nicks and sessions.
+# bin/k8s-handoff started it, after stopping the Nomad job and verifying it gone:
 #   bin/nas-snapshot create pre-thelounge
 #   bin/k8s-handoff to-k3s thelounge thelounge/thelounge --snapshot
 #
@@ -33,7 +34,7 @@ metadata:
   name: thelounge
   namespace: thelounge
 spec:
-  replicas: 0
+  replicas: 1
   # One writer, ever: stop the old pod before starting the new one (k8s/README.md,
   # "Stateful services"). The default RollingUpdate would run two for a moment.
   strategy:

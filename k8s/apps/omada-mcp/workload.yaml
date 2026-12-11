@@ -2,8 +2,9 @@
 # jobs/omada-mcp.hcl (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it only
 # talks to the Omada controller on the bastion (which stays there).
 #
-# The Deployment is committed at `replicas: 0`: bin/k8s-handoff stops the Nomad job,
-# verifies it gone, and only then starts this.
+# The Deployment is committed at `replicas: 1` because it is running and git states what
+# runs. Until its handoff it was committed at 0: bin/k8s-handoff stopped the Nomad job,
+# verified it gone, and only then started this.
 #   bin/k8s-handoff to-k3s omada-mcp omada-mcp/omada-mcp
 #
 # Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability dropped
@@ -42,7 +43,7 @@ metadata:
   name: omada-mcp
   namespace: omada-mcp
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
     # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
