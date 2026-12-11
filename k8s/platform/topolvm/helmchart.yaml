@@ -1,0 +1,57 @@
+# TopoLVM (K3S_MIGRATION.md, Phase 3.5, G2; decision 15): the CSI driver that turns the volume
+# group Ansible builds on each node's `sda4` (`vg_local`) into PersistentVolumes, so a database
+# gets a local disk instead of an NFS directory. It is a topology-aware provisioner: a volume
+# lives on one node, and the pod that uses it is scheduled there (storage capacity tracking,
+# not the scheduler extension; `WaitForFirstConsumer` makes the claim wait for the pod).
+#
+# SPIKE STATE (2026-12-11): only nomad1 has the volume group (created by hand, `vgcreate
+# vg_local /dev/sda4`), so lvmd and the node plugin are pinned there. Remove the two
+# nodeSelectors when the other nodes get the group (the `base` Ansible role, a later step).
+#
+# Choices:
+#   - ext4, as every other volume on these nodes; thick volumes (TopoLVM's snapshots need thin
+#     provisioning, and CloudNativePG backs up through the object store instead).
+#   - reclaimPolicy Retain: deleting a PVC (or a CloudNativePG Cluster) never deletes the disk.
+#     The cost is a leftover logical volume to remove by hand (`lvremove`).
+#   - one controller, not the chart's two: it only provisions, and Nomad had no equivalent
+#     (k8s/README.md: redundancy follows Nomad).
+#   - no webhook and no scheduler extension (the chart's defaults), so no certificates.
+#   - `spare-gb: 10` leaves 10 GB of the group unallocatable, a margin for LVM itself.
+#
+# The chart pins its images by digest. Apply (the namespace and policy first):
+#   kubectl apply -f k8s/platform/topolvm/namespace.yaml -f k8s/platform/topolvm/policy.yaml
+#   kubectl apply -f k8s/platform/topolvm/helmchart.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: topolvm
+  namespace: kube-system
+spec:
+  repo: https://topolvm.github.io/topolvm
+  chart: topolvm
+  version: "17.4.0"
+  targetNamespace: topolvm-system
+  valuesContent: |-
+    controller:
+      replicaCount: 1
+    lvmd:
+      nodeSelector:
+        kubernetes.io/hostname: nomad1
+      deviceClasses:
+        - name: local
+          volume-group: vg_local
+          default: true
+          spare-gb: 10
+    node:
+      nodeSelector:
+        kubernetes.io/hostname: nomad1
+    storageClasses:
+      - name: local-lvm
+        storageClass:
+          fsType: ext4
+          isDefaultClass: false
+          volumeBindingMode: WaitForFirstConsumer
+          allowVolumeExpansion: true
+          reclaimPolicy: Retain
+          additionalParameters:
+            "topolvm.io/device-class": "local"

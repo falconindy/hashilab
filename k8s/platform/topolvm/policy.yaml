@@ -1,0 +1,21 @@
+# Network policy for TopoLVM (K3S_MIGRATION.md, Phase 3.5, G2). The namespace carries
+# `lab.home/network-policy: baseline`, so everything not allowed here is denied.
+#
+# The controller and the node plugin do their whole job through the Kubernetes API (they watch
+# and write `LogicalVolume` objects and PVCs); lvmd is reached by the node plugin over a unix
+# socket on the host, not the network. So the only thing to allow is the API server, on port
+# 6443: the `kube-apiserver` entity is the nodes' own addresses on EVERY port unless limited
+# (Consul's API lives there too). Nothing connects in: the kubelet's probes come from the host,
+# which Cilium always lets through, and Prometheus does not scrape these yet (Phase 4).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: topolvm
+  namespace: topolvm-system
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }

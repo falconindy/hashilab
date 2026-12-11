@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: topolvm-system
+  annotations:
+    lab.home/privileged-reason: >-
+      The node plugin and lvmd run privileged with hostPath mounts (/dev, /run/topolvm, the
+      kubelet's plugin and pod directories): that is how they create logical volumes and mount
+      them for pods. The controller in the same namespace needs none of it.
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    # warn and audit default to `restricted`, which would print a warning on every apply of
+    # a namespace that is privileged on purpose.
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/audit: privileged
+    # Default-deny baseline (k8s/platform/network-policy); what TopoLVM may do is in policy.yaml.
+    lab.home/network-policy: baseline
