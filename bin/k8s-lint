@@ -22,6 +22,8 @@
 #   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
 #       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
+#   --  No object is declared by two units (two directories under platform/ or apps/): under Flux
+#       they would fight over it, the ownership label flipping on every reconcile.
 #   --  Every manifest file beside a `kustomization.yaml` is listed in its `resources`. Flux
 #       applies only what is listed, so an unlisted route or policy would silently never apply.
 #   --  platform/flux/units.yaml (one Flux Kustomization per directory) is what bin/flux-units
@@ -55,6 +57,18 @@ POD_KINDS = {
 }
 PSA_ENFORCE = "pod-security.kubernetes.io/enforce"
 PRIVILEGED_REASON = "lab.home/privileged-reason"
+# Kinds that have no namespace, so the same name in two units is the same object.
+CLUSTER_KINDS = {
+    "Namespace",
+    "PersistentVolume",
+    "ClusterRole",
+    "ClusterRoleBinding",
+    "CustomResourceDefinition",
+    "CiliumClusterwideNetworkPolicy",
+    "StorageClass",
+    "PriorityClass",
+    "IngressClass",
+}
 
 
 def exempt_namespaces() -> set[str]:
@@ -91,9 +105,30 @@ def main() -> int:
     pods = []
     claims: dict[tuple[str, str], list[str]] = {}
     inline_cas: list[tuple[Path, str, dict]] = []
+    declared: dict[tuple, list[str]] = {}
     for path, doc in load(directory):
         kind, meta = doc["kind"], doc["metadata"]
         name = meta.get("name", "?")
+        # Who declares what. Under Flux every unit applies its own directory, so two units that
+        # declare one object fight over it on every reconcile (the ownership label flips).
+        # An object with no namespace that is not cluster-scoped is a base's, whose namespace a
+        # consumer sets, so it cannot be compared here.
+        if meta.get("namespace") or kind in CLUSTER_KINDS:
+            try:
+                unit = "/".join(path.relative_to(directory).parts[:2])
+            except ValueError:
+                unit = str(path)
+            who = declared.setdefault(
+                (
+                    doc["apiVersion"].split("/")[0],
+                    kind,
+                    meta.get("namespace", ""),
+                    name,
+                ),
+                [],
+            )
+            if unit not in who:
+                who.append(unit)
         if kind == "Namespace":
             namespaces[name] = (path, meta.get("labels") or {})
             ns_annotations[name] = meta.get("annotations") or {}
@@ -199,6 +234,13 @@ def main() -> int:
                 f"Namespace/{ns}",
                 f"an app namespace needs {PSA_ENFORCE}: baseline or restricted "
                 f"(or privileged, with a {PRIVILEGED_REASON} annotation)",
+            )
+
+    for (_group, kind, ns, name), units in sorted(declared.items()):
+        if len(units) > 1:
+            problems.append(
+                f"{kind}/{ns + '/' if ns else ''}{name} is declared by {len(units)} units, "
+                f"which would fight over it under Flux: {', '.join(units)}"
             )
 
     for (host, ep), who in sorted(claims.items()):
