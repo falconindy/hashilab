@@ -743,3 +743,121 @@ there; the Secret follows within the hour. There is deliberately no ACME contact
   to the domain).
 - **A name looked up before the wildcard existed is cached as NXDOMAIN** by caching resolvers
   (systemd-resolved) for the public zone's negative TTL. Flush with `resolvectl flush-caches`.
+
+## Flux CD: what applies `k8s/` to the k3s cluster
+
+Flux (K3S_MIGRATION.md, Phase 3.5, G1) replaces `ssh ... kubectl apply`. Three controllers in
+`flux-system` (source, kustomize, helm) read the `k8s/` directory of this repository's `main`
+branch on GitHub, over SSH with a **read-only deploy key**, and apply it. There is **one Flux
+Kustomization per directory** under `k8s/platform/` and `k8s/apps/` (the "units", listed in
+`k8s/platform/flux/units.yaml`, which `bin/flux-units` generates and `bin/k8s-lint` insists is
+current) plus a root unit, `flux-system`, which is `k8s/platform/flux` applied to itself. Cilium
+and k3s's own helm controller are installed outside Flux. **Git is the truth**: a change on the
+cluster that is not in git is put back within ten minutes.
+
+### First time: bring it up
+
+Prerequisite: the work is on GitHub's `main`, not just on a local branch. Flux reads the remote.
+
+```bash
+git fetch origin && git log --oneline origin/main -1     # is the commit you expect there?
+```
+
+1. Install the controllers and their CRDs, and wait for the CRDs:
+
+   ```bash
+   kubectl apply -f k8s/platform/flux/gotk-components.yaml
+   kubectl wait --for=condition=established --timeout=60s crd/gitrepositories.source.toolkit.fluxcd.io \
+     crd/kustomizations.kustomize.toolkit.fluxcd.io
+   ```
+
+2. Create the deploy key. This is the one Secret made by hand, because Flux has to exist before the
+   Vault Secrets Operator can deliver anything. The command generates the key pair, stores it in
+   the cluster and **prints the public half**:
+
+   ```bash
+   flux create secret git flux-deploy-key --namespace=flux-system \
+     --url=ssh://git@github.com/falconindy/hashilab
+   ```
+
+   Add that public key on GitHub (repository, Settings, Deploy keys) with **"Allow write access"
+   left UNCHECKED**. Flux must never be able to push.
+
+3. Apply the root unit (the namespace labels, the network policy, the GitHub source, and all
+   the units), then watch:
+
+   ```bash
+   kubectl apply -k k8s/platform/flux
+   flux get sources git
+   flux get kustomizations
+   ```
+
+   Expect `homelab` to turn Ready first, then every unit in dependency order. Every unit's first
+   reconcile should change **nothing** (the cluster was diffed against git before this was
+   written and was identical), so no pod should restart. Check that:
+
+   ```bash
+   kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail -8     # nothing new but flux-system
+   ```
+
+   If `homelab` does not become Ready, it is almost always the network or the key:
+   `flux logs --kind=GitRepository --name=homelab`, and the CiliumNetworkPolicy in
+   `k8s/platform/flux/policy.yaml` (source-controller must reach `github.com:22` by name, which
+   needs the node firewall's Cilium DNS-proxy rules).
+
+### Day to day
+
+```bash
+git push                                                  # then, within a minute, Flux sees it
+flux reconcile source git homelab                         # don't wait for the poll
+flux reconcile kustomization apps-teslamate               # don't wait for the ten minutes
+flux get kustomizations                                   # who is Ready, who is suspended
+flux diff kustomization apps-teslamate --path k8s/apps/teslamate   # what a push would change
+```
+
+- **A new app.** Add its directory, run `bin/flux-units`, commit both. A directory with no unit
+  is never deployed, which is why `bin/k8s-lint` fails on a stale list. List every manifest file
+  in the app's `kustomization.yaml` (lint checks that too): Flux applies only what is listed.
+- **Removing an app.** Delete its directory and regenerate. Its objects are pruned, **except** its
+  Namespace, PersistentVolumes and PersistentVolumeClaims, which every unit marks
+  `kustomize.toolkit.fluxcd.io/prune: disabled` so that a deleted file can never take a
+  namespace (and its secrets and claims) with it. Delete those by hand, on purpose.
+- **A manual change on the cluster** (an emergency edit, a test) is reverted at the next
+  reconcile. Suspend the unit first: `flux suspend kustomization apps-teslamate`, and resume it
+  once git says the same.
+- **A Flux upgrade** is regenerating `gotk-components.yaml` (the command is at the top of
+  `k8s/platform/flux/kustomization.yaml`) and a normal commit; the root unit applies it.
+
+### A handoff from Nomad (until `bin/k8s-handoff` knows about Flux)
+
+`bin/k8s-handoff` starts the pod by scaling the Deployment by hand. Flux would scale it back to
+what git says, so **bracket the handoff with a suspend, and commit the new count before
+resuming**. Resuming before the commit is pushed makes Flux read the OLD count and stop the app.
+
+```bash
+flux suspend kustomization apps-<name>                     # Flux leaves the unit alone
+bin/k8s-handoff to-k3s <nomad-job> <namespace>/<deployment> --snapshot
+# ...verify the app works, flip the name if it has one...
+# edit the Deployment's `replicas: 0` to `replicas: 1`, commit, and PUSH
+flux reconcile source git homelab && flux get sources git  # the new revision is the one with your commit
+flux resume kustomization apps-<name>                      # git (1) now matches the cluster (1)
+```
+
+The same bracket applies to `to-nomad` (scale to 0 in git before resuming).
+
+### Backing out
+
+**Do not delete a unit, or `flux uninstall`, with pruning on**: a Kustomization that is deleted
+deletes everything it applied (`deletionPolicy` defaults to `MirrorPrune`, which follows `prune`).
+To stop Flux without touching the workloads: suspend the root unit and every other unit, set
+each unit's `deletionPolicy` to `Orphan`, and only then remove them.
+
+```bash
+flux suspend kustomization --all -n flux-system
+for k in $(kubectl -n flux-system get kustomization -o name); do
+  kubectl -n flux-system patch $k --type merge -p '{"spec":{"deletionPolicy":"Orphan"}}'
+done
+flux uninstall --keep-namespace --dry-run    # read what it would delete before running it for real
+```
+
+This back-out has **not been rehearsed**. Rehearse it on one throwaway unit before relying on it.
