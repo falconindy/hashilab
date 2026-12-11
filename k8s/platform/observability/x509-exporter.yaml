@@ -1,0 +1,188 @@
+# x509-exporter (K3S_MIGRATION.md, Phase 4): a port of jobs/x509-exporter.hcl. It watches the CA
+# certificate of each Vault PKI mount (`pki`, `pki_int`, `pki_int_internal`, `pki_int_connect`) and
+# exports how long each has left (`x509_cert_not_after`), which the dashboard's Infrastructure tab
+# and the X509WatchedCertExpiringSoon alert read. One instance covers the whole cluster, since the
+# certificates come from Vault and not from any host.
+#
+# The certificates arrive through the Vault Secrets Operator, as the Nomad job's own Vault
+# templates did: a `VaultDynamicSecret` reads each mount's `cert/ca`, which is public (the PKI
+# engine serves it without authentication, so no Vault policy grant is needed, the same as before).
+# That keeps this pod off the network entirely, and a new consumer of Consul DNS it is not (Vault
+# is reached by the operator, not by this pod; K3S_MIGRATION.md G3).
+#
+# The files must keep the PATHS the Nomad job gave them (/certs/trust/<mount>.pem): the exporter
+# labels each series with its file path, and the dashboard and the alert identify a certificate by
+# that label. Prometheus finds the pod through Kubernetes service discovery (the `k3s-x509-exporter`
+# job), the same way as kube-state-metrics.
+#
+# The namespace is `observability`, exempt from the network baseline like the rest of monitoring
+# (platform/observability/access.yaml), so there is no policy here.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: x509-exporter
+  namespace: observability
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: x509-exporter
+  namespace: observability
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: x509-exporter
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
+metadata:
+  name: x509-ca-pki
+  namespace: observability
+spec:
+  vaultAuthRef: x509-exporter
+  mount: pki
+  path: cert/ca
+  requestHTTPMethod: GET
+  refreshAfter: 6h
+  destination:
+    create: true
+    name: x509-ca-pki
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        pem:
+          text: '{{ get .Secrets "certificate" }}'
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
+metadata:
+  name: x509-ca-pki-int
+  namespace: observability
+spec:
+  vaultAuthRef: x509-exporter
+  mount: pki_int
+  path: cert/ca
+  requestHTTPMethod: GET
+  refreshAfter: 6h
+  destination:
+    create: true
+    name: x509-ca-pki-int
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        pem:
+          text: '{{ get .Secrets "certificate" }}'
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
+metadata:
+  name: x509-ca-pki-int-internal
+  namespace: observability
+spec:
+  vaultAuthRef: x509-exporter
+  mount: pki_int_internal
+  path: cert/ca
+  requestHTTPMethod: GET
+  refreshAfter: 6h
+  destination:
+    create: true
+    name: x509-ca-pki-int-internal
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        pem:
+          text: '{{ get .Secrets "certificate" }}'
+---
+# pki_int_connect's intermediate is generated and rotated by Consul, not by tofu, so it is the one
+# that changes; reading it every few hours picks up a rotation.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
+metadata:
+  name: x509-ca-pki-int-connect
+  namespace: observability
+spec:
+  vaultAuthRef: x509-exporter
+  mount: pki_int_connect
+  path: cert/ca
+  requestHTTPMethod: GET
+  refreshAfter: 6h
+  destination:
+    create: true
+    name: x509-ca-pki-int-connect
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        pem:
+          text: '{{ get .Secrets "certificate" }}'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: x509-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: x509-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: x509-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: x509-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: exporter
+          image: enix/x509-certificate-exporter:4.2.6
+          args:
+            - --watch-dir=/certs/trust
+            - --listen-address=:9793
+          ports:
+            - { name: metrics, containerPort: 9793 }
+          readinessProbe:
+            httpGet: { path: /metrics, port: metrics }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /metrics, port: metrics }
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: trust, mountPath: /certs/trust, readOnly: true }
+      volumes:
+        - name: trust
+          projected:
+            sources:
+              - secret:
+                  name: x509-ca-pki
+                  items: [{ key: pem, path: pki.pem }]
+              - secret:
+                  name: x509-ca-pki-int
+                  items: [{ key: pem, path: pki_int.pem }]
+              - secret:
+                  name: x509-ca-pki-int-internal
+                  items: [{ key: pem, path: pki_int_internal.pem }]
+              - secret:
+                  name: x509-ca-pki-int-connect
+                  items: [{ key: pem, path: pki_int_connect.pem }]

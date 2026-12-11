@@ -296,19 +296,17 @@ job "monitoring" {
                 - target_label: __address__
                   replacement: 127.0.0.1:9115
 
-            - job_name: tls-client-expiration
-              consul_sd_configs:
-                - server: consul.service.home:8501
-                  scheme: https
-                  services: [x509-exporter]
+            # The CA expiry exporter, on k3s since Phase 4 (k8s/platform/observability/x509-exporter.yaml).
+            # It was a Consul service, found by name; the pod is now found through the Kubernetes API
+            # like kube-state-metrics. The dashboard and X509WatchedCertExpiringSoon read the metric
+            # by its `filepath` label, which is unchanged, not by this job's name.
+            - job_name: k3s-x509-exporter
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "observability" }}
               relabel_configs:
-                - source_labels: [__meta_consul_service]
+                - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
                   action: keep
-                  regex: x509-exporter
-                - source_labels: [__meta_consul_node]
-                  target_label: instance
-                - source_labels: [__meta_consul_service]
-                  target_label: job
+                  regex: x509-exporter;metrics{{ template "k3s_pod_labels" }}
 
             - job_name: consul-health
               # consul-exporter (task "consul-health") is colocated with

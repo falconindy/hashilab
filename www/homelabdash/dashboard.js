@@ -279,8 +279,8 @@ const CERT_TYPES = [
 ];
 
 // The CA cert for each PKI issuing mount, rendered to disk by
-// x509-exporter's own Vault templates (see jobs/x509-exporter.hcl) and
-// watched under /certs/trust.
+// the Vault Secrets Operator (see k8s/platform/observability/x509-exporter.yaml)
+// and watched by x509-exporter under /certs/trust.
 const PKI_MOUNTS = [
   { key: "pki", label: "pki", filepath: "/certs/trust/pki.pem" },
   { key: "pki_int", label: "pki_int", filepath: "/certs/trust/pki_int.pem" },
