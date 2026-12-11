@@ -1,0 +1,177 @@
+# esphome (a framework and dashboard for building firmware for ESP microcontrollers) on
+# Kubernetes: a port of jobs/esphome.hcl (K3S_MIGRATION.md, Phase 3). It does not use the hub
+# bridge. Home Assistant reaches the devices itself; this dashboard compiles firmware and
+# pushes it to them over the network (OTA), and checks which are online.
+#
+# The Deployment is committed at `replicas: 0`: its state (the device configs and the
+# PlatformIO build cache) is on the NFS share, and it holds port 6052 on whichever node it
+# runs, so the Nomad copy must be stopped and verified gone first. bin/k8s-handoff does that:
+#   bin/k8s-handoff to-k3s esphome esphome/esphome
+#
+# HOST NETWORK. jobs/esphome.hcl runs with `network_mode = "host"`, and so does this
+# (`hostNetwork: true`), for parity: the plan lists the device VLAN and mDNS as the reasons.
+# What is verified: the devices sit on the local-only device VLAN (10.0.20.0/24), no node has a
+# leg on it (all three reach it through the gateway at 10.0.100.1), and an OTA upload is a
+# connection from the node to the device, which a pod's NAT would also manage. What is NOT
+# verified: whether mDNS name resolution (`<device>.local`) works from here, which would
+# depend on the gateway reflecting multicast between the VLANs, and so whether a plain pod
+# would do. If it would, that is the better shape (a `restricted` namespace and a network
+# policy), and this exception can go. Pod Security allows hostNetwork only at its
+# `privileged` level, so the namespace is labelled that way, with the reason recorded where
+# `bin/k8s-lint` insists on it. The container itself is not privileged: every capability
+# dropped, no privilege escalation, as in the Nomad job.
+#
+# It is NOT pinned to a node, unlike the plan's first sketch: all three nodes route to the
+# device VLAN the same way and have the dashboard port open (firewall_job_ports), so it may
+# run on any of them, as Nomad placed it. The Service follows the pod. Its address on the host
+# network is the node's own, so Traefik reaches it at <node ip>:6052 through the node firewall
+# (which counts the pod CIDR as trusted on the k3s servers).
+#
+# A host-network pod is not a Cilium endpoint, so no network policy applies to it: its
+# exposure is the node firewall's port 6052, open to the LAN subnets and no further, exactly
+# as for the Nomad job. There is therefore no policy.yaml here.
+#
+# Mirrors the Nomad job otherwise: same image, one replica, root with every capability
+# dropped, /cache and /config from /clusterdata/esphome, the same resources.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: esphome
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); it has no effect on a host-network
+    # pod, and would deny any ordinary pod that is ever added here.
+    lab.home/network-policy: baseline
+    # hostNetwork is forbidden below `privileged`. warn and audit default to `restricted`,
+    # which would print a warning on every apply of a namespace that is privileged on purpose.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/audit: privileged
+  annotations:
+    lab.home/privileged-reason: >-
+      hostNetwork: the dashboard reaches ESPHome devices on the local-only device VLAN
+      from the node's own network, as jobs/esphome.hcl did with network_mode host.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esphome
+  namespace: esphome
+spec:
+  replicas: 0
+  # One writer, ever: stop the old pod before starting the new one (k8s/README.md,
+  # "Stateful services"). A second would also fail to bind port 6052 on a shared node.
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: esphome
+  template:
+    metadata:
+      labels:
+        app: esphome
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      # The node's own resolver, as a host-network container gets from Docker: it routes
+      # `.home` to Consul and everything else upstream. (ClusterFirst would fall back to this
+      # anyway for a host-network pod; naming it says what is intended.)
+      dnsPolicy: Default
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: esphome/esphome:2026.11.2
+          ports:
+            - name: http
+              containerPort: 6052
+              protocol: TCP
+          env:
+            - { name: TZ, value: America/New_York }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          # Compiling firmware is the heavy part, which is why Nomad gave it a 4 GiB ceiling over
+          # a 512 MiB reservation.
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+          startupProbe:
+            httpGet:
+              path: /version
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /version
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /version
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          volumeMounts:
+            - { name: data, mountPath: /cache, subPath: cache }
+            - { name: data, mountPath: /config, subPath: config }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: esphome-data }
+---
+# The directory on the NAS share, declared by an administrator and bound to this one claim
+# (`claimRef`). The Nomad job mounted its `cache` and `config` subdirectories separately; here
+# one claim covers the directory and the pod mounts each as a subPath, so the same two
+# directories end up at the same two places. See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: esphome-data
+spec:
+  capacity: { storage: 10Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: esphome, name: esphome-data }
+  hostPath: { path: /clusterdata/esphome, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: esphome-data
+  namespace: esphome
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: esphome-data
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: esphome
+  namespace: esphome
+  annotations:
+    # Show the tile on the dashboard: the same tag the Nomad job's service carries (its other
+    # tag, `traefik.consulcatalog.connect=false`, told the Nomad Traefik not to use the mesh
+    # for a host-network service, and means nothing for a k3s one).
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: esphome
+  ports:
+    - name: http
+      port: 6052
+      targetPort: http
