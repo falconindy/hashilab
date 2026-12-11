@@ -1,0 +1,176 @@
+# mqtt-explorer (a web MQTT client) on Kubernetes: a port of jobs/mqtt-explorer.hcl
+# (K3S_MIGRATION.md, Phase 3). The first consumer of the hub bridge, so it is where the
+# bridge and its network policy get exercised: Mosquitto is still on Nomad, and the pod
+# reaches it through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they
+# are still on Nomad"). The kustomization in this directory pulls in the hub-bridge base,
+# which supplies the `hub-forwarder` ConfigMap and the policy that lets this namespace's
+# pods reach the bridge ports.
+#
+# The Deployment is committed at `replicas: 0` on purpose: its settings (including the
+# saved broker connections and their credentials) live on the NFS share, and the Nomad
+# copy must be stopped and verified gone first. bin/k8s-handoff does that:
+#   bin/nas-snapshot create pre-mqtt-explorer
+#   bin/k8s-handoff to-k3s mqtt-explorer mqtt-explorer/mqtt-explorer --snapshot
+# but its saved connections must be repointed first, while it is stopped (see below).
+#
+# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability
+# dropped and no privilege escalation, /clusterdata/mqtt-explorer at /mqtt-explorer/config.
+#
+# SAVED CONNECTIONS. The app's settings.json addresses the broker as
+# `mosquitto.virtual.home:80`, the Consul mesh's virtual address, which does not exist
+# from a pod. The forwarder listens on the pod's own loopback, so every connection must
+# become host `localhost`, port `1883` (plain MQTT; the forwarder does the TLS). Edit
+# them with the app stopped, because it rewrites the file when it runs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mqtt-explorer
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
+    # policy.yaml (plus the hub-bridge base's own policy for the bridge ports).
+    lab.home/network-policy: baseline
+    # Pod Security: both containers run non-root, drop everything and set a seccomp
+    # profile, so the namespace meets the strictest level. The PVC is why there is no
+    # hostPath here.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mqtt-explorer
+  namespace: mqtt-explorer
+spec:
+  replicas: 0
+  # One writer, ever: stop the old pod before starting the new one (k8s/README.md,
+  # "Stateful services"). The default RollingUpdate would run two for a moment.
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: mqtt-explorer
+  template:
+    metadata:
+      labels:
+        app: mqtt-explorer
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: smeagolworms4/mqtt-explorer:browser-1.0.3
+          ports:
+            - name: http
+              containerPort: 4000
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - { name: config, mountPath: /mqtt-explorer/config }
+        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on
+        # the pod's loopback (1883 for MQTT) and speaks TLS to the bridge, so the app's
+        # saved `localhost:1883` connections just work. Roll the pod when forwarder.cfg
+        # changes; a ConfigMap edit alone is not picked up.
+        - name: hub-forwarder
+          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 99 # the image's `haproxy` user
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - {
+                name: hub-forwarder,
+                mountPath: /usr/local/etc/haproxy,
+                readOnly: true,
+              }
+            - {
+                name: hub-forwarder-ca,
+                mountPath: /etc/hub-bridge,
+                readOnly: true,
+              }
+      volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: mqtt-explorer-config }
+        - name: hub-forwarder
+          configMap:
+            name: hub-forwarder
+            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
+        - name: hub-forwarder-ca
+          configMap:
+            name: hub-forwarder
+            items: [{ key: home.pem, path: home.pem }]
+---
+# The directory on the NAS share, declared by an administrator and bound to this one
+# claim (`claimRef`), so no other namespace can claim it and no pod needs a hostPath
+# (Pod Security forbids them). See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mqtt-explorer-config
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: mqtt-explorer, name: mqtt-explorer-config }
+  hostPath: { path: /clusterdata/mqtt-explorer, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mqtt-explorer-config
+  namespace: mqtt-explorer
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: mqtt-explorer-config
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mqtt-explorer
+  namespace: mqtt-explorer
+  annotations:
+    # Show the tile on the dashboard: the same tag the Nomad job's service carries.
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: mqtt-explorer
+  ports:
+    - name: http
+      port: 4000
+      targetPort: http

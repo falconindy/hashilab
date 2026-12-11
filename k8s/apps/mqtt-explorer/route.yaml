@@ -1,0 +1,23 @@
+# Route for mqtt-explorer on the internal Traefik: what the `traefik.enable=true` tag on
+# the Nomad job's service did, so the old host is mqtt-explorer.service.home. It is
+# applied by hand in the cutover window together with `dns/flip/mqtt-explorer`.
+#
+# It carries only the old name for now. The new name, mqtt-explorer.i.falconindy.com,
+# is added in the cutover commit, which also deletes the front-door pass-through for it
+# (k8s/platform/front-door/routes/mqtt-explorer.yaml): two routes for one host conflict,
+# and bin/k8s-lint fails on that.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: mqtt-explorer
+  namespace: mqtt-explorer
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`mqtt-explorer.service.home`)
+      kind: Rule
+      services:
+        - name: mqtt-explorer
+          port: 4000
+  tls: {}
