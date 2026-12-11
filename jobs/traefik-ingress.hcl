@@ -72,7 +72,7 @@ job "traefik-ingress" {
       driver = "docker"
 
       config {
-        image = "traefik:v3.8.1"
+        image = "traefik:v3.8.2"
 
         cap_drop     = ["all"]
         security_opt = ["no-new-privileges=true"]
