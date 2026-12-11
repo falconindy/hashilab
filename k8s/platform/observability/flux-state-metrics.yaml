@@ -1,0 +1,203 @@
+# Metrics for Flux itself (K3S_MIGRATION.md, Phase 3.5, G1; Flux's own guide is
+# https://fluxcd.io/flux/monitoring/metrics/): a SECOND kube-state-metrics, running ONLY in its
+# custom-resource mode, that turns every Flux object into a `gotk_resource_info` series carrying
+# its name, kind, Ready condition, suspended flag and revision. The Grafana dashboard
+# (grafana/dashboards/flux.json) and any alert on "a unit is not Ready" read it.
+#
+# Why a second instance and not the existing one (kube-state-metrics.yaml): that one feeds the
+# Kubernetes alerts in jobs/monitoring.hcl, and a mistake in a custom-resource configuration
+# should not be able to take those down. The two share the chart, so this release is named
+# differently (its resources come out as `flux-state-metrics-kube-state-metrics`).
+#
+# Nothing else needs changing. Prometheus's `k3s-kube-state-metrics` job already keeps every pod in
+# this namespace named `kube-state-metrics` with a port called `http`, so it scrapes this one too.
+#
+# Only the Flux kinds this cluster installs are listed (source, kustomize and helm controllers:
+# no notification or image controllers). Add a kind here, and to rbac.extraRules, if one is added.
+# `ready` is the Ready condition's status ("True", "False" or "Unknown"); `suspended` is
+# "true" only when spec.suspend is set, and the label is empty otherwise.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: flux-state-metrics
+  namespace: kube-system
+spec:
+  repo: https://prometheus-community.github.io/helm-charts
+  chart: kube-state-metrics
+  version: "9.1.1"
+  targetNamespace: observability
+  valuesContent: |-
+    replicas: 1
+    resources:
+      requests:
+        cpu: 10m
+        memory: 48Mi
+      limits:
+        memory: 128Mi
+    prometheus:
+      monitor:
+        enabled: false
+    selfMonitor:
+      enabled: false
+    # No Kubernetes collectors: the other instance has them. Only the custom resources below.
+    collectors: []
+    extraArgs:
+      - --custom-resource-state-only=true
+    rbac:
+      extraRules:
+        - apiGroups:
+            - source.toolkit.fluxcd.io
+            - kustomize.toolkit.fluxcd.io
+            - helm.toolkit.fluxcd.io
+          resources:
+            - gitrepositories
+            - buckets
+            - helmrepositories
+            - helmcharts
+            - ocirepositories
+            - kustomizations
+            - helmreleases
+          verbs: ["list", "watch"]
+    customResourceState:
+      enabled: true
+      config:
+        spec:
+          resources:
+            - groupVersionKind:
+                group: kustomize.toolkit.fluxcd.io
+                version: v1
+                kind: Kustomization
+              metricNamePrefix: gotk
+              metrics:
+                - name: "resource_info"
+                  help: "The current state of a Flux Kustomization resource."
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    ready: [status, conditions, "[type=Ready]", status]
+                    suspended: [spec, suspend]
+                    revision: [status, lastAppliedRevision]
+                    source_name: [spec, sourceRef, name]
+            - groupVersionKind:
+                group: source.toolkit.fluxcd.io
+                version: v1
+                kind: GitRepository
+              metricNamePrefix: gotk
+              metrics:
+                - name: "resource_info"
+                  help: "The current state of a Flux GitRepository resource."
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    ready: [status, conditions, "[type=Ready]", status]
+                    suspended: [spec, suspend]
+                    revision: [status, artifact, revision]
+                    url: [spec, url]
+            - groupVersionKind:
+                group: helm.toolkit.fluxcd.io
+                version: v2
+                kind: HelmRelease
+              metricNamePrefix: gotk
+              metrics:
+                - name: "resource_info"
+                  help: "The current state of a Flux HelmRelease resource."
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    ready: [status, conditions, "[type=Ready]", status]
+                    suspended: [spec, suspend]
+                    revision: [status, history, "0", chartVersion]
+                    chart_name: [status, history, "0", chartName]
+                    chart_app_version: [status, history, "0", appVersion]
+                    chart_ref_name: [spec, chartRef, name]
+                    chart_source_name: [spec, chart, spec, sourceRef, name]
+            - groupVersionKind:
+                group: source.toolkit.fluxcd.io
+                version: v1
+                kind: HelmChart
+              metricNamePrefix: gotk
+              metrics:
+                - name: "resource_info"
+                  help: "The current state of a Flux HelmChart resource."
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    ready: [status, conditions, "[type=Ready]", status]
+                    suspended: [spec, suspend]
+                    revision: [status, artifact, revision]
+                    chart_name: [spec, chart]
+                    chart_version: [spec, version]
+            - groupVersionKind:
+                group: source.toolkit.fluxcd.io
+                version: v1
+                kind: HelmRepository
+              metricNamePrefix: gotk
+              metrics:
+                - name: "resource_info"
+                  help: "The current state of a Flux HelmRepository resource."
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    ready: [status, conditions, "[type=Ready]", status]
+                    suspended: [spec, suspend]
+                    revision: [status, artifact, revision]
+                    url: [spec, url]
+            - groupVersionKind:
+                group: source.toolkit.fluxcd.io
+                version: v1
+                kind: OCIRepository
+              metricNamePrefix: gotk
+              metrics:
+                - name: "resource_info"
+                  help: "The current state of a Flux OCIRepository resource."
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    ready: [status, conditions, "[type=Ready]", status]
+                    suspended: [spec, suspend]
+                    revision: [status, artifact, revision]
+                    url: [spec, url]
+            - groupVersionKind:
+                group: source.toolkit.fluxcd.io
+                version: v1
+                kind: Bucket
+              metricNamePrefix: gotk
+              metrics:
+                - name: "resource_info"
+                  help: "The current state of a Flux Bucket resource."
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    ready: [status, conditions, "[type=Ready]", status]
+                    suspended: [spec, suspend]
+                    revision: [status, artifact, revision]
+                    endpoint: [spec, endpoint]
+                    bucket_name: [spec, bucketName]
