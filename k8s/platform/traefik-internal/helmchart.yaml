@@ -33,7 +33,6 @@ metadata:
 spec:
   repo: https://traefik.github.io/charts
   chart: traefik
-  # Chart 43.2.0 ships Traefik v3.8.0, the version jobs/traefik.hcl runs.
   version: "43.2.0"
   targetNamespace: traefik
   createNamespace: true
