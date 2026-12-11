@@ -1,0 +1,18 @@
+# The home root CA (public) as a ConfigMap, for an app that has to verify a certificate
+# issued by the home PKI: the Omada controller's (K3S_MIGRATION.md, Phase 3), and later
+# anything else on the LAN that serves a vault-agent certificate. A consumer's own
+# kustomization lists this directory under `resources:` and sets its own `namespace:`,
+# which gives its namespace a `home-ca` ConfigMap with the key `home.pem`; the pod mounts it
+# and points its runtime at it (Go: SSL_CERT_FILE; Node: NODE_EXTRA_CA_CERTS).
+#
+# home-ca.pem here is a byte-for-byte copy of platform/hub-bridge/home-ca.pem: a base can
+# only read files inside its own directory, so each carries one. bin/k8s-lint fails if the
+# copies ever differ. It is the PUBLIC certificate, so nothing here is a secret.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: home-ca
+    files:
+      - home.pem=home-ca.pem

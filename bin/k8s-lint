@@ -20,6 +20,12 @@
 #   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
 #       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
+#   --  Every `home-ca.pem` under k8s/ is byte-identical. It is the public home root CA, and
+#       a kustomize base can only read files inside its own directory, so each base that
+#       ships it (platform/hub-bridge, platform/home-ca) carries a copy; this keeps the
+#       copies from drifting apart when the CA is ever renewed. The same goes for every
+#       ConfigMap named `home-ca` that carries the certificate inline (the platform
+#       components that are applied as single files): its certificate must match.
 #
 # Usage: bin/k8s-lint [dir]       (default: the k8s/ next to this script)
 # Exit status: 0 when clean, 1 when any check fails.
@@ -75,11 +81,16 @@ def main() -> int:
     pvs: dict[str, dict] = {}
     pods = []
     claims: dict[tuple[str, str], list[str]] = {}
+    inline_cas: list[tuple[Path, str, dict]] = []
     for path, doc in load(directory):
         kind, meta = doc["kind"], doc["metadata"]
         name = meta.get("name", "?")
         if kind == "Namespace":
             namespaces[name] = (path, meta.get("labels") or {})
+        elif kind == "ConfigMap" and name == "home-ca":
+            inline_cas.append(
+                (path, meta.get("namespace", "default"), doc.get("data") or {})
+            )
         elif kind == "PersistentVolumeClaim":
             pvcs[(meta.get("namespace", "default"), name)] = doc
         elif kind == "PersistentVolume":
@@ -174,6 +185,31 @@ def main() -> int:
             problems.append(
                 f"Host({host}) on {ep} is claimed by {len(who)} IngressRoutes: {', '.join(who)}"
             )
+
+    copies = sorted(directory.rglob("home-ca.pem"))
+    if len({p.read_bytes() for p in copies}) > 1:
+        problems.append(
+            "home-ca.pem differs between copies, which must be identical: "
+            + ", ".join(
+                str(p.relative_to(ROOT) if p.is_relative_to(ROOT) else p)
+                for p in copies
+            )
+        )
+
+    # The CA also sits inline in several platform manifests as a ConfigMap named `home-ca`
+    # (each applied on its own, so each carries its copy). Compare the certificate itself,
+    # ignoring how the PEM is wrapped.
+    if copies:
+        squash = lambda s: re.sub(r"\s+", "", s)
+        reference = squash(copies[0].read_text())
+        for path, ns, data in inline_cas:
+            for key, value in data.items():
+                if "BEGIN CERTIFICATE" in value and squash(value) != reference:
+                    fail(
+                        path,
+                        f"ConfigMap/home-ca ({ns}, key {key})",
+                        "its certificate differs from home-ca.pem",
+                    )
 
     for p in problems:
         print("FAIL", p)
