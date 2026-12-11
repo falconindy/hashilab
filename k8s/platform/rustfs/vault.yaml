@@ -1,0 +1,47 @@
+# RustFS's root credentials, from Vault (k8s/README.md, "Secrets from Vault"): the Vault Secrets
+# Operator logs in with this namespace's ServiceAccount and reads kv/default/rustfs
+# (access_key, secret_key), which was generated randomly and has never been in git or in a
+# terminal. The two are exposed to the pod as the environment variables RustFS reads, and
+# nothing else (`excludes`), so each value is not in the pod's environment twice.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rustfs
+  namespace: rustfs
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: rustfs
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: rustfs
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: rustfs
+  namespace: rustfs
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/rustfs
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: rustfs
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        RUSTFS_ACCESS_KEY:
+          text: '{{ get .Secrets "access_key" }}'
+        RUSTFS_SECRET_KEY:
+          text: '{{ get .Secrets "secret_key" }}'

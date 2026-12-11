@@ -1,0 +1,31 @@
+# RustFS's data: a directory on the NAS share, mounted on every node as /clusterdata (the same
+# arrangement as every other NFS-backed volume, k8s/README.md "Storage"). It is the backup store
+# for the CloudNativePG clusters (K3S_MIGRATION.md, Phase 3.5, G2), so its durability is the NAS's
+# and its snapshots cover it. Create the directory on a node before applying, owned by the UID
+# RustFS runs as (10001):
+#
+#   ssh root@nomad0.node.home 'mkdir /clusterdata/rustfs && chown 10001:10001 /clusterdata/rustfs && chmod 750 /clusterdata/rustfs'
+#
+# Retain: deleting the claim must never delete the directory.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: rustfs-data
+spec:
+  capacity: { storage: 100Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: rustfs, name: rustfs-data }
+  hostPath: { path: /clusterdata/rustfs, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rustfs-data
+  namespace: rustfs
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: rustfs-data
+  resources: { requests: { storage: 100Gi } }

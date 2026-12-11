@@ -1,0 +1,73 @@
+# Network policy for the CloudNativePG operator and the Barman Cloud plugin (K3S_MIGRATION.md,
+# Phase 3.5, G2). The namespace carries `lab.home/network-policy: baseline`, so everything not
+# allowed here is denied. The `postgres` instances live in their own namespace and have their own
+# policy; this one covers only what crosses into or out of `cnpg-system`.
+#
+# Operator:
+#   in  from the API server on 9443 (its admission webhooks: with the path closed, creating or
+#       changing any `Cluster` fails, because the webhooks fail closed);
+#   out to the API server (6443), to the plugin's gRPC port (9090), and to the database
+#       instances in every namespace on 8000 (the instance manager's status API) and 5432.
+# Plugin:
+#   in  from the operator on 9090 (the instances' sidecars talk to the object store, not here);
+#   out to the API server (6443).
+#
+# The API server is `toEntities`/`fromEntities: [kube-apiserver]`, limited to a port: the entity
+# is the nodes' own addresses on EVERY port unless limited (Consul's API lives there too).
+# Metrics (8080) accept nothing yet; Prometheus scraping them is a Phase 4 job.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: operator
+  namespace: cnpg-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  ingress:
+    - fromEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "9443", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: plugin-barman-cloud
+      toPorts:
+        - ports:
+            - { port: "9090", protocol: TCP }
+    - toEndpoints:
+        - matchExpressions:
+            - { key: cnpg.io/cluster, operator: Exists }
+            # Without this, the selector would be limited to this policy's own namespace.
+            - { key: "k8s:io.kubernetes.pod.namespace", operator: Exists }
+      toPorts:
+        - ports:
+            - { port: "8000", protocol: TCP }
+            - { port: "5432", protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: plugin
+  namespace: cnpg-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: plugin-barman-cloud
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports:
+            - { port: "9090", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }

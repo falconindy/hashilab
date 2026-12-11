@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rustfs
+  labels:
+    # Runs non-root with every capability dropped and no host access of its own: the data
+    # directory reaches it through an administrator-declared PersistentVolume (storage.yaml).
+    pod-security.kubernetes.io/enforce: restricted
+    # Default-deny baseline (k8s/platform/network-policy); what it may do is in policy.yaml.
+    lab.home/network-policy: baseline

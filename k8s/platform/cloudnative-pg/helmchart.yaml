@@ -1,0 +1,54 @@
+# CloudNativePG, the PostgreSQL operator, and its Barman Cloud plugin (K3S_MIGRATION.md, Phase
+# 3.5, G2; decision 15). Two charts in one namespace, because the plugin MUST be installed in the
+# operator's namespace. Nothing here runs a database: that is a `Cluster` object, which the
+# `postgres` cluster will be in its own namespace once G2's rehearsal has passed.
+#
+# Choices:
+#   - operator 1.31.0 (chart 0.30.0): supports Kubernetes 1.35 to 1.37 and PostgreSQL 15 to 19.
+#     1.31 is the last release with the built-in Barman Cloud code; the plugin replaces it and
+#     needs CloudNativePG 1.30 or later and cert-manager (it makes its own self-signed Issuer and
+#     two Certificates for the gRPC link to the operator).
+#   - one replica of each: they reconcile and serve gRPC, they are not in the data path, and a
+#     restart delays changes, not queries (k8s/README.md: redundancy follows Nomad).
+#   - the chart installs the CRDs as templates, so they upgrade with the chart.
+#
+# Apply (the namespace and policy first, then both charts):
+#   kubectl apply -f k8s/platform/cloudnative-pg/namespace.yaml -f k8s/platform/cloudnative-pg/policy.yaml
+#   kubectl apply -f k8s/platform/cloudnative-pg/helmchart.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: cloudnative-pg
+  namespace: kube-system
+spec:
+  repo: https://cloudnative-pg.github.io/charts
+  chart: cloudnative-pg
+  version: "0.30.0"
+  targetNamespace: cnpg-system
+  valuesContent: |-
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 100Mi
+      limits:
+        memory: 256Mi
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: plugin-barman-cloud
+  namespace: kube-system
+spec:
+  repo: https://cloudnative-pg.github.io/charts
+  chart: plugin-barman-cloud
+  version: "0.9.0"
+  targetNamespace: cnpg-system
+  valuesContent: |-
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi

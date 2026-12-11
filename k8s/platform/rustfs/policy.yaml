@@ -1,0 +1,25 @@
+# Network policy for RustFS (K3S_MIGRATION.md, Phase 3.5, G2). The namespace carries
+# `lab.home/network-policy: baseline`, so everything not allowed here is denied.
+#
+# Only the CloudNativePG database instances may reach it, on the S3 port: it is their backup
+# sidecars (in the instance pods, in whichever namespace a cluster lives) that write the WAL
+# archive and base backups. It reaches nothing: its data directory is mounted by the kubelet, not
+# over this pod's network, and it needs no API server.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: rustfs
+  namespace: rustfs
+spec:
+  endpointSelector:
+    matchLabels:
+      app: rustfs
+  ingress:
+    - fromEndpoints:
+        - matchExpressions:
+            - { key: cnpg.io/cluster, operator: Exists }
+            # Without this, the selector would be limited to this policy's own namespace.
+            - { key: "k8s:io.kubernetes.pod.namespace", operator: Exists }
+      toPorts:
+        - ports:
+            - { port: "9000", protocol: TCP }

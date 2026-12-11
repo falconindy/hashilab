@@ -1,0 +1,88 @@
+# RustFS (https://github.com/rustfs/rustfs): an S3-compatible object store, here ONLY as the
+# off-node backup target for CloudNativePG's WAL archive and base backups (K3S_MIGRATION.md,
+# Phase 3.5, G2). The Barman Cloud plugin speaks S3, and the plugin's documentation names RustFS
+# as a store it has been tested with.
+#
+# Read this before trusting it: RustFS states no maturity level, shows no NFS or fsync guarantee,
+# and has shipped seven releases in two months (1.0.1 to 1.0.7). A WAL archive is only as durable
+# as the store's acknowledgement, so what makes it trustworthy here is the rehearsal (restore a
+# database from it, for real) and the independent nightly logical dump to the NAS, not this file.
+#
+# One instance on one directory, so the Deployment is `Recreate`: two RustFS processes on the same
+# files is the two-writers problem this repository treats as data loss. The console (9001) is
+# turned off; there is nothing to click that the S3 API does not do. The traffic to it is plain
+# HTTP inside the pod network; TLS (a cert-manager certificate and `endpointCA` on the
+# ObjectStore) is a decision still open.
+#
+# The image is pinned by tag and digest (1.0.7, 2026-11-26).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rustfs
+  namespace: rustfs
+  labels:
+    app: rustfs
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rustfs
+  template:
+    metadata:
+      labels:
+        app: rustfs
+    spec:
+      serviceAccountName: rustfs
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+          args: ["/data"]
+          envFrom:
+            - secretRef: { name: rustfs }
+          env:
+            - { name: RUSTFS_ADDRESS, value: ":9000" }
+            - { name: RUSTFS_CONSOLE_ENABLE, value: "false" }
+            - { name: RUSTFS_OBS_LOG_DIRECTORY, value: /tmp/logs }
+          ports:
+            - { name: s3, containerPort: 9000 }
+          readinessProbe:
+            tcpSocket: { port: s3 }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: s3 }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: rustfs-data }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rustfs
+  namespace: rustfs
+spec:
+  selector:
+    app: rustfs
+  ports:
+    - { name: s3, port: 9000, targetPort: s3 }

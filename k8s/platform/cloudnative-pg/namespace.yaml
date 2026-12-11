@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cnpg-system
+  labels:
+    # Both the operator and the Barman Cloud plugin run non-root with a read-only root
+    # filesystem and every capability dropped, so the strictest level fits.
+    pod-security.kubernetes.io/enforce: restricted
+    # Default-deny baseline (k8s/platform/network-policy); what they may do is in policy.yaml.
+    lab.home/network-policy: baseline

@@ -41,6 +41,9 @@ CRD_OWNERS = {
     "traefik.io": "platform/traefik-internal",
     "secrets.hashicorp.com": "platform/vault-secrets-operator",
     "cert-manager.io": "platform/cert-manager",
+    # The operator's CRDs (`Cluster`, `ScheduledBackup`) and the plugin's (`ObjectStore`).
+    "postgresql.cnpg.io": "platform/cloudnative-pg",
+    "barmancloud.cnpg.io": "platform/cloudnative-pg",
 }
 BASELINE_UNIT = "platform/network-policy"
 ROOT_UNIT = "platform/flux"
