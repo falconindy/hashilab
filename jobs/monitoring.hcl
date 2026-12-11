@@ -1070,6 +1070,41 @@ job "monitoring" {
                   annotations:
                     summary: "k3s Traefik's *.service.home wildcard is expiring soon on {{ $labels.node }}"
                     description: "The wildcard (VaultPKISecret from pki_int) expires in under 9 days, i.e. the Vault Secrets Operator should already have re-issued it and hasn't."
+
+                # Flux (k8s/platform/observability/flux-state-metrics.yaml exports one
+                # gotk_resource_info series per Flux object). Every push makes the units that
+                # depend on a changed one show "not Ready" for a minute or two while Flux walks
+                # the dependency chain (measured 2026-12-11), so the wait is long.
+                - alert: K3sFluxNotReady
+                  expr: gotk_resource_info{customresource_kind=~"Kustomization|GitRepository", ready!="True", suspended!="true"}
+                  for: 15m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "Flux {{ $labels.customresource_kind }} {{ $labels.name }} has not been Ready for 15 minutes"
+                    description: "A push is not being applied, or the source cannot be fetched from GitHub. `flux get kustomizations` names the one that is stuck and why; `flux logs` has the detail. A bad push leaves the cluster on the last good revision."
+
+                # bin/k8s-handoff suspends the unit that owns a Deployment and `resume` gives it
+                # back once the commit is on origin/main. A unit left suspended is not being
+                # enforced, and the next person to push to it will wonder why nothing happened.
+                - alert: K3sFluxSuspended
+                  expr: gotk_resource_info{customresource_kind="Kustomization", suspended="true"}
+                  for: 2h
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "Flux unit {{ $labels.name }} has been suspended for 2 hours"
+                    description: "Flux is not reconciling this unit. If a handoff left it so, push the commit and run `bin/k8s-handoff resume <namespace>/<deployment>`; otherwise `flux resume kustomization {{ $labels.name }}`."
+
+                # The metrics themselves: with no gotk_resource_info the two alerts above are blind.
+                - alert: K3sFluxMetricsAbsent
+                  expr: absent(gotk_resource_info{customresource_kind="Kustomization"})
+                  for: 10m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "No Flux metrics for 10 minutes"
+                    description: "The flux-state-metrics pod in observability is down or not being scraped, so a Flux unit that stops being Ready would go unnoticed."
         EOF
 
         destination   = "local/alerts.yml"
