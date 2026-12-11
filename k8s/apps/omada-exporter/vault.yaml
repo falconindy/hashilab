@@ -1,0 +1,53 @@
+# omada-exporter's secrets, from Vault (K3S_MIGRATION.md, Phase 3; k8s/README.md, "Secrets
+# from Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and its
+# `template { secret ... }`: the pod's ServiceAccount token logs in to the `jwt-k8s` method
+# and may read kv/default/<its namespace>, which is exactly the secret the Nomad job reads
+# (kv/default/omada-exporter), so no secret moves and nothing changes in tofu. The
+# namespace is named after the job for that reason.
+#
+# Each value is passed through unchanged and ONLY under its environment-variable name
+# (`excludes` drops the source keys, which the operator would otherwise copy across too).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: omada-exporter
+  namespace: omada-exporter
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: omada-exporter
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: omada-exporter
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: omada-exporter
+  namespace: omada-exporter
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/omada-exporter
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: omada-exporter
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        OMADA_PASS:
+          text: '{{ get .Secrets "omada_password" }}'
+        OMADA_CLIENT_ID:
+          text: '{{ get .Secrets "openapi_client_id" }}'
+        OMADA_SECRET_ID:
+          text: '{{ get .Secrets "openapi_secret_id" }}'

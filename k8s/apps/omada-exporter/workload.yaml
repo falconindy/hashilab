@@ -1,0 +1,132 @@
+# omada-exporter (Prometheus metrics for the Omada controller) on Kubernetes: a port of
+# jobs/omada-exporter.hcl (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it
+# only talks to the Omada controller on the bastion (which stays there) and is scraped by
+# Prometheus.
+#
+# The Deployment is committed at `replicas: 0` for the same reason as every other handoff,
+# although this app keeps no state: bin/k8s-handoff stops the Nomad job, verifies it gone,
+# and only then starts this, so Prometheus never sees two exporters for one controller.
+#   bin/k8s-handoff to-k3s omada-exporter omada-exporter/omada-exporter
+#
+# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability dropped
+# and no privilege escalation, the same environment.
+#
+# TRUST. The Nomad job mounts the host's CA bundle over the image's, because the controller
+# serves a certificate from the home PKI (vault-agent on the bastion). Here the `home-ca`
+# ConfigMap (platform/home-ca) holds the home root, and SSL_CERT_FILE points Go at it. That
+# replaces the system roots, which is all this app needs: it talks to one host, the
+# controller, and nothing else.
+#
+# METRICS. Prometheus's `omada` job finds the exporter in Consul by service name and keeps
+# only targets that carry an `omada_metrics_port` meta key, scraping address:port. The
+# catalog sync registers this Service at its pod address, and the annotation below supplies
+# the meta key, so that job picks the exporter up again with no change to monitoring.hcl.
+# (The `host` label on its series changes from the Nomad node to the sync's node name.)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omada-exporter
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
+    # policy.yaml.
+    lab.home/network-policy: baseline
+    # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so the
+    # namespace meets the strictest level. It mounts only a ConfigMap, never a hostPath.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omada-exporter
+  namespace: omada-exporter
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the
+    # API refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: omada-exporter
+  template:
+    metadata:
+      labels:
+        app: omada-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: rcooler/omada_exporter:2.4.5
+          ports:
+            - name: metrics
+              containerPort: 9202
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - { name: LOG_LEVEL, value: warn }
+            - {
+                name: OMADA_HOST,
+                value: "https://omada-controller.service.home:8043",
+              }
+            - { name: OMADA_USER, value: exporter }
+            - { name: OMADA_PORT, value: "9202" }
+            # Trust the home CA (see TRUST above).
+            - { name: SSL_CERT_FILE, value: /etc/home-ca/home.pem }
+          # OMADA_PASS, OMADA_CLIENT_ID and OMADA_SECRET_ID, delivered by the Vault Secrets
+          # Operator from the secret the Nomad job read (vault.yaml).
+          envFrom:
+            - secretRef: { name: omada-exporter }
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
+      volumes:
+        - name: home-ca
+          configMap:
+            name: home-ca
+            items: [{ key: home.pem, path: home.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: omada-exporter
+  namespace: omada-exporter
+  annotations:
+    # Register it in the Consul catalog so Prometheus's `omada` job finds it. No tags: it is
+    # not routed and not shown on the dashboard, like the Nomad job's service.
+    consul.hashicorp.com/service-sync: "true"
+    # The key that job requires (its relabel rule keeps only targets that carry it).
+    consul.hashicorp.com/service-meta-omada_metrics_port: "9202"
+spec:
+  selector:
+    app: omada-exporter
+  ports:
+    - name: metrics
+      port: 9202
+      targetPort: metrics
