@@ -1,0 +1,131 @@
+# VictoriaLogs on k3s (K3S_MIGRATION.md, Phase 4): a port of jobs/victorialogs.hcl. It stores
+# every log line the Vectors ship (Nomad's and k3s's) and Grafana reads it. The state is one
+# directory on the NAS share, `/clusterdata/victorialogs` (511 MB, 90 days of retention).
+#
+# ONE WRITER. Two VictoriaLogs processes on that directory would corrupt it, so the Deployment is
+# committed at `replicas: 0` until its handoff, and `bin/k8s-handoff` stops and verifies the Nomad
+# job gone before scaling this to 1 and committing the 1:
+#   bin/k8s-handoff to-k3s victorialogs observability/victorialogs --snapshot
+# `Recreate` for the same reason: a rolling update would start the new pod beside the old one.
+#
+# The same arguments as the Nomad job. Image v1.56.0 (2026-12-11), one minor ahead of the Nomad
+# job's v1.55.0; the data format is VictoriaLogs' own and is read by the newer release.
+#
+# Reached three ways, after the handoff:
+#   - pods: `victorialogs.observability.svc:9428`;
+#   - everything else (the Nomad Vector, Grafana, the browser): `https://victorialogs.service.home`,
+#     the route below, once its name is flipped to this Traefik (`dns/flip/victorialogs`);
+#   - Prometheus: pod discovery (the `k3s-victorialogs` job), as for kube-state-metrics.
+# No catalog-sync annotation (the Consul freeze, k8s/README.md), so it has no dashboard tile
+# until Phase 4 replaces the dashboard's feed.
+#
+# observability is exempt from Pod Security and the network baseline like the rest of monitoring
+# (platform/observability/access.yaml); the pod is restricted-compliant anyway.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: victorialogs-data
+spec:
+  capacity: { storage: 50Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: observability, name: victorialogs-data }
+  hostPath: { path: /clusterdata/victorialogs, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: victorialogs-data
+  namespace: observability
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: victorialogs-data
+  resources: { requests: { storage: 50Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: victorialogs
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: victorialogs
+spec:
+  # 0 until the handoff: see the header.
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: victorialogs
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: victorialogs
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: victorialogs
+          image: victoriametrics/victoria-logs:v1.56.0
+          args:
+            - -storageDataPath=/victoria-logs-data
+            - -retentionPeriod=90d
+            - -httpListenAddr=:9428
+          ports:
+            - { name: http, containerPort: 9428 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: data, mountPath: /victoria-logs-data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: victorialogs-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: victorialogs
+  namespace: observability
+spec:
+  selector:
+    app.kubernetes.io/name: victorialogs
+  ports:
+    - { name: http, port: 9428, targetPort: http }
+---
+# What the Nomad service's `traefik.enable=true` tag did: answer victorialogs.service.home on the
+# internal Traefik. The name keeps pointing at the Nomad Traefik until it is flipped at the
+# handoff (`consul kv put dns/flip/victorialogs ...`); until then this route is unreachable and
+# harmless.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: victorialogs
+  namespace: observability
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`victorialogs.service.home`)
+      kind: Rule
+      services:
+        - name: victorialogs
+          port: 9428
+  tls: {}

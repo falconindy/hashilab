@@ -419,6 +419,18 @@ job "monitoring" {
                 - source_labels: [__meta_consul_node]
                   target_label:  host
 
+            # VictoriaLogs on k3s (k8s/platform/observability/victorialogs.yaml). Beside the Consul
+            # job above, which finds the Nomad copy: until the handoff only that one has a target,
+            # and after it only this one does, so the metrics carry on without a gap in config.
+            # Remove the Consul job once the Nomad job is purged.
+            - job_name: k3s-victorialogs
+              metrics_path: /metrics
+              kubernetes_sd_configs:{{ template "k3s_sd_pod" "observability" }}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+                  action: keep
+                  regex: victorialogs;http{{ template "k3s_pod_labels" }}
+
             - job_name: vector
               metrics_path: /metrics
               consul_sd_configs:

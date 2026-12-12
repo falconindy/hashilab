@@ -40,6 +40,7 @@ job "vector" {
         volumes = [
           "local/vector.yml:/etc/vector/vector.yml",
           "/var/run/docker.sock:/var/run/docker.sock:ro",
+          "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro",
         ]
       }
 
@@ -215,11 +216,15 @@ job "vector" {
             vlogs:
               type: elasticsearch
               inputs: [log_level]
-              # VictoriaLogs reached over the Consul service mesh via transparent
-              # proxy — Envoy provides mTLS, so this is plain http to the mesh
-              # virtual address.
+              # VictoriaLogs over its HTTPS route (victorialogs.service.home), not the
+              # Consul mesh: it is moving to k3s (K3S_MIGRATION.md, Phase 4), where there is no
+              # mesh, and this route reaches it wherever it runs (the Nomad Traefik now, the k3s
+              # Traefik once the name is flipped). The host's CA bundle (home CA and the public roots, as in
+              # the other jobs) is mounted for the certificate check.
               endpoints:
-                - http://victorialogs.virtual.home/insert/elasticsearch/
+                - https://victorialogs.service.home/insert/elasticsearch/
+              tls:
+                ca_file: /etc/ssl/certs/ca-certificates.crt
               api_version: v8
               compression: gzip
               healthcheck:

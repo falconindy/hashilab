@@ -43,12 +43,17 @@ job "grafana" {
           "/clusterdata/grafana:/var/lib/grafana:rw",
           "local/victorialogs.yml:/etc/grafana/provisioning/datasources/victorialogs.yml:ro",
           "local/dashboards.yml:/etc/grafana/provisioning/dashboards/hashilab.yml:ro",
+          "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro",
         ]
       }
 
-      # Provision the VictoriaLogs datasource declaratively. Reached over the
-      # Consul service mesh (transparent proxy) — Envoy handles mTLS, so plain
-      # http. The victoriametrics-logs-datasource plugin is preinstalled below.
+      # Provision the VictoriaLogs datasource declaratively. Reached over its HTTPS route
+      # (victorialogs.service.home), not the Consul mesh: VictoriaLogs is moving to k3s
+      # (K3S_MIGRATION.md, Phase 4), where there is no mesh, and this name reaches it wherever
+      # it runs. The route's certificate comes from the home CA, which the host's CA bundle
+      # (mounted below, as in the other jobs) already contains beside the public roots, so the
+      # datasource needs no TLS settings. The victoriametrics-logs-datasource plugin is
+      # preinstalled below.
       template {
         data        = <<-EOF
           apiVersion: 1
@@ -63,7 +68,7 @@ job "grafana" {
               type: victoriametrics-logs-datasource
               uid: victorialogs
               access: proxy
-              url: http://victorialogs.virtual.home
+              url: https://victorialogs.service.home
         EOF
         destination = "local/victorialogs.yml"
       }
