@@ -105,6 +105,21 @@ spec:
         http:
           middlewares:
             - traefik-internal-only@kubernetescrd
+          # Plain HTTP is answered with a permanent redirect to the same host and path on
+          # HTTPS. Every route here is `websecure` only, so without this port 80 returned 404.
+          # The Nomad Traefik redirects (its securedheaders middleware), so a name flipped here
+          # lost that: in the 24 hours before this change 19 plain-HTTP requests all got 404,
+          # 17 of them one client on a node's side (a source address in the pod network, no
+          # pod) polling http://esphome.service.home/devices, which I could not identify (Home
+          # Assistant's configuration does not name that host), and 2 from a browser typed
+          # without https. The chart renders the target as the EXTERNAL port,
+          # `--entryPoints.web.http.redirections.entryPoint.to=:443` (not the container's
+          # 8443), and `permanent` keeps a request's method.
+          redirections:
+            entryPoint:
+              to: websecure
+              scheme: https
+              permanent: true
       websecure:
         nodePort: 30443
         http:
