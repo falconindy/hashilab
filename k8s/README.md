@@ -269,6 +269,24 @@ The dashboard shows a service that carries the tag `traefik.enable=true` (and no
   services: `connectByDefault: true` in `jobs/traefik.hcl`), so an unflipped name gets
   a 404. **A moved service must be flipped** (`consul kv put dns/flip/<name> ...`) to reach
   the k3s Traefik. Host processes resolve it straight to the pod's address.
+- **Flipping a name that other systems call** (found moving VictoriaLogs, 2026-12-11, where all
+  three bit at once and no log line was delivered for 14 minutes). A flip changes where the name
+  points; it does not check the callers:
+  - **The k3s Traefik's allow-list must admit them.** `internal-only` (platform/traefik-internal/config.yaml)
+    admits the LANs, the Nomad bridge and the pod network. Requests from Nomad containers reach it
+    with a pod-network source address, so a caller is refused (403) unless that network is listed.
+    The Traefik's own access log shows the source addresses it refused.
+  - **A host without CoreDNS cannot see a flip.** The flip is implemented in CoreDNS. The bastion
+    has none: its resolver stub answers `.service.home` from the local Consul agent alone, so a
+    flipped name does not resolve there once the Nomad job has gone from Consul. A job that must
+    reach a flipped name from the bastion needs the LAN CoreDNS servers (`10.0.100.100`, `.101`,
+    `.102`) as its DNS, as `jobs/vector.hcl` now has.
+  - **Long-lived clients keep the old address.** A sender that never goes idle keeps its HTTP
+    connection to the old Nomad Traefik, which answers 404 once the route is gone, and never
+    re-resolves. Restart them after the flip (delete a pod; `nomad job restart`).
+  - **Nothing buffers an outage.** Vector did not retry-and-backfill: the minutes between stopping
+    the old service and the callers recovering are simply absent from VictoriaLogs. Expect a loss
+    the length of the gap and keep the gap short.
 - **Never sync a name the Nomad job still registers.** Two registrations under one name
   are merged into one service with two instances. The handoff script stops the Nomad job
   first, so the Nomad entry is gone before the sync's appears.

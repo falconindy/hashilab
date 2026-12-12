@@ -22,8 +22,14 @@ job "vector" {
     network {
       mode = "bridge"
 
+      # The LAN CoreDNS servers (the three nodes), not the host's resolver stub (172.17.0.1).
+      # On a node the two are the same thing, because the stub address is forwarded to CoreDNS;
+      # on the bastion there is no CoreDNS and the stub answers from the local Consul agent
+      # alone, which cannot see a flipped name (`dns/flip/<name>` is implemented in CoreDNS).
+      # VictoriaLogs moved to k3s and is reached by such a name, so the bastion's Vector
+      # resolved nothing and shipped nothing (2026-12-11).
       dns {
-        servers = ["172.17.0.1"]
+        servers = ["10.0.100.100", "10.0.100.101", "10.0.100.102"]
       }
 
       port "envoy_metrics" { to = 9102 }
