@@ -252,9 +252,11 @@ const CERT_MANAGER_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;
 
 const CERT_TYPES = [
   {
+    // Probed (jobs/monitoring.hcl's tls-expiration-consul job), not read from the agent's
+    // metrics: those need a Consul token, which a Prometheus on k3s will not have.
     key: "consul",
     label: "Consul",
-    query: "consul_agent_tls_cert_expiry",
+    probeJob: "consul-tls",
     warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
   },
   {

@@ -296,6 +296,35 @@ job "monitoring" {
                 - target_label: __address__
                   replacement: 127.0.0.1:9115
 
+            # The Consul agents' own certificates, probed rather than read from the agent's
+            # metrics (K3S_MIGRATION.md, Phase 4): /v1/agent/metrics needs a Consul token, which a
+            # Prometheus on k3s will not have (the Consul freeze), while a TLS handshake needs
+            # nothing. Every Nomad-running node runs a Consul agent, which is how the `consul` job
+            # above finds them too. The probe sees the certificate the HTTPS listener serves, the
+            # one a client sees, and matched the agent's own figure on all four (23.30 days).
+            # ProbedCertExpiringSoon covers it with no rule of its own, and the dashboard's Consul
+            # row reads this job. Not `consul`, which `up` and the agent metrics already use.
+            - job_name: tls-expiration-consul
+              metrics_path: /probe
+              params:
+                module: [tls_connect]
+              consul_sd_configs:
+                - server: consul.service.home:8501
+                  scheme: https
+                  services: [nomad-client]
+              relabel_configs:
+                - source_labels: [__meta_consul_address]
+                  target_label: __param_target
+                  replacement: $1:8501
+                - source_labels: [__param_target]
+                  target_label: instance
+                - source_labels: [__meta_consul_node]
+                  target_label: host
+                - target_label: job
+                  replacement: consul-tls
+                - target_label: __address__
+                  replacement: 127.0.0.1:9115
+
             # The CA expiry exporter, on k3s since Phase 4 (k8s/platform/observability/x509-exporter.yaml).
             # It was a Consul service, found by name; the pod is now found through the Kubernetes API
             # like kube-state-metrics. The dashboard and X509WatchedCertExpiringSoon read the metric
@@ -623,7 +652,9 @@ job "monitoring" {
               rules:
                 # --- Raft leadership: Consul, Nomad, Vault ---
                 - alert: ConsulNoLeader
-                  expr: max(consul_server_isLeader) == 0
+                  # From the anonymous consul-exporter (consul-health), not the agents' own
+                  # metrics, which need a Consul token (K3S_MIGRATION.md, Phase 4).
+                  expr: min(consul_raft_leader) == 0
                   for: 2m
                   labels:
                     severity: critical
@@ -651,17 +682,6 @@ job "monitoring" {
                   annotations:
                     summary: "Vault has no active node"
                     description: "No Vault server has reported itself as active (unsealed leader) for at least 2 minutes."
-
-                - alert: ConsulLeaderFlapping
-                  # Threshold sits above what a normal rolling reboot of the
-                  # 3 servers produces (~3 handoffs), so it's insensitive to
-                  # planned reboots.
-                  expr: sum(increase(consul_raft_state_leader[1h])) > 3
-                  labels:
-                    severity: warning
-                  annotations:
-                    summary: "Consul leadership is flapping"
-                    description: "Consul has elected more than 3 leaders in the last hour."
 
                 - alert: NomadLeaderFlapping
                   expr: sum(increase(nomad_raft_state_leader[1h])) > 3
@@ -752,14 +772,6 @@ job "monitoring" {
                   annotations:
                     summary: "{{ $labels.job }} TLS cert expiring soon: {{ $labels.instance }}"
                     description: "Certificate served by {{ $labels.job }}, probed via blackbox_exporter, expires in under 14 days."
-
-                - alert: ConsulAgentCertExpiringSoon
-                  expr: consul_agent_tls_cert_expiry < 14 * 86400
-                  labels:
-                    severity: warning
-                  annotations:
-                    summary: "Consul agent TLS cert expiring soon: {{ $labels.host }}"
-                    description: "Consul agent cert on this node expires in under 14 days."
 
                 - alert: NomadAgentCertExpiringSoon
                   expr: nomad_agent_tls_cert_expiration_seconds < 14 * 86400
