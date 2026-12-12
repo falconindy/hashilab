@@ -13,6 +13,14 @@ spec:
       # Nomad's CNI bridge: containers there reach internal services through the
       # proxy today, so they stay allowed until those jobs have moved.
       - 172.26.64.0/20
+      # The k3s pod network, the counterpart of the same entry on the Nomad Traefik
+      # (jobs/traefik.hcl), with the same trust: workloads in the homelab, not the LAN.
+      # Needed since VictoriaLogs moved here (K3S_MIGRATION.md, Phase 4): the k3s Vector
+      # calls it through this proxy, and so do the Nomad-side Vector and Grafana, whose
+      # requests reach this proxy with a pod-network source address (every refused request
+      # on 2026-12-11 carried a 10.42.x.x source, most matching no current pod, and none a
+      # Nomad bridge address).
+      - 10.42.0.0/16
       - 10.0.1.0/24
       # 10.0.20.0/24 (local-only device VLAN) is deliberately excluded: those
       # devices never need the web UIs.
