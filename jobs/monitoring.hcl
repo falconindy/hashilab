@@ -835,6 +835,85 @@ job "monitoring" {
                     summary: "Root filesystem nearly full on {{ $labels.instance }}: {{ $value | humanizePercentage }} free"
                     description: "The root filesystem on {{ $labels.instance }} has had under 5% free space for 5 minutes; raft writes and container starts will start failing."
 
+                # The nodes' SSDs (smartmon_*, from /usr/local/bin/smart-textfile via node-exporter's
+                # textfile directory; the base role installs it). They carry the root filesystem, etcd
+                # and, soon, the CloudNativePG volumes, are generic parts with no power-loss protection,
+                # and two of the three expose no standard wear attribute, so these watch what they do
+                # expose. The wear rule reads the drives' own vendor attribute 169, which smartctl
+                # prints as Unknown_Attribute: a pre-fail value of 100 when new, threshold 10, that
+                # tracks the average erase count (attribute 167) against the rated cycles (168).
+                - alert: SmartDeviceUnhealthy
+                  expr: smartmon_smart_healthy == 0
+                  labels:
+                    severity: critical
+                  annotations:
+                    summary: "SMART says {{ $labels.device }} on {{ $labels.instance }} is failing"
+                    description: "The drive's own overall health assessment is not PASSED. Look at `smartctl -a {{ $labels.device }}` on {{ $labels.instance }}, and copy anything on it (etcd, the database volumes) before it goes."
+
+                - alert: SmartDeviceNotRead
+                  expr: smartmon_scrape_ok == 0
+                  for: 30m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "smartctl cannot read {{ $labels.device }} on {{ $labels.instance }}"
+                    description: "The SMART exporter ran but smartctl could not read the drive for 30 minutes (smartmon_smartctl_exit_status says why). The drive may have dropped off the bus."
+
+                - alert: SmartMetricsStale
+                  expr: time() - smartmon_last_run_timestamp_seconds > 3600
+                  for: 10m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "SMART data on {{ $labels.instance }} has not been refreshed for an hour"
+                    description: "smart-textfile.timer on {{ $labels.instance }} should run every ten minutes. Check `systemctl status smart-textfile.service`; until it runs, the other SMART alerts there are blind."
+
+                - alert: SmartErrorCounters
+                  expr: |
+                    smartmon_attr_raw_value{name=~"Reallocated_Sector_Ct|Reallocated_Event_Count|Current_Pending_Sector|Offline_Uncorrectable|Program_Fail_Count_Chip|Erase_Fail_Count_Chip|Program_Fail_Cnt_Total|Erase_Fail_Count_Total|UDMA_CRC_Error_Count"} > 0
+                    or smartmon_nvme_media_errors > 0
+                    or smartmon_nvme_critical_warning > 0
+                  for: 15m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "{{ $labels.device }} on {{ $labels.instance }} reports media or link errors"
+                    description: "A SMART error counter ({{ $labels.name }}) is above zero. All three drives had every one of these at zero on 2026-12-12, so this is new. Reallocated or pending sectors mean the flash is wearing out or failing; a rising UDMA_CRC_Error_Count means the cable or slot."
+
+                - alert: SmartWearHigh
+                  expr: |
+                    smartmon_attr_value{id="169"} < 20
+                    or smartmon_attr_value{name=~"Wear_Leveling_Count|Media_Wearout_Indicator|SSD_Life_Left|Percent_Lifetime_Remain|Remaining_Lifetime_Perc"} < 20
+                    or smartmon_nvme_percentage_used > 80
+                  for: 1h
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "{{ $labels.device }} on {{ $labels.instance }} is worn: {{ $value }}"
+                    description: "The drive's own remaining-life figure (or an NVMe's percentage used) has crossed the warning line, 20% remaining or 80% used. The drive's pre-fail threshold is 10. At 2026-12-12 the three drives read 99, 98 and 100, so this is a long way from happening; plan the replacement."
+
+                # Counted as an increase so the standing totals (2, 2 and 13 on 2026-12-12) do not
+                # alert forever, only a new one. Without power-loss protection the drive's write
+                # cache is lost on an unclean power-off.
+                - alert: SmartUnsafePowerOff
+                  expr: |
+                    increase(smartmon_attr_raw_value{name=~"Power-Off_Retract_Count|Unexpect_Power_Loss_Ct|Unsafe_Shutdown_Count"}[2h]) > 0
+                    or increase(smartmon_nvme_unsafe_shutdowns[2h]) > 0
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "{{ $labels.instance }} lost power or crashed without a clean shutdown"
+                    description: "{{ $labels.device }} counted an unsafe power-off in the last two hours. These drives have no power-loss protection: expect etcd, the database replicas and the filesystem to run recovery on the next start, and check that Postgres and etcd came back clean."
+
+                - alert: SmartTemperatureHigh
+                  expr: smartmon_temperature_celsius > 60
+                  for: 15m
+                  labels:
+                    severity: warning
+                  annotations:
+                    summary: "{{ $labels.device }} on {{ $labels.instance }} is at {{ $value }} C"
+                    description: "Over 60 C for 15 minutes. SATA SSDs start throttling around 70, which would show up as the fsync stalls etcd cannot tolerate. The three drives sat at 28 to 40 on 2026-12-12."
+
                 - alert: NodeRootFilesystemFillingUp
                   # Linear extrapolation of the last 6h. The "< 40% free" guard
                   # keeps a big fresh disk from alerting on a brief burst (an
