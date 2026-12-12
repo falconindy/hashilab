@@ -1,0 +1,15 @@
+[Unit]
+Description=Publish SMART data for node-exporter's textfile collector
+Documentation=file:///usr/local/bin/smart-textfile
+ConditionPathExists=/var/lib/node_exporter/textfile_collector
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/smart-textfile {{ base_smart_devices | join(' ') }}
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/node_exporter/textfile_collector

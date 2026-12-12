@@ -1,0 +1,14 @@
+[Unit]
+Description=Publish SMART data for node-exporter every ten minutes
+
+[Timer]
+# Once soon after the timer starts, so the metrics exist before the first scheduled run, then
+# every ten minutes. Reading the SMART table is cheap and wears nothing. Persistent catches
+# up after a reboot.
+OnActiveSec=30
+OnCalendar=*:0/10
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+#
+# smart-textfile — publish a drive's SMART data as Prometheus metrics through node-exporter's
+# textfile collector (K3S_MIGRATION.md, risk register: disk endurance under etcd and
+# CloudNativePG). It exists because the nodes' SSDs are generic and report wear in different
+# ways, and two of the three report no wear attribute at all: what can be watched is the
+# written-bytes counter, the error counters, the unsafe power-offs and, where present, wear.
+#
+#   smart-textfile [--dir DIR] DEVICE...        e.g. smart-textfile /dev/sda
+#
+# Needs `smartctl` (smartmontools 7 or later, for --json) and root. Standard library only.
+# Writes DIR/smart.prom (default /var/lib/node_exporter/textfile_collector) by renaming a
+# finished file into place, so node-exporter never reads a half-written one. A drive that
+# cannot be read still produces `smartmon_scrape_ok{device} 0` instead of silence.
+#
+# Metrics (all labelled device="/dev/sda"):
+#   smartmon_scrape_ok                  1 when smartctl's JSON was read, else 0
+#   smartmon_smartctl_exit_status       smartctl's exit status, a bitmask (bits 0-2 mean the
+#                                       command itself failed, the others report drive findings)
+#   smartmon_device_info                always 1, labels: model, firmware
+#   smartmon_smart_healthy              1 when the drive's own overall assessment is PASSED
+#   smartmon_power_on_hours, smartmon_power_cycle_count, smartmon_temperature_celsius
+#   smartmon_attr_{value,worst,threshold,raw_value}{id,name}   every ATA attribute; the raw
+#                                       value is vendor-defined (193 and 241 are not bytes)
+#   smartmon_nvme_*                     the NVMe health log, for drives that have one
+# plus one unlabelled `smartmon_last_run_timestamp_seconds`, so a stopped timer can be alerted on.
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def esc(s):
+    return str(s).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+
+
+def labels(**kv):
+    if not kv:
+        return ""
+    return "{" + ",".join(f'{k}="{esc(v)}"' for k, v in kv.items()) + "}"
+
+
+class Out:
+    def __init__(self):
+        self.lines = []
+        self.seen = set()
+
+    # Positional-only, because a label may be called `name` (an ATA attribute's name).
+    def metric(self, name, help_, value, /, **kv):
+        if name not in self.seen:
+            self.seen.add(name)
+            self.lines.append(f"# HELP {name} {help_}")
+            self.lines.append(f"# TYPE {name} gauge")
+        self.lines.append(f"{name}{labels(**kv)} {value}")
+
+
+def read(device):
+    r = subprocess.run(
+        ["smartctl", "--json", "--all", device],
+        check=False,  # a non-zero status is how smartctl reports findings, not a failure here
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    # smartctl exits non-zero for findings about the drive (a failing attribute, an old error log
+    # entry) and still prints complete JSON, so judge by whether the JSON parses.
+    try:
+        return r.returncode, json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return r.returncode, None
+
+
+def collect(out, device):
+    try:
+        status, d = read(device)
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        out.metric(
+            "smartmon_scrape_ok",
+            "1 when smartctl read the device (its exit status has none of the command-failed bits).",
+            0,
+            device=device,
+        )
+        return
+    # Bits 0 to 2 of the exit status mean the COMMAND failed (bad arguments, the device would not
+    # open, a SMART command failed); smartctl still prints JSON for those, so a drive that is
+    # missing or dead must not count as read just because the JSON parsed.
+    ok = d is not None and (status & 7) == 0
+    out.metric(
+        "smartmon_scrape_ok",
+        "1 when smartctl read the device (its exit status has none of the command-failed bits).",
+        1 if ok else 0,
+        device=device,
+    )
+    out.metric(
+        "smartmon_smartctl_exit_status",
+        "smartctl's exit status (a bitmask).",
+        status,
+        device=device,
+    )
+    if not ok:
+        return
+    out.metric(
+        "smartmon_device_info",
+        "Static facts about the drive.",
+        1,
+        device=device,
+        model=d.get("model_name", ""),
+        firmware=d.get("firmware_version", ""),
+    )
+    if "smart_status" in d:
+        out.metric(
+            "smartmon_smart_healthy",
+            "1 when the drive's own overall SMART assessment is PASSED.",
+            1 if d["smart_status"].get("passed") else 0,
+            device=device,
+        )
+    if "power_on_time" in d:
+        out.metric(
+            "smartmon_power_on_hours",
+            "Hours the drive has been powered on.",
+            d["power_on_time"].get("hours", 0),
+            device=device,
+        )
+    if "power_cycle_count" in d:
+        out.metric(
+            "smartmon_power_cycle_count",
+            "Power cycles.",
+            d["power_cycle_count"],
+            device=device,
+        )
+    if "temperature" in d and "current" in d["temperature"]:
+        out.metric(
+            "smartmon_temperature_celsius",
+            "Drive temperature.",
+            d["temperature"]["current"],
+            device=device,
+        )
+    for a in d.get("ata_smart_attributes", {}).get("table", []):
+        ident = {"device": device, "id": a["id"], "name": a["name"]}
+        out.metric(
+            "smartmon_attr_value",
+            "Normalised ATA attribute value (higher is better, usually 100 or 253 when new).",
+            a["value"],
+            **ident,
+        )
+        out.metric(
+            "smartmon_attr_worst", "Worst normalised value seen.", a["worst"], **ident
+        )
+        out.metric(
+            "smartmon_attr_threshold",
+            "Threshold below which the attribute counts as failed.",
+            a["thresh"],
+            **ident,
+        )
+        out.metric(
+            "smartmon_attr_raw_value",
+            "Raw ATA attribute value (vendor-defined meaning).",
+            a["raw"]["value"],
+            **ident,
+        )
+    n = d.get("nvme_smart_health_information_log")
+    if n:
+        for key, help_ in (
+            ("critical_warning", "NVMe critical warning bitmask."),
+            ("percentage_used", "NVMe estimate of endurance used, percent."),
+            ("available_spare", "NVMe available spare, percent."),
+            ("available_spare_threshold", "NVMe spare threshold, percent."),
+            (
+                "data_units_written",
+                "NVMe data units written (1 unit is 512,000 bytes).",
+            ),
+            ("data_units_read", "NVMe data units read (1 unit is 512,000 bytes)."),
+            ("unsafe_shutdowns", "NVMe unsafe shutdowns."),
+            ("media_errors", "NVMe media and data integrity errors."),
+            ("num_err_log_entries", "NVMe error log entries."),
+        ):
+            if key in n:
+                out.metric(f"smartmon_nvme_{key}", help_, n[key], device=device)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default="/var/lib/node_exporter/textfile_collector")
+    ap.add_argument("devices", nargs="+")
+    args = ap.parse_args()
+    out = Out()
+    for device in args.devices:
+        collect(out, device)
+    out.metric(
+        "smartmon_last_run_timestamp_seconds",
+        "When this exporter last ran to completion.",
+        int(time.time()),
+    )
+    # Rename a finished file into place: node-exporter must never read a partial one.
+    fd, tmp = tempfile.mkstemp(dir=args.dir, prefix=".smart.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("\n".join(out.lines) + "\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, os.path.join(args.dir, "smart.prom"))
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+if __name__ == "__main__":
+    sys.exit(main())

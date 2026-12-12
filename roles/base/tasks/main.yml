@@ -87,3 +87,54 @@
         vg: "{{ base_local_volume_group.name }}"
         pvs: "{{ base_local_volume_group.device }}"
         state: present
+
+# SMART data for the drives that carry etcd, the database volumes and the root filesystem
+# (K3S_MIGRATION.md, risk register: disk endurance). Declared per host group in inventory
+# (`base_smart_devices`, e.g. ["/dev/sda"]), so hosts without such a drive, the bastion, skip
+# all of it. A timer runs /usr/local/bin/smart-textfile, which writes smart.prom into
+# node-exporter's textfile directory (created above); the alerts are in jobs/monitoring.hcl.
+- name: Publish SMART data to node-exporter
+  when: base_smart_devices is defined
+  block:
+    - name: Install smartmontools
+      ansible.builtin.apt:
+        name: smartmontools
+        dpkg_options: "force-confdef,force-confold"
+        state: present
+
+    - name: Install the SMART exporter script
+      ansible.builtin.copy:
+        src: os/usr/local/bin/smart-textfile
+        dest: /usr/local/bin/smart-textfile
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the SMART exporter service
+      ansible.builtin.template:
+        src: os/etc/systemd/system/smart-textfile.service.j2
+        dest: /etc/systemd/system/smart-textfile.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd (base)
+
+    - name: Install the SMART exporter timer
+      ansible.builtin.copy:
+        src: os/etc/systemd/system/smart-textfile.timer
+        dest: /etc/systemd/system/smart-textfile.timer
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd (base)
+
+    - name: Pick up the new units before enabling the timer
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable the SMART exporter timer
+      ansible.builtin.systemd_service:
+        name: smart-textfile.timer
+        enabled: true
+        state: started
+      # In check mode on a fresh host the units above were never written.
+      ignore_errors: "{{ ansible_check_mode }}"
