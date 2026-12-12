@@ -30,7 +30,9 @@
 #   --dry-run   run the read-only checks, print what would change, change nothing
 #
 # Prerequisite: the Deployment is committed with `replicas: 0` until its handoff.
-# Needs: `flux` on the PATH, pointed at the k3s cluster (as in RUNBOOK.md).
+# Needs: `flux` on the PATH, pointed at the k3s cluster (as in RUNBOOK.md). Unlike `kubectl`, which
+#        goes through ssh by default, `flux` needs its own kubeconfig; the tool checks it can read
+#        the unit BEFORE it changes anything, and stops with the fix if it cannot.
 # Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"), HANDOFF_TIMEOUT
 #      (seconds to wait for each stop or start, default 180)
 set -euo pipefail
@@ -217,6 +219,12 @@ deploy_json >/dev/null || die "cannot read Deployment $ns/$dep through: ${kc[*]}
 replicas=$(deploy_replicas)
 unit=$(flux_unit)
 if [[ -n $unit ]]; then
+  # `kubectl` here reaches the cluster through ssh by default, but `flux` has no such route and
+  # falls back to localhost:8080. Find that out now, not after the move has begun (a `resume`
+  # that dies at its reconcile step, 2026-12-11, was exactly this).
+  command -v flux >/dev/null || die "flux is not on the PATH, and this tool suspends and resumes the Flux unit with it"
+  flux get kustomization "$unit" -n "$flux_ns" >/dev/null 2>&1 ||
+    die "flux cannot read the Kustomization $unit. It needs its own cluster access (unlike kubectl here, which goes through ssh): point it at the cluster, e.g. export KUBECONFIG=<path to the k3s kubeconfig>, and set KUBECTL=kubectl so both use it. Nothing has been changed."
   echo "  Flux unit: $unit (suspended: $(unit_suspended "$unit" && echo yes || echo no))"
 else
   echo "  note: no Flux unit owns this Deployment; skipping the suspend/commit/resume bracket"
