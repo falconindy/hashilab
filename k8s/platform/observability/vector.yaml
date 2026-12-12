@@ -1,7 +1,7 @@
 # Pod log collection for k3s (K3S_MIGRATION.md, item 0.6): one Vector per node
-# reading the container log files and shipping them to the existing VictoriaLogs on
-# Nomad. The Nomad Vector (jobs/vector.hcl, Docker logs) keeps running for the Nomad
-# workloads; this one covers pods, and takes over entirely when Nomad is retired.
+# reading the container log files and shipping them to VictoriaLogs. The Nomad Vector
+# (jobs/vector.hcl, Docker logs) keeps running for the Nomad workloads; this one covers pods,
+# and takes over entirely when Nomad is retired.
 #
 # Same schema as the Nomad pipeline, so existing queries, dashboards and the
 # Traefik access-log parsing keep working across the move:
@@ -12,10 +12,10 @@
 # plus two new fields, `platform: k3s` and `k8s_pod`. The transforms below are copied
 # from jobs/vector.hcl (keep them in step until the Nomad one is retired).
 #
-# VictoriaLogs is reached over HTTPS through the Nomad Traefik: pods resolve
-# victorialogs.service.home to the Traefik nodes (the k3s CoreDNS forwards `home` to
-# the Nomad CoreDNS, which applies the Traefik rewrite), and the allow-list admits
-# pod traffic because it leaves the node masqueraded as the node's own address.
+# VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml) and is reached through
+# its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
+# Traefik hop, no TLS and no Consul DNS in the path. (Until its move in Phase 4 this shipped to
+# the Nomad copy over HTTPS through the Nomad Traefik.)
 #
 #   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/observability/vector.yaml
 apiVersion: v1
@@ -46,34 +46,6 @@ roleRef:
   kind: ClusterRole
   name: vector
   apiGroup: rbac.authorization.k8s.io
----
-# The home Root CA (public), so Vector can verify the *.service.home certificate.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: home-ca
-  namespace: observability
-data:
-  home.pem: |
-    -----BEGIN CERTIFICATE-----
-    MIIDIDCCAgigAwIBAgIUUx8dnbRuU1+PgjLJe6bSGUIBU+YwDQYJKoZIhvcNAQEL
-    BQAwDzENMAsGA1UEAxMEaG9tZTAeFw0yNTA5MTUyMTMyMDFaFw0zNTA5MTMyMTMy
-    MzFaMA8xDTALBgNVBAMTBGhvbWUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
-    AoIBAQCVXsG2j3D7h7+vIn1KrVE5jWzNxOez2egx2vuMv0w/voW7LAAulYNuPeqI
-    +xrmHuVh1gdW53+BT6Afrx9LDBCoCBYkYb/KlSgzRHBQzck7NXS/FrLVucaLFKgu
-    5YTe62wJuQrAqV9/dzB6sJpM0VcH2dAj3FFu/DA9a2hEuYK0rkIBt9XS2FrJjlM8
-    Sw0aym3gDEi3D07nLRy7By+NlDwbxyivD+F9F71e1I0h1YYFNzYs8AyDcACjEb5w
-    NyJCftr0of8lTnpZAFGdZP6ByIWIzVzpV5Fo43ct34q0UJxOHzzl4e/AExFINo9b
-    Z+HywhnilXZHUf/T8a/jv86yyE79AgMBAAGjdDByMA4GA1UdDwEB/wQEAwIBBjAP
-    BgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRf24fitV0qncRNKQZx5ZrXRKeGHDAf
-    BgNVHSMEGDAWgBRf24fitV0qncRNKQZx5ZrXRKeGHDAPBgNVHREECDAGggRob21l
-    MA0GCSqGSIb3DQEBCwUAA4IBAQAbVQoHC84lQrAbKOsXttBvhP6sw9bweKnQz+Uw
-    S+NpJsv0O5vYRwiqz9NaR0xoqH38fYp6HROfr+GrioKwlimaNsrJu8ifXFqjTBax
-    WsRDyxyLMcjklHckf+ljJMs62YtstFmqzTPjV8l+3GNx7LvPIbWSyARyhZcpUw6b
-    VpxrAP7InZV1saO19T3z6xjf/G6lR54FNamUBFzLkIaqsTxZFjw+JDI8/cZMS7V+
-    /Xof915XGe1M/YyxGxunu/421ZcGY+XV+W3NNO8X1Dtg5l2OQAoDCkNw+Ubvf5Mj
-    Ihtv7mcx/P0T0Z48BqhkBZtCblt4+QolldJBTTngxRPwaEFo
-    -----END CERTIFICATE-----
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -222,13 +194,11 @@ data:
         type: elasticsearch
         inputs: [log_level]
         endpoints:
-          - https://victorialogs.service.home/insert/elasticsearch/
+          - http://victorialogs.observability.svc:9428/insert/elasticsearch/
         api_version: v8
         compression: gzip
         healthcheck:
           enabled: false
-        tls:
-          ca_file: /etc/vector-ca/home.pem
         # Tell VictoriaLogs which fields carry the message, time, and the
         # low-cardinality stream identity. Everything else lands as fields.
         query:
@@ -282,14 +252,12 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: config, mountPath: /etc/vector, readOnly: true }
-            - { name: ca, mountPath: /etc/vector-ca, readOnly: true }
             - { name: pod-logs, mountPath: /var/log/pods, readOnly: true }
             # Where Vector remembers how far it has read, so a restart neither
             # re-sends nor skips lines.
             - { name: data, mountPath: /var/lib/vector }
       volumes:
         - { name: config, configMap: { name: vector-config } }
-        - { name: ca, configMap: { name: home-ca } }
         - { name: pod-logs, hostPath: { path: /var/log/pods } }
         - name: data
           hostPath: { path: /var/lib/vector, type: DirectoryOrCreate }

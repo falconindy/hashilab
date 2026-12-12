@@ -399,30 +399,8 @@ job "monitoring" {
                 - source_labels: [__meta_consul_node]
                   target_label:  host
 
-            - job_name: victorialogs
-              metrics_path: /metrics
-              consul_sd_configs:
-                - server: consul.service.home:8501
-                  scheme: https
-                  services: [victorialogs]
-              relabel_configs:
-                # Scrape VictoriaLogs' metrics via the sidecar-exposed port.
-                - source_labels: [__meta_consul_service_metadata_vl_metrics_port]
-                  action: keep
-                  regex: (.+)
-                - source_labels: [__address__, __meta_consul_service_metadata_vl_metrics_port]
-                  regex: ([^:]+)(?::\d+)?;(\d+)
-                  replacement: $1:$2
-                  target_label: __address__
-                - source_labels: [__meta_consul_dc]
-                  target_label:  dc
-                - source_labels: [__meta_consul_node]
-                  target_label:  host
-
-            # VictoriaLogs on k3s (k8s/platform/observability/victorialogs.yaml). Beside the Consul
-            # job above, which finds the Nomad copy: until the handoff only that one has a target,
-            # and after it only this one does, so the metrics carry on without a gap in config.
-            # Remove the Consul job once the Nomad job is purged.
+            # VictoriaLogs on k3s (k8s/platform/observability/victorialogs.yaml), found through the
+            # Kubernetes API like kube-state-metrics. It was a Consul service until Phase 4.
             - job_name: k3s-victorialogs
               metrics_path: /metrics
               kubernetes_sd_configs:{{ template "k3s_sd_pod" "observability" }}
