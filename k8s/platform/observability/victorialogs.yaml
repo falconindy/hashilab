@@ -53,7 +53,7 @@ metadata:
     app.kubernetes.io/name: victorialogs
 spec:
   # 0 until the handoff: see the header.
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
