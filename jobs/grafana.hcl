@@ -41,13 +41,18 @@ job "grafana" {
 
         volumes = [
           "/clusterdata/grafana:/var/lib/grafana:rw",
-          "local/victorialogs.yml:/etc/grafana/provisioning/datasources/victorialogs.yml:ro",
+          "local/datasources.yml:/etc/grafana/provisioning/datasources/homelab.yml:ro",
           "local/dashboards.yml:/etc/grafana/provisioning/dashboards/hashilab.yml:ro",
           "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro",
         ]
       }
 
-      # Provision the VictoriaLogs datasource declaratively. Reached over its HTTPS route
+      # Provision two datasources declaratively: Prometheus (`homelab`, below) and VictoriaLogs.
+      # Each is reached over its HTTPS route rather than the Consul mesh, because both are
+      # moving to k3s (K3S_MIGRATION.md, Phase 4), where there is no mesh, and the route name
+      # reaches them wherever they run.
+      #
+      # VictoriaLogs: reached over its HTTPS route
       # (victorialogs.service.home), not the Consul mesh: VictoriaLogs is moving to k3s
       # (K3S_MIGRATION.md, Phase 4), where there is no mesh, and this name reaches it wherever
       # it runs. The route's certificate comes from the home CA, which the host's CA bundle
@@ -57,20 +62,34 @@ job "grafana" {
       template {
         data        = <<-EOF
           apiVersion: 1
-          # Delete any pre-existing VictoriaLogs datasource first so it is recreated
+          # Delete any pre-existing datasource of these names first so it is recreated
           # with the stable uid below. Grafana won't change an existing datasource's
           # uid on update, and provisioned dashboards reference it by uid.
           deleteDatasources:
             - name: VictoriaLogs
               orgId: 1
+            - name: homelab
+              orgId: 1
           datasources:
+            # Made in the UI before this was provisioned, as http://prometheus.virtual.home
+            # (the Consul mesh). Its uid, its default status and httpMethod POST are copied
+            # from the existing row in grafana.db, because 9 of the 32 dashboards name it by
+            # uid and the rest use the default: a different uid would orphan them.
+            - name: homelab
+              type: prometheus
+              uid: ae9s28pq8czr4e
+              access: proxy
+              isDefault: true
+              url: https://prometheus.service.home
+              jsonData:
+                httpMethod: POST
             - name: VictoriaLogs
               type: victoriametrics-logs-datasource
               uid: victorialogs
               access: proxy
               url: https://victorialogs.service.home
         EOF
-        destination = "local/victorialogs.yml"
+        destination = "local/datasources.yml"
       }
 
       # Dashboard provider. Dashboards live as standalone JSON files in the repo
