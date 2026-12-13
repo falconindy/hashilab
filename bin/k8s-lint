@@ -61,14 +61,11 @@ POD_KINDS = {
     "CronJob": lambda spec: spec["jobTemplate"]["spec"]["template"]["spec"],
 }
 PSA_ENFORCE = "pod-security.kubernetes.io/enforce"
-# The Consul freeze. No Service may carry the catalog-sync annotation: the dashboard builds its tiles from
-# IngressRoute annotations now (`lab.home/dashboard`, k8s/README.md), so nothing needs the sync, and it is
-# removed (K3S_MIGRATION.md, Phase 4). Only the sync's own manifest names the annotation, as configuration.
-# Shrink this list; never grow it.
+# The Consul freeze. No manifest may carry the catalog-sync annotation: the dashboard builds its tiles from
+# IngressRoute annotations (`lab.home/dashboard`, k8s/README.md), and the sync itself is gone (K3S_MIGRATION.md,
+# Phase 4). The set is kept, empty, so the check below has one place to name an exception.
 CONSUL_SYNC_ANNOTATION = "consul.hashicorp.com/service-sync"
-CONSUL_SYNC_ALLOWED = {
-    "platform/consul-sync/consul-sync.yaml",
-}
+CONSUL_SYNC_ALLOWED: set[str] = set()
 PRIVILEGED_REASON = "lab.home/privileged-reason"
 # Kinds that have no namespace, so the same name in two units is the same object.
 CLUSTER_KINDS = {

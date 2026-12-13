@@ -17,7 +17,7 @@ replaces a Nomad job:
   the namespace carries the baseline label) and `route.yaml` (the Traefik route).
   Add `pvc`/`secret` files beside them only if the app needs them.
 - `platform/<name>/` is everything the cluster runs for itself: charts (`helmchart.yaml`),
-  the network policy baseline, RBAC, observability, the catalog sync, Headlamp, the
+  the network policy baseline, RBAC, observability, Headlamp, the
   hub bridge. These live in namespaces the baseline leaves alone, and nothing hands
   them off. A unit with one manifest names the file after the unit.
 
@@ -209,22 +209,20 @@ Consul retires after Nomad (K3S_MIGRATION.md, decision 14 and Phase 9b). Until t
 uses it keeps working, and **nothing new is built on it**. What k3s still gets from Consul, so you
 know what you are not extending:
 
-- the **catalog sync** (`platform/consul-sync`): idle now (no Service carries its annotation, the
-  dashboard builds its tiles from IngressRoutes) and removed next (K3S_MIGRATION.md, Phase 4);
 - the **`dns/flip/<name>` keys** in Consul's KV store, which point a name at the k3s Traefik;
 - **DNS**: `.service.home` and `.consul` names reach pods through CoreDNS, which forwards them to
   the LAN resolvers, which ask Consul (`vault.service.home`, and `hub-bridge.service.home` for the
   forwarder sidecar);
 - **Prometheus** (on k3s since Phase 4), which finds the Nomad-side targets (the nodes, Vault, Traefik,
   CoreDNS, the sidecars) through the Consul catalog, anonymously, with `datacenter: global`;
-- **tofu**: the sync's token and the hub bridge's intentions (`tofu/modules/consul/`).
+- **tofu**: the hub bridge's intentions (`tofu/modules/consul/`).
 
 The rules, from now on:
 
 1. **No new Consul tofu**: no new intention, ACL policy or token for a k3s workload.
 2. **No `consul.hashicorp.com/service-sync` annotation.** A tile on the dashboard is an annotation on
    the service's IngressRoute (next section), and a `.service.home` name is a `dns/flip/<name>` key.
-   `bin/k8s-lint` fails on any manifest but the sync's own that carries the annotation.
+   `bin/k8s-lint` fails on any manifest that carries it (the catalog sync was removed in Phase 4).
 3. **No new consumer of Consul DNS.** Address a service on k3s as `<service>.<namespace>.svc`.
    The one sanctioned user is the hub-bridge forwarder (`hub-bridge.service.home`), which ends with
    Phase 7.
@@ -339,21 +337,12 @@ egress:
   - toEntities: [host, remote-node]
     toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
 
-# Talking to the Kubernetes API (an operator or controller), and to Consul on the nodes
-# (HTTPS API 8501, TLS gRPC 8503), as the catalog sync does (platform/consul-sync/consul-sync.yaml):
+# Talking to the Kubernetes API (an operator or controller), as Headlamp and the CloudNativePG operator do:
 egress:
   # `kube-apiserver` is the API servers' addresses, which are the nodes' own: always
   # give it the port, or it also opens every other port on those nodes.
   - toEntities: [kube-apiserver]
     toPorts: [{ ports: [{ port: "6443", protocol: TCP }] }]
-  - toEntities: [host, remote-node]
-    toPorts:
-      [
-        {
-          ports:
-            [{ port: "8501", protocol: TCP }, { port: "8503", protocol: TCP }],
-        },
-      ]
 
 # Egress to ONE external service by NAME (an OIDC provider, an API), as Headlamp does
 # for pocket-id (headlamp/policy.yaml). Two rules, both needed: the DNS rule makes
