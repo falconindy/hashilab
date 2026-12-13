@@ -1,5 +1,6 @@
 # Route for grafana on the internal Traefik: what the `traefik.enable=true` tag on the Nomad job's
-# service did, so the old host is grafana.service.home. That name is flipped to this Traefik
+# service did, so the old host is grafana.service.home (Grafana's own address, its root URL, is the
+# `.i` name below). That name is flipped to this Traefik
 # (`dns/flip/grafana`) at the cutover.
 #
 # `grafana.i.falconindy.com` needs no flip: it arrives through the static wildcard and the front door,

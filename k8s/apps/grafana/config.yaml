@@ -22,8 +22,8 @@ data:
       - name: TeslaMate
         orgId: 1
     datasources:
-      # Both reached over their HTTPS routes, whichever side they run on. The certificates come from
-      # the home CA, which the bundle built by the init container contains (workload.yaml).
+      # Both reached by their in-cluster Service addresses, over plain HTTP: no Traefik hop, no TLS, no
+      # DNS name that has to be flipped (the network policy allows exactly these two Services).
       # uid, default status and httpMethod POST were copied from the row Grafana had before this was
       # provisioned: 9 of the 32 dashboards name it by uid and the rest use the default.
       - name: homelab
@@ -31,14 +31,14 @@ data:
         uid: ae9s28pq8czr4e
         access: proxy
         isDefault: true
-        url: https://prometheus.service.home
+        url: http://prometheus.observability.svc:9090
         jsonData:
           httpMethod: POST
       - name: VictoriaLogs
         type: victoriametrics-logs-datasource
         uid: victorialogs
         access: proxy
-        url: https://victorialogs.service.home
+        url: http://victorialogs.observability.svc:9428
       # TeslaMate's database, read-only, through the hub-bridge forwarder on the pod's own
       # loopback (it was `postgres.virtual.home:80` on the Consul mesh). Phase 7 repoints it at
       # `postgres-rw`. The TeslaMate dashboards refer to it by NAME (no dashboard definition holds

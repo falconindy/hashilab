@@ -10,17 +10,18 @@
 #
 # THE DATABASE IS CARRIED, NOT REBUILT. Single sign-on (the pocket-id client, in `sso_setting`) and the
 # TeslaMate datasource's old password are stored in it, encrypted under Grafana's default `secret_key`.
-# So GF_SERVER_ROOT_URL stays `https://grafana.service.home` (the registered redirect address) and NO
-# `secret_key` is set: changing either breaks login or the stored secrets. SSO moves into this manifest
+# So NO `secret_key` is set (changing it breaks the stored secrets), and GF_SERVER_ROOT_URL is the
+# address the pocket-id client has registered as its redirect (`<root>/login/generic_oauth`): it is
+# `https://grafana.i.falconindy.com` since 2026-12-13, and that redirect address must be registered in
+# pocket-id BEFORE a pod starts with it, or sign-in fails. SSO moves into this manifest
 # in a second step, after the move works (K3S_MIGRATION.md, "Grafana: SSO conversion").
 #
 # What changed from the Nomad job:
-#   - no Consul Connect sidecar: the datasources are reached over their HTTPS routes
-#     (prometheus.service.home, victorialogs.service.home; config.yaml) and Postgres through the
+#   - no Consul Connect sidecar: Prometheus and VictoriaLogs are reached by their in-cluster Service
+#     addresses (config.yaml; the network policy allows exactly those two) and Postgres through the
 #     hub-bridge forwarder on the pod's own loopback, as TeslaMate does.
-#   - the host's CA bundle is rebuilt by an init container (the image's public roots plus the home
-#     CA), because Grafana must verify both the home PKI (the routes) and public certificates
-#     (pocket-id, the plugin download).
+#   - no home CA anywhere: everything Grafana verifies over TLS (pocket-id, the plugin download) has a
+#     publicly trusted certificate, and the in-cluster datasources are plain HTTP.
 #   - GF_SECURITY_ALLOW_EMBEDDING is dropped (decided 2026-12-13: nothing needs Grafana framed).
 #   - GF_LOG_MODE=console: the image's default also writes a file under /var/log, which a read-only
 #     root filesystem forbids.
@@ -86,24 +87,6 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
-      initContainers:
-        # The image's public roots plus the home CA, in one bundle (see the header).
-        - name: ca-bundle
-          image: grafana/grafana:13.4.0
-          command:
-            - sh
-            - -c
-            - cat /etc/ssl/certs/ca-certificates.crt /etc/home-ca/home.pem > /bundle/ca.pem
-          resources:
-            requests: { cpu: 10m, memory: 16Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-            readOnlyRootFilesystem: true
-          volumeMounts:
-            - { name: bundle, mountPath: /bundle }
-            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
       containers:
         - name: grafana
           image: grafana/grafana:13.4.0
@@ -112,7 +95,7 @@ spec:
           env:
             - {
                 name: GF_SERVER_ROOT_URL,
-                value: "https://grafana.service.home",
+                value: "https://grafana.i.falconindy.com",
               }
             - { name: GF_PATHS_DATA, value: /var/lib/grafana }
             - { name: GF_LOG_MODE, value: console }
@@ -122,7 +105,6 @@ spec:
                 value: victoriametrics-logs-datasource,
               }
             - { name: GF_USERS_ALLOW_SIGN_UP, value: "false" }
-            - { name: SSL_CERT_FILE, value: /bundle/ca.pem }
           # TESLAMATE_RO_PASSWORD, delivered by the Vault Secrets Operator (vault.yaml). Optional so
           # a missing secret leaves Grafana up with the TeslaMate panels broken, not down.
           envFrom:
@@ -148,7 +130,6 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /var/lib/grafana }
             - { name: tmp, mountPath: /tmp }
-            - { name: bundle, mountPath: /bundle, readOnly: true }
             - {
                 name: provisioning,
                 mountPath: /etc/grafana/provisioning/datasources/homelab.yml,
@@ -191,10 +172,6 @@ spec:
           persistentVolumeClaim: { claimName: grafana-data }
         - name: tmp
           emptyDir: {}
-        - name: bundle
-          emptyDir: {}
-        - name: home-ca
-          configMap: { name: home-ca }
         - name: provisioning
           configMap: { name: grafana-provisioning }
         - name: hub-forwarder

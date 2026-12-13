@@ -1,7 +1,6 @@
 # grafana as a kustomize unit (K3S_MIGRATION.md, Phase 4), because it consumes the hub-bridge base
-# (the `hub-forwarder` ConfigMap and the policy that lets its pods reach the bridge ports) and the
-# home-ca base (the `home-ca` ConfigMap). This is what Flux applies for the unit; `kubectl kustomize
-# k8s/apps/grafana` renders it.
+# (the `hub-forwarder` ConfigMap and the policy that lets its pods reach the bridge ports). This is
+# what Flux applies for the unit; `kubectl kustomize k8s/apps/grafana` renders it.
 #
 # Every file in this directory is listed, because Flux applies only what a kustomization lists
 # (bin/k8s-lint fails on one that is missing).
@@ -10,7 +9,6 @@ kind: Kustomization
 namespace: grafana
 resources:
   - ../../platform/hub-bridge
-  - ../../platform/home-ca
   - workload.yaml
   - config.yaml
   - vault.yaml

@@ -3,9 +3,9 @@
 # ports):
 #
 #   in:  the k3s Traefik, on Grafana's port, and nothing else.
-#   out: DNS; the Prometheus and VictoriaLogs routes (the Traefik's virtual IP, and the pods behind
-#        it, since Cilium may judge either); and the internet on 443 only: pocket-id (id.falconindy.com,
-#        single sign-on) and the plugin download.
+#   out: DNS; Prometheus (9090) and VictoriaLogs (9428) in the observability namespace, which are
+#        the datasources; and the internet on 443 only: pocket-id (id.falconindy.com, single sign-on)
+#        and the plugin download. (Postgres is the hub-bridge base's own rule.)
 #
 # Apply this BEFORE the namespace is labelled; `kubectl apply -k` is safe only because the Deployment
 # is at replicas 0 (no pod exists to be denied in the gap).
@@ -34,15 +34,21 @@ spec:
       toPorts:
         - ports:
             - { port: "53", protocol: ANY }
-    # prometheus.service.home and victorialogs.service.home: the internal Traefik.
+    # The two datasources, by their in-cluster Services.
     - toEndpoints:
         - matchLabels:
-            "k8s:io.kubernetes.pod.namespace": traefik
-            "k8s:app.kubernetes.io/name": traefik
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
       toPorts:
         - ports:
-            - { port: "8443", protocol: TCP }
-            - { port: "443", protocol: TCP }
+            - { port: "9090", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": victorialogs
+      toPorts:
+        - ports:
+            - { port: "9428", protocol: TCP }
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
