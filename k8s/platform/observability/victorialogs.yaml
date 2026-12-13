@@ -99,11 +99,19 @@ spec:
         - name: data
           persistentVolumeClaim: { claimName: victorialogs-data }
 ---
+# A dashboard tile. The homelab dashboard builds its tiles from the Consul catalog (services tagged
+# `traefik.enable=true`), and this service had one while it ran on Nomad, so the catalog sync registers
+# the Service again. The Consul freeze allows that only where a tile is still needed
+# (bin/k8s-lint's CONSUL_SYNC_ALLOWED, K3S_MIGRATION.md Phase 4); it goes when the dashboard's feed is
+# generated from Kubernetes instead.
 apiVersion: v1
 kind: Service
 metadata:
   name: victorialogs
   namespace: observability
+  annotations:
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
 spec:
   selector:
     app.kubernetes.io/name: victorialogs
