@@ -1,0 +1,27 @@
+# Route for grafana on the internal Traefik: what the `traefik.enable=true` tag on the Nomad job's
+# service did, so the old host is grafana.service.home. That name is flipped to this Traefik
+# (`dns/flip/grafana`) at the cutover.
+#
+# `grafana.i.falconindy.com` is NOT here yet: it is served by the front-door pass-through to the Nomad
+# Traefik (platform/front-door/routes/grafana.yaml) until the cutover, and two routes may not claim one
+# host (bin/k8s-lint). THE CUTOVER MUST INCLUDE a commit that adds `|| Host(`grafana.i.falconindy.com`)`
+# here and deletes that pass-through, or the .i name answers 404 once the Nomad job is gone (it did for
+# Prometheus and VictoriaLogs).
+#
+# The access gate is the entrypoint's `internal-only` allow-list, which applies to every route on this
+# Traefik (platform/traefik-internal/helmchart.yaml).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: grafana
+  namespace: grafana
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`grafana.service.home`)
+      kind: Rule
+      services:
+        - name: grafana
+          port: 3000
+  tls: {}

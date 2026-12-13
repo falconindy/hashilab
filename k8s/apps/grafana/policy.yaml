@@ -1,0 +1,56 @@
+# Network policy for grafana (K3S_MIGRATION.md, Phase 4). Everything not allowed here is denied by the
+# namespace's `lab.home/network-policy: baseline` label (and the hub-bridge base adds the bridge
+# ports):
+#
+#   in:  the k3s Traefik, on Grafana's port, and nothing else.
+#   out: DNS; the Prometheus and VictoriaLogs routes (the Traefik's virtual IP, and the pods behind
+#        it, since Cilium may judge either); and the internet on 443 only: pocket-id (id.falconindy.com,
+#        single sign-on) and the plugin download.
+#
+# Apply this BEFORE the namespace is labelled; `kubectl apply -k` is safe only because the Deployment
+# is at replicas 0 (no pod exists to be denied in the gap).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: grafana
+  namespace: grafana
+spec:
+  endpointSelector:
+    matchLabels:
+      app: grafana
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "3000", protocol: TCP }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+    # prometheus.service.home and victorialogs.service.home: the internal Traefik.
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "8443", protocol: TCP }
+            - { port: "443", protocol: TCP }
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }

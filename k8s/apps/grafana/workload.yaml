@@ -1,0 +1,224 @@
+# Grafana on k3s (K3S_MIGRATION.md, Phase 4): a port of jobs/grafana.hcl, whose state is one
+# directory on the NAS share, `/clusterdata/grafana` (the 6 MB `grafana.db` that holds the
+# dashboards, the users and the single sign-on settings, and 884 MB of downloaded plugins).
+#
+# ONE WRITER. Two Grafanas on one SQLite file would corrupt it, so the Deployment is committed at
+# `replicas: 0` until its handoff, and `bin/k8s-handoff` stops and verifies the Nomad job gone before
+# scaling this to 1 and committing the 1:
+#   bin/k8s-handoff to-k3s grafana grafana/grafana --snapshot
+# `Recreate` for the same reason.
+#
+# THE DATABASE IS CARRIED, NOT REBUILT. Single sign-on (the pocket-id client, in `sso_setting`) and the
+# TeslaMate datasource's old password are stored in it, encrypted under Grafana's default `secret_key`.
+# So GF_SERVER_ROOT_URL stays `https://grafana.service.home` (the registered redirect address) and NO
+# `secret_key` is set: changing either breaks login or the stored secrets. SSO moves into this manifest
+# in a second step, after the move works (K3S_MIGRATION.md, "Grafana: SSO conversion").
+#
+# What changed from the Nomad job:
+#   - no Consul Connect sidecar: the datasources are reached over their HTTPS routes
+#     (prometheus.service.home, victorialogs.service.home; config.yaml) and Postgres through the
+#     hub-bridge forwarder on the pod's own loopback, as TeslaMate does.
+#   - the host's CA bundle is rebuilt by an init container (the image's public roots plus the home
+#     CA), because Grafana must verify both the home PKI (the routes) and public certificates
+#     (pocket-id, the plugin download).
+#   - GF_SECURITY_ALLOW_EMBEDDING is dropped (decided 2026-12-13: nothing needs Grafana framed).
+#   - GF_LOG_MODE=console: the image's default also writes a file under /var/log, which a read-only
+#     root filesystem forbids.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: grafana
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what Grafana may do is in policy.yaml
+    # (plus the hub-bridge base's own policy for the bridge ports).
+    lab.home/network-policy: baseline
+    # Pod Security: every container runs non-root, drops everything and sets a seccomp profile.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: grafana-data
+spec:
+  capacity: { storage: 5Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: grafana, name: grafana-data }
+  hostPath: { path: /clusterdata/grafana, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+  namespace: grafana
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: grafana-data
+  resources: { requests: { storage: 5Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: grafana
+spec:
+  # 0 until the handoff: see the header.
+  replicas: 0
+  strategy:
+    type: Recreate
+    # Clears the defaulted rollingUpdate block on a Deployment that already exists (the API
+    # refuses Recreate while it is present). Harmless on a fresh create.
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The data directory on the share is owned by 1000:1000 (what the Nomad job ran as).
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # The image's public roots plus the home CA, in one bundle (see the header).
+        - name: ca-bundle
+          image: grafana/grafana:13.4.0
+          command:
+            - sh
+            - -c
+            - cat /etc/ssl/certs/ca-certificates.crt /etc/home-ca/home.pem > /bundle/ca.pem
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: bundle, mountPath: /bundle }
+            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.4.0
+          ports:
+            - { name: http, containerPort: 3000 }
+          env:
+            - {
+                name: GF_SERVER_ROOT_URL,
+                value: "https://grafana.service.home",
+              }
+            - { name: GF_PATHS_DATA, value: /var/lib/grafana }
+            - { name: GF_LOG_MODE, value: console }
+            - { name: GF_AUTH_BASIC_ENABLED, value: "false" }
+            - {
+                name: GF_PLUGINS_PREINSTALL,
+                value: victoriametrics-logs-datasource,
+              }
+            - { name: GF_USERS_ALLOW_SIGN_UP, value: "false" }
+            - { name: SSL_CERT_FILE, value: /bundle/ca.pem }
+          # TESLAMATE_RO_PASSWORD, delivered by the Vault Secrets Operator (vault.yaml). Optional so
+          # a missing secret leaves Grafana up with the TeslaMate panels broken, not down.
+          envFrom:
+            - secretRef: { name: grafana, optional: true }
+          startupProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+            - { name: bundle, mountPath: /bundle, readOnly: true }
+            - {
+                name: provisioning,
+                mountPath: /etc/grafana/provisioning/datasources/homelab.yml,
+                subPath: datasources.yml,
+                readOnly: true,
+              }
+            - {
+                name: provisioning,
+                mountPath: /etc/grafana/provisioning/dashboards/hashilab.yml,
+                subPath: dashboards.yml,
+                readOnly: true,
+              }
+        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on the pod's
+        # loopback (5432 for Postgres) and speaks TLS to the bridge, so the TeslaMate datasource is
+        # `localhost:5432`. Roll the pod when forwarder.cfg changes.
+        - name: hub-forwarder
+          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 99 # the image's `haproxy` user
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - {
+                name: hub-forwarder,
+                mountPath: /usr/local/etc/haproxy,
+                readOnly: true,
+              }
+            - {
+                name: hub-forwarder-ca,
+                mountPath: /etc/hub-bridge,
+                readOnly: true,
+              }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: grafana-data }
+        - name: tmp
+          emptyDir: {}
+        - name: bundle
+          emptyDir: {}
+        - name: home-ca
+          configMap: { name: home-ca }
+        - name: provisioning
+          configMap: { name: grafana-provisioning }
+        - name: hub-forwarder
+          configMap:
+            name: hub-forwarder
+            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
+        - name: hub-forwarder-ca
+          configMap:
+            name: hub-forwarder
+            items: [{ key: home.pem, path: home.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: grafana
+  annotations:
+    # A dashboard tile: the same tag the Nomad job's service carries. The Consul freeze allows the
+    # sync annotation only where a tile is still needed (bin/k8s-lint's CONSUL_SYNC_ALLOWED); it goes
+    # when the dashboard's feed is generated from Kubernetes (K3S_MIGRATION.md, Phase 4).
+    consul.hashicorp.com/service-sync: "true"
+    consul.hashicorp.com/service-tags: "traefik.enable=true"
+spec:
+  selector:
+    app: grafana
+  ports:
+    - { name: http, port: 3000, targetPort: http }

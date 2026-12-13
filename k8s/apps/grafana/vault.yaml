@@ -1,0 +1,54 @@
+# Grafana's secrets, from Vault (K3S_MIGRATION.md, Phase 4; k8s/README.md, "Secrets from Vault").
+# The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/default/<its
+# namespace>, so the secret is kv/default/grafana and nothing changes in tofu.
+#
+# THE KEY DOES NOT EXIST YET. Before the handoff, put a NEW password for the TeslaMate datasource's
+# role in Vault and set the same one on the role in Postgres (both yours; the old password exists only
+# encrypted inside grafana.db):
+#   vault kv put kv/default/grafana teslamate_readonly_password=...
+# Until the key exists the operator creates no Secret, and the pod starts anyway (the Secret is
+# optional in workload.yaml) with the TeslaMate panels broken. Check `kubectl -n grafana get secret
+# grafana` BEFORE the handoff.
+#
+# Passed through UNCHANGED (no `trim`), and only the one variable (not the raw response, and not the
+# source key under its lowercase name).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: grafana
+  namespace: grafana
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: grafana
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: grafana
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: grafana
+  namespace: grafana
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/grafana
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: grafana
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        TESLAMATE_RO_PASSWORD:
+          text: '{{ get .Secrets "teslamate_readonly_password" }}'

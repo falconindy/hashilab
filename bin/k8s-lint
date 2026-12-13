@@ -85,6 +85,8 @@ CONSUL_SYNC_ALLOWED = {
     # Added for the dashboard tile they had on Nomad (Phase 4); both go with the dashboard's Consul feed.
     "platform/observability/prometheus.yaml",
     "platform/observability/victorialogs.yaml",
+    # Grafana had a tile on Nomad too (Phase 4); it goes with the dashboard's Consul feed.
+    "apps/grafana/workload.yaml",
 }
 PRIVILEGED_REASON = "lab.home/privileged-reason"
 # Kinds that have no namespace, so the same name in two units is the same object.

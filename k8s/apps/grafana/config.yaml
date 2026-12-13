@@ -1,0 +1,76 @@
+# Grafana's provisioning (K3S_MIGRATION.md, Phase 4): the datasources and the dashboard provider,
+# from jobs/grafana.hcl. Everything else Grafana is configured with (the users, the dashboards made in
+# the UI, single sign-on) is in grafana.db on the share.
+#
+# Roll the pod to pick up a change here: Grafana reads provisioning at startup.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+  namespace: grafana
+data:
+  datasources.yml: |
+    apiVersion: 1
+    # Delete any pre-existing datasource of these names first so it is recreated with the stable
+    # uid below. Grafana won't change an existing datasource's uid on update, and dashboards
+    # reference them by uid or by name.
+    deleteDatasources:
+      - name: homelab
+        orgId: 1
+      - name: VictoriaLogs
+        orgId: 1
+      - name: TeslaMate
+        orgId: 1
+    datasources:
+      # Both reached over their HTTPS routes, whichever side they run on. The certificates come from
+      # the home CA, which the bundle built by the init container contains (workload.yaml).
+      # uid, default status and httpMethod POST were copied from the row Grafana had before this was
+      # provisioned: 9 of the 32 dashboards name it by uid and the rest use the default.
+      - name: homelab
+        type: prometheus
+        uid: ae9s28pq8czr4e
+        access: proxy
+        isDefault: true
+        url: https://prometheus.service.home
+        jsonData:
+          httpMethod: POST
+      - name: VictoriaLogs
+        type: victoriametrics-logs-datasource
+        uid: victorialogs
+        access: proxy
+        url: https://victorialogs.service.home
+      # TeslaMate's database, read-only, through the hub-bridge forwarder on the pod's own
+      # loopback (it was `postgres.virtual.home:80` on the Consul mesh). Phase 7 repoints it at
+      # `postgres-rw`. The TeslaMate dashboards refer to it by NAME (no dashboard definition holds
+      # its uid), so the name must not change; the uid and the settings are the old row's.
+      # The password is a NEW one (the old exists only encrypted inside grafana.db), from
+      # Vault through the Vault Secrets Operator (vault.yaml).
+      - name: TeslaMate
+        type: grafana-postgresql-datasource
+        uid: ce9sa4fukqcxsc
+        access: proxy
+        url: localhost:5432
+        user: teslamate-readonly
+        jsonData:
+          database: teslamate
+          sslmode: disable
+          postgresVersion: 1500
+          maxOpenConns: 100
+          maxIdleConns: 100
+          maxIdleConnsAuto: true
+          connMaxLifetime: 14400
+        secureJsonData:
+          password: $__env{TESLAMATE_RO_PASSWORD}
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      # Dashboards live as standalone JSON in the repo (grafana/dashboards/*.json) and are rsynced to
+      # /clusterdata/grafana/dashboards by bin/deploy-grafana-dashboards. Grafana polls the folder
+      # and hot-reloads changes, so editing one needs no redeploy.
+      - name: hashilab
+        type: file
+        allowUiUpdates: true
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+          foldersFromFilesStructure: true
