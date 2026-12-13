@@ -116,7 +116,7 @@ spec:
               readOnly: true
         # The read-only API proxy: loopback only, one list path, nothing else (see the header).
         - name: k8s-proxy
-          image: registry.k8s.io/kubectl:v1.36.8
+          image: registry.k8s.io/kubectl:v1.37.4
           args:
             - proxy
             - --address=127.0.0.1
