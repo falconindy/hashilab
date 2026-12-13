@@ -10,7 +10,7 @@
 # caches and transcodes, none of which must survive a restart).
 #
 # The Service answers on port 80 and forwards to 8096, because port 80 is what Sonarr and Radarr
-# have stored for their notification. bin/media-hosts repoints their stored name,
+# have stored for their notification. bin/media-hosts (since deleted) repointed their stored name,
 # jellyfin.virtual.home, at jellyfin.media.svc.cluster.local in the cutover window. Its route also
 # answers plain HTTP, for the TVs without the home CA (routes.yaml).
 apiVersion: apps/v1

@@ -7,7 +7,7 @@
 # it, so there is no inbound-peer Service and no ingress rule for it. Downloads still work.
 #
 # The Service answers on port 80 and forwards to the web UI's 8112, because port 80 is what Sonarr
-# and Radarr have stored for their download client. bin/media-hosts repoints their stored name,
+# and Radarr have stored for their download client. bin/media-hosts (since deleted) repointed their stored name,
 # deluge.virtual.home, at deluge.media.svc.cluster.local in the cutover window.
 apiVersion: apps/v1
 kind: Deployment

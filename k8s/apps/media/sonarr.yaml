@@ -2,7 +2,7 @@
 # Same image, one replica, PUID/PGID 911, the shared /media volume (so an import makes a
 # hardlink, not a copy) and its config directory. It reaches deluge, jackett and jellyfin by the
 # names it has stored in its own database, deluge.virtual.home and the like (Consul Connect
-# addresses, on port 80), which mean nothing on k3s: bin/media-hosts repoints those three rows at
+# addresses, on port 80), which mean nothing on k3s: bin/media-hosts (since deleted) repointed those three rows at
 # the Services in this namespace (deluge.media.svc.cluster.local and so on) in the cutover window,
 # and reverses it for a rollback. The Services keep port 80 so no port is edited.
 #

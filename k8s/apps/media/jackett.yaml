@@ -4,8 +4,8 @@
 #
 # The Service answers on port 80 and forwards to the app's 9117, because port 80 is what Sonarr and
 # Radarr have stored for it. Their stored name, jackett.virtual.home (a Consul Connect address that
-# means nothing here), is repointed at jackett.media.svc.cluster.local by bin/media-hosts in the
-# cutover window. Network policy is in policy.yaml.
+# means nothing here), was repointed at jackett.media.svc.cluster.local by bin/media-hosts (since deleted) in
+# the cutover window. Network policy is in policy.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
