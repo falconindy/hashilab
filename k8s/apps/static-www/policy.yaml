@@ -1,7 +1,8 @@
 # Network policy for static-www (K3S_MIGRATION.md, item 0.11): the one thing this app
 # needs is to be reached by the k3s Traefik. Together with the namespace's
 # `lab.home/network-policy: baseline` label (k8s/apps/static-www/workload.yaml), everything
-# else is denied, both ways: it makes no outbound connections at all.
+# else is denied, both ways. The one outbound connection is the read-only API proxy sidecar's, to the
+# API server on 6443 (the entity is the nodes' own addresses on EVERY port unless limited).
 #
 # It is the equivalent of the Consul intention `traefik -> static-www`. Apply this
 # BEFORE labelling the namespace, so there is never a moment where the baseline
@@ -24,3 +25,8 @@ spec:
       toPorts:
         - ports:
             - { port: "8080", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }

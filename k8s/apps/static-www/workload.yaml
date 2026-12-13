@@ -2,6 +2,17 @@
 # share. A port of the Nomad job static-www, which was retired on 2026-12-10 once this one
 # served the dashboard at https://i.falconindy.com (see route.yaml); its file is in git history.
 #
+# A READ-ONLY KUBERNETES API PROXY rides in this pod (K3S_MIGRATION.md, Phase 4, "Dashboard feed"): the
+# dashboard builds its tiles from the cluster's IngressRoutes (their hosts and `lab.home/dashboard*`
+# annotations), and the API server cannot be called from a browser (401 without credentials, a
+# certificate no browser trusts, no CORS headers). So a `kubectl proxy` sidecar listens on LOOPBACK,
+# accepts only the IngressRoute list path, and runs as a ServiceAccount that can only LIST IngressRoutes
+# (rbac.yaml: that is the real boundary). nginx forwards GET /k8s/... to it, so the browser calls the
+# origin it loaded the page from. The ServiceAccount token is projected into the sidecar ONLY.
+# Deliberately not Services or Deployments: their lists carry every pod template (images, arguments,
+# environment, volumes), and the page needs none of it (a tile's workload is named by convention or by
+# an annotation, and its health comes from Prometheus).
+#
 # Apply (k3s has no kubeconfig on the controller yet, so pipe it to a server):
 #   ssh nomad0.node.home k3s kubectl apply -f - < k8s/apps/static-www/workload.yaml
 apiVersion: v1
@@ -32,6 +43,16 @@ data:
             root /srv/www/homelabdash;
             index index.html;
         }
+
+        # The read-only API proxy (see the header of workload.yaml). GET only; the sidecar refuses
+        # every path but the IngressRoute list. `Host: localhost` is what kubectl proxy accepts.
+        location /k8s/ {
+            limit_except GET { deny all; }
+            proxy_pass http://127.0.0.1:8001/;
+            proxy_set_header Host localhost;
+            proxy_read_timeout 15s;
+            add_header Cache-Control "no-store" always;
+        }
     }
 ---
 apiVersion: apps/v1
@@ -49,7 +70,8 @@ spec:
       labels:
         app: static-www
     spec:
-      # Nothing here talks to the API.
+      # The token is NOT mounted pod-wide: only the sidecar gets one, by the projected volume below.
+      serviceAccountName: static-www
       automountServiceAccountToken: false
       containers:
         - name: server
@@ -92,7 +114,51 @@ spec:
             - name: www
               mountPath: /srv/www
               readOnly: true
+        # The read-only API proxy: loopback only, one list path, nothing else (see the header).
+        - name: k8s-proxy
+          image: registry.k8s.io/kubectl:v1.36.8
+          args:
+            - proxy
+            - --address=127.0.0.1
+            - --port=8001
+            - --accept-hosts=^localhost$
+            - --accept-paths=^/apis/traefik\.io/v1alpha1/ingressroutes$
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 96Mi
+          volumeMounts:
+            - name: k8s-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
       volumes:
+        # What an automounted ServiceAccount token is made of (token, CA, namespace), projected by hand
+        # so that only the sidecar sees it.
+        - name: k8s-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - { key: ca.crt, path: ca.crt }
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef: { fieldPath: metadata.namespace }
         - name: nginx-conf
           configMap:
             name: nginx-conf

@@ -1,0 +1,35 @@
+# What the dashboard's read-only API proxy may do (K3S_MIGRATION.md, Phase 4, "Dashboard feed"): LIST
+# IngressRoutes, and nothing else. This is the security boundary of the `k8s-proxy` sidecar in
+# workload.yaml: the proxy has only the token it is given. The hosts, names and annotations of the
+# IngressRoutes are readable by anyone who can load the dashboard (the same people who could read the
+# Consul catalog it replaces); they hold no secrets. Services, Deployments, Pods, Secrets, ConfigMaps and
+# everything else are not granted.
+#
+# Cluster-wide, because a list across namespaces is what builds the tiles.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: static-www
+  namespace: static-www
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: static-www-dashboard-read
+rules:
+  - apiGroups: [traefik.io]
+    resources: [ingressroutes]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: static-www-dashboard-read
+subjects:
+  - kind: ServiceAccount
+    name: static-www
+    namespace: static-www
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: static-www-dashboard-read
