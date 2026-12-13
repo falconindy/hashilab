@@ -1,7 +1,7 @@
 # Network policy for omada-exporter (K3S_MIGRATION.md, item 0.11). Everything not allowed
 # here is denied by the namespace's `lab.home/network-policy: baseline` label:
 #
-#   in:  Prometheus, on the metrics port. A Nomad container (Prometheus) is `world` to
+#   in:  Prometheus (Nomad: `world`; k3s: a pod, named below), on the metrics port. A Nomad container is `world` to
 #        Cilium, and a node is `host` or `remote-node` (k8s/README.md, "How Cilium
 #        classifies traffic"), so the rule names all three, on the metrics port only.
 #   out: the Omada controller on the bastion, BY NAME, on its HTTPS port and nothing else.
@@ -22,6 +22,15 @@ spec:
       app: omada-exporter
   ingress:
     - fromEntities: [host, remote-node, world]
+      toPorts:
+        - ports:
+            - { port: "9202", protocol: TCP }
+    # The Prometheus on k3s (platform/observability/prometheus.yaml), a pod rather than a
+    # Nomad container, so it is an endpoint, not `world`.
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
       toPorts:
         - ports:
             - { port: "9202", protocol: TCP }
