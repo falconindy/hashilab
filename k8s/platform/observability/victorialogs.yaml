@@ -113,7 +113,8 @@ spec:
 # What the Nomad service's `traefik.enable=true` tag did: answer victorialogs.service.home on the
 # internal Traefik. The name keeps pointing at the Nomad Traefik until it is flipped at the
 # handoff (`consul kv put dns/flip/victorialogs ...`); until then this route is unreachable and
-# harmless.
+# harmless. The `.i.falconindy.com` name needs no flip (the static wildcard); it replaces the
+# front-door pass-through to the Nomad Traefik, deleted with this.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -123,7 +124,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`victorialogs.service.home`)
+    - match: Host(`victorialogs.service.home`) || Host(`victorialogs.i.falconindy.com`)
       kind: Rule
       services:
         - name: victorialogs
