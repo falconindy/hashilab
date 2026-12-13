@@ -65,7 +65,7 @@ metadata:
   namespace: grafana
 spec:
   # 0 until the handoff: see the header.
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
     # Clears the defaulted rollingUpdate block on a Deployment that already exists (the API
