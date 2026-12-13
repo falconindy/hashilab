@@ -1,4 +1,4 @@
-# teslamate (a datalogger for a Tesla) on Kubernetes: a port of jobs/teslamate.hcl
+# teslamate (a datalogger for a Tesla) on Kubernetes: a port of jobs/teslamate.hcl (since deleted)
 # (K3S_MIGRATION.md, Phase 3). It is the first consumer of BOTH hub-bridge legs that carry
 # real data: the database (Postgres) and MQTT. Both are still on Nomad, and the pod reaches
 # them through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they are

@@ -13,7 +13,7 @@
 # RTL2838, USB 0bda:2838) that rtl_433 reads. It is selected by USB vendor and product, not by
 # its /dev/bus/usb/<bus>/<device> number, so it survives being re-plugged into a new port, and
 # nothing else on the host's USB bus (the Intel Bluetooth adapter, the hubs) reaches the pod.
-# jobs/rtl433.hcl, by contrast, handed its container the whole /dev/bus/usb tree.
+# The old jobs/rtl433.hcl (since deleted), by contrast, handed its container the whole /dev/bus/usb tree.
 #
 # Why not the lighter routes: a hostPath mount of the device node does not work (the container's
 # device cgroup still denies opening it) without `privileged: true`; and containerd does not

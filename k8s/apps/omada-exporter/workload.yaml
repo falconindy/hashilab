@@ -1,5 +1,5 @@
 # omada-exporter (Prometheus metrics for the Omada controller) on Kubernetes: a port of
-# jobs/omada-exporter.hcl (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it
+# jobs/omada-exporter.hcl (since deleted) (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it
 # only talks to the Omada controller on the bastion (which stays there) and is scraped by
 # Prometheus.
 #

@@ -1,5 +1,5 @@
 # esphome (a framework and dashboard for building firmware for ESP microcontrollers) on
-# Kubernetes: a port of jobs/esphome.hcl (K3S_MIGRATION.md, Phase 3). It does not use the hub
+# Kubernetes: a port of jobs/esphome.hcl (since deleted) (K3S_MIGRATION.md, Phase 3). It does not use the hub
 # bridge. Home Assistant reaches the devices itself; this dashboard compiles firmware and
 # pushes it to them over the network (OTA), and checks which are online.
 #
@@ -9,7 +9,7 @@
 # runs, so the Nomad copy had to be stopped and verified gone first. bin/k8s-handoff did that:
 #   bin/k8s-handoff to-k3s esphome esphome/esphome
 #
-# HOST NETWORK. jobs/esphome.hcl runs with `network_mode = "host"`, and so does this
+# HOST NETWORK. The old jobs/esphome.hcl ran with `network_mode = "host"`, and so does this
 # (`hostNetwork: true`), for parity: the plan lists the device VLAN and mDNS as the reasons.
 # What is verified: the devices sit on the local-only device VLAN (10.0.20.0/24), no node has a
 # leg on it (all three reach it through the gateway at 10.0.100.1), and an OTA upload is a
@@ -50,7 +50,7 @@ metadata:
   annotations:
     lab.home/privileged-reason: >-
       hostNetwork: the dashboard reaches ESPHome devices on the local-only device VLAN
-      from the node's own network, as jobs/esphome.hcl did with network_mode host.
+      from the node's own network, as the old jobs/esphome.hcl did with network_mode host.
 ---
 apiVersion: apps/v1
 kind: Deployment

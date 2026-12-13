@@ -1,4 +1,4 @@
-# jellyfin (media server) on Kubernetes: a port of jobs/jellyfin.hcl (K3S_MIGRATION.md, Phase 2).
+# jellyfin (media server) on Kubernetes: a port of jobs/jellyfin.hcl (since deleted) (K3S_MIGRATION.md, Phase 2).
 # Same image, one replica, the config directory and the shared /media volume, and the iGPU through
 # Intel's device plugin (platform/intel-gpu-plugin): the pod asks for gpu.intel.com/i915 and gets
 # /dev/dri with no hostPath and no privilege. The spike ran QSV and VAAPI hardware encodes this

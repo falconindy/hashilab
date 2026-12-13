@@ -1,4 +1,4 @@
-# jackett (indexer proxy) on Kubernetes: a port of jobs/jackett.hcl (K3S_MIGRATION.md, Phase 2).
+# jackett (indexer proxy) on Kubernetes: a port of jobs/jackett.hcl (since deleted) (K3S_MIGRATION.md, Phase 2).
 # Same image, one replica, PUID/PGID 1000 (its config directory is owned by uid 1000, unlike the
 # other four, which are 911), and the health path the Nomad check used. No media mount.
 #

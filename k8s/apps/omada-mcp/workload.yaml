@@ -1,5 +1,5 @@
 # omada-mcp (an MCP server for the Omada controller, over HTTP) on Kubernetes: a port of
-# jobs/omada-mcp.hcl (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it only
+# jobs/omada-mcp.hcl (since deleted) (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it only
 # talks to the Omada controller on the bastion (which stays there).
 #
 # The Deployment is committed at `replicas: 1` because it is running and git states what

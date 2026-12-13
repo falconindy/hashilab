@@ -1,5 +1,5 @@
 # rtl433 (decodes 433 MHz sensor transmissions from an RTL-SDR dongle and publishes them to
-# MQTT, where Home Assistant and maramon read them) on Kubernetes: a port of jobs/rtl433.hcl
+# MQTT, where Home Assistant and maramon read them) on Kubernetes: a port of jobs/rtl433.hcl (since deleted)
 # (K3S_MIGRATION.md, Phase 3). It consumes the hub bridge's MQTT leg: Mosquitto is still on
 # Nomad, and the pod reaches it through the forwarder sidecar, so the config says `localhost`.
 #

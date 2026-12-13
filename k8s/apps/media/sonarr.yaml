@@ -1,4 +1,4 @@
-# sonarr (TV series manager) on Kubernetes: a port of jobs/sonarr.hcl (K3S_MIGRATION.md, Phase 2).
+# sonarr (TV series manager) on Kubernetes: a port of jobs/sonarr.hcl (since deleted) (K3S_MIGRATION.md, Phase 2).
 # Same image, one replica, PUID/PGID 911, the shared /media volume (so an import makes a
 # hardlink, not a copy) and its config directory. It reaches deluge, jackett and jellyfin by the
 # names it has stored in its own database, deluge.virtual.home and the like (Consul Connect

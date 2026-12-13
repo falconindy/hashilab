@@ -1,4 +1,4 @@
-# deluge (torrent client) on Kubernetes: a port of jobs/deluge.hcl (K3S_MIGRATION.md, Phase 2).
+# deluge (torrent client) on Kubernetes: a port of jobs/deluge.hcl (since deleted) (K3S_MIGRATION.md, Phase 2).
 # Same image (the amd64 tag, which Renovate keys on), one replica, PUID/PGID 911, and the shared
 # /media volume so a download and its hardlink in the library stay one filesystem.
 #

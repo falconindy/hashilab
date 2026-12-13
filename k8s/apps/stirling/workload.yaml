@@ -1,4 +1,4 @@
-# stirling (Stirling-PDF) on Kubernetes: a port of jobs/stirling.hcl (K3S_MIGRATION.md,
+# stirling (Stirling-PDF) on Kubernetes: a port of jobs/stirling.hcl (since deleted) (K3S_MIGRATION.md,
 # Phase 1). The Deployment is committed at `replicas: 1` because it is running and git
 # states what runs. Until its handoff it was committed at 0: its state lives on the NFS
 # share, so it must never run on both schedulers, and bin/k8s-handoff started it (after

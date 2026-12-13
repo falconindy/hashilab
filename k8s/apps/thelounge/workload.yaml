@@ -1,4 +1,4 @@
-# thelounge (a web IRC client) on Kubernetes: a port of jobs/thelounge.hcl
+# thelounge (a web IRC client) on Kubernetes: a port of jobs/thelounge.hcl (since deleted)
 # (K3S_MIGRATION.md, Phase 1). The Deployment is committed at `replicas: 1` because it is
 # running and git states what runs. Until its handoff it was committed at 0: its state
 # (configuration, users and message history) lives on the NFS share, and it holds live IRC
