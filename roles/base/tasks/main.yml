@@ -92,7 +92,7 @@
 # (K3S_MIGRATION.md, risk register: disk endurance). Declared per host group in inventory
 # (`base_smart_devices`, e.g. ["/dev/sda"]), so hosts without such a drive, the bastion, skip
 # all of it. A timer runs /usr/local/bin/smart-textfile, which writes smart.prom into
-# node-exporter's textfile directory (created above); the alerts are in jobs/monitoring.hcl.
+# node-exporter's textfile directory (created above); the alerts are in k8s/platform/observability/prometheus.yaml.
 - name: Publish SMART data to node-exporter
   when: base_smart_devices is defined
   block:

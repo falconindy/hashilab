@@ -252,7 +252,7 @@ const CERT_MANAGER_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;
 
 const CERT_TYPES = [
   {
-    // Probed (jobs/monitoring.hcl's tls-expiration-consul job), not read from the agent's
+    // Probed (prometheus.yaml's tls-expiration-consul job), not read from the agent's
     // metrics: those need a Consul token, which a Prometheus on k3s will not have.
     key: "consul",
     label: "Consul",
@@ -266,7 +266,7 @@ const CERT_TYPES = [
     warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
   },
   {
-    // Probed (jobs/monitoring.hcl's tls-expiration job) rather than
+    // Probed (prometheus.yaml's tls-expiration job) rather than
     // file-watched, so this is the cert Vault is actually serving -- a
     // vault-agent render whose `systemctl reload vault` didn't take still
     // shows up here as the old cert.
@@ -403,7 +403,7 @@ async function loadInfra() {
         seconds: Number(r.value[1]),
       }));
     } else if (type.probeJob) {
-      // The tls-expiration job (jobs/monitoring.hcl) labels each target
+      // The tls-expiration job (prometheus.yaml) labels each target
       // with its Consul node as `host`; instance (ip:port) is the fallback.
       rows = probeCerts
         .filter((r) => r.metric.job === type.probeJob)
@@ -425,7 +425,7 @@ async function loadInfra() {
 }
 
 // Default mirrors the 14d threshold used by the CertExpiringSoon/
-// *CertExpiringSoon Prometheus alerts (jobs/monitoring.hcl); cert types
+// *CertExpiringSoon Prometheus alerts (prometheus.yaml); cert types
 // renewed by vault-agent pass VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS instead,
 // so "warning" lines up with a renewal that should already have fired.
 // Below 3d is always critical regardless of type — no automatic renewal

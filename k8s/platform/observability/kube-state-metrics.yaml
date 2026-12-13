@@ -1,6 +1,6 @@
 # kube-state-metrics: turns Kubernetes object state into metrics (node conditions,
 # Deployment/DaemonSet readiness, pod restarts, container states), which is what the
-# k3s alerts in jobs/monitoring.hcl are written against. Nomad has the equivalent in
+# k3s alerts in prometheus.yaml are written against. Nomad has the equivalent in
 # its own metrics (nomad_nomad_job_summary_*); here something has to translate.
 #
 # Scraped by the Nomad Prometheus through pod discovery (port 8080), like every other

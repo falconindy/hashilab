@@ -1,6 +1,6 @@
 # Prometheus on k3s (K3S_MIGRATION.md, Phase 4): a port of the `prometheus` group in
-# jobs/monitoring.hcl. GENERATED ONCE from that job's templates and edited by hand since; the
-# Nomad copy is deleted at the handoff, so this is the source from then on.
+# jobs/monitoring.hcl (deleted: git history has it). GENERATED ONCE from that job's templates and
+# edited by hand since, so this file is the source.
 #
 # ONE WRITER. Two Prometheus processes on one TSDB directory would corrupt it (the TSDB's own lock
 # file is a second fence, not the first), so the Deployment is committed at `replicas: 0` until its
@@ -919,7 +919,7 @@ data:
         rules:
           # Prometheus discovers k3s through the API servers and scrapes
           # it with a Vault-delivered token. If every API target is gone
-          # (all servers down, the token revoked, discovery broken) there
+          # (all servers down, access revoked, discovery broken) there
           # is nothing for `up == 0` to fire on, so alert on the absence.
           - alert: K3sMetricsBlind
             expr: absent(up{job="k3s-apiserver"} == 1)
@@ -928,7 +928,7 @@ data:
               severity: critical
             annotations:
               summary: "Prometheus cannot see the k3s cluster"
-              description: "No k3s API server has been scraped successfully for 10 minutes: the servers are down, or the token in kv/default/monitoring/k3s no longer works, or discovery is broken. Every other k3s alert is blind until this clears."
+              description: "No k3s API server has been scraped successfully for 10 minutes: the servers are down, or this pod's ServiceAccount (platform/observability/access.yaml) lost its access, or discovery is broken. Every other k3s alert is blind until this clears."
 
           # --- etcd (embedded, one member per server) ---
           - alert: K3sEtcdNoLeader

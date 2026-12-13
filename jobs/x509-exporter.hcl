@@ -16,7 +16,7 @@ job "x509-exporter" {
 
   # Only watches the PKI mounts' CA certs, which it fetches from Vault itself
   # -- nothing host-local -- so one instance covers the whole cluster. Vault's
-  # own server cert is probed by blackbox instead (jobs/monitoring.hcl's
+  # own server cert is probed by blackbox instead (prometheus.yaml's
   # tls-expiration job).
   group "x509-exporter" {
     count = 1

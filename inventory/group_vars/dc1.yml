@@ -17,6 +17,6 @@ base_local_volume_group:
   device: /dev/sda4
 
 # The SSD whose SMART data the base role publishes to node-exporter (metrics `smartmon_*`, alerts
-# in jobs/monitoring.hcl). The bastion has none.
+# in k8s/platform/observability/prometheus.yaml). The bastion has none.
 base_smart_devices:
   - /dev/sda

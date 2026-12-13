@@ -5,7 +5,7 @@
 # (grafana/dashboards/flux.json) and any alert on "a unit is not Ready" read it.
 #
 # Why a second instance and not the existing one (kube-state-metrics.yaml): that one feeds the
-# Kubernetes alerts in jobs/monitoring.hcl, and a mistake in a custom-resource configuration
+# Kubernetes alerts in prometheus.yaml, and a mistake in a custom-resource configuration
 # should not be able to take those down. The two share the chart, so this release is named
 # differently (its resources come out as `flux-state-metrics-kube-state-metrics`).
 #
