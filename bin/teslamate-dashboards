@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Push TeslaMate's Grafana dashboards from a git reference of its repository to Grafana.
+
+    bin/teslamate-dashboards                 # the version of the TeslaMate image in k8s/apps/teslamate
+    bin/teslamate-dashboards v4.5.0          # a tag (or a branch, or a commit)
+    bin/teslamate-dashboards --dry-run main  # what would change, without changing it
+
+TeslaMate keeps its dashboards in grafana/dashboards/ (and internal/, reports/ beneath it). A
+dashboard's queries are written for one version of TeslaMate's database, so the reference should be
+the release the `teslamate` image runs, which is what it defaults to; push after bumping the image.
+
+Each dashboard is saved by its own uid, over the copy that is there (that is how an upgrade lands).
+The folders are the ones upstream names (TeslaMate, Internal, Reports): an existing folder of that
+title is reused, and one is created, with upstream's uid, only if it is missing. Nothing is deleted:
+a dashboard that is in Grafana but not in this reference is reported, not removed.
+
+The Grafana API token (a service account with the Editor role) comes from GRAFANA_API_TOKEN, or from
+Vault: `vault kv get -field=token kv/cli/grafana-dashboards`.
+"""
+
+import argparse
+import http.client
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO = "teslamate-org/teslamate"
+GRAFANA = "https://grafana.i.falconindy.com"
+ROOT = Path(__file__).resolve().parent.parent
+TESLAMATE_MANIFEST = ROOT / "k8s/apps/teslamate/workload.yaml"
+VAULT_PATH = "kv/cli/grafana-dashboards"
+
+# the folder of each directory, and the uid upstream gives it (its grafana/dashboards.yml). TeslaMate is
+# a top-level folder; Internal and Reports are INSIDE it, as upstream's own dashboards.sh lays them out
+# (and as they already are here): a folder is looked up by title within its parent.
+FOLDERS = {
+    "": ("TeslaMate", "Nr4ofiDZk"),
+    "internal": ("Internal", "Nr5ofiDZk"),
+    "reports": ("Reports", "Nr6ofiDZk"),
+}
+DATASOURCE_UID = "TeslaMate"
+
+
+def die(msg):
+    print(f"error: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def default_ref():
+    """The release the teslamate image runs: image teslamate/teslamate:4.5.0 -> v4.5.0."""
+    m = re.search(r"image:\s*teslamate/teslamate:(\S+)", TESLAMATE_MANIFEST.read_text())
+    if not m:
+        die(f"no teslamate/teslamate image in {TESLAMATE_MANIFEST}; give a reference")
+    return "v" + m.group(1).lstrip("v")
+
+
+def token():
+    if os.environ.get("GRAFANA_API_TOKEN"):
+        return os.environ["GRAFANA_API_TOKEN"]
+    r = subprocess.run(
+        ["vault", "kv", "get", "-field=token", VAULT_PATH],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if r.returncode != 0 or not r.stdout.strip():
+        die(
+            f"no Grafana API token: set GRAFANA_API_TOKEN, or store one at {VAULT_PATH} "
+            f"(field `token`): {r.stderr.strip()[:200]}"
+        )
+    return r.stdout.strip()
+
+
+def fetch_dashboards(repo, ref):
+    """{relative path under grafana/dashboards: parsed JSON} at `ref`, from one tarball."""
+    url = f"https://codeload.github.com/{repo}/tar.gz/{ref}"
+    try:
+        resp = urllib.request.urlopen(url, timeout=60)
+    except urllib.error.HTTPError as e:
+        die(
+            f"cannot fetch {repo} at {ref!r}: HTTP {e.code} (is it a tag, branch or commit?)"
+        )
+    except (urllib.error.URLError, OSError) as e:
+        die(f"cannot reach GitHub to fetch {repo} at {ref!r}: {e}")
+    found = {}
+    with tarfile.open(fileobj=resp, mode="r|gz") as tar:
+        commit = None
+        for member in tar:
+            if commit is None and member.name.count("/") == 0 and member.isdir():
+                commit = member.name  # "teslamate-<ref or sha>"
+            m = re.fullmatch(
+                r"[^/]+/grafana/dashboards/((?:internal/|reports/)?[^/]+\.json)",
+                member.name,
+            )
+            if m and member.isfile():
+                found[m.group(1)] = json.load(tar.extractfile(member))
+    if not found:
+        die(f"{repo} at {ref!r} has no grafana/dashboards/*.json")
+    return found
+
+
+class Grafana:
+    def __init__(self, url, api_token):
+        self.url, self.token = url.rstrip("/"), api_token
+
+    def call(self, path, method="GET", body=None):
+        """(HTTP status, parsed body). A connection that fails is retried once, then reported as
+        status 0, so the caller treats it as a failure like any other, not as a traceback."""
+        req = urllib.request.Request(
+            self.url + path,
+            method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/json",
+            },
+        )
+        for attempt in (1, 2):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    raw = r.read()
+                    return r.status, (json.loads(raw) if raw else None)
+            except urllib.error.HTTPError as e:
+                raw = e.read()
+                try:
+                    return e.code, json.loads(raw)
+                except ValueError:
+                    return e.code, raw.decode(errors="replace")[:200]
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+                if attempt == 2:
+                    return 0, f"connection failed: {e}"
+                time.sleep(1)
+
+
+def normal(d):
+    """A dashboard without what Grafana adds on every save."""
+    d = json.loads(json.dumps(d))
+    for k in ("id", "version"):
+        d.pop(k, None)
+    return d
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument(
+        "ref",
+        nargs="?",
+        help="git tag, branch or commit (default: the teslamate image's release)",
+    )
+    ap.add_argument(
+        "--dry-run", action="store_true", help="show what would change; change nothing"
+    )
+    ap.add_argument("--url", default=GRAFANA, help=f"Grafana (default {GRAFANA})")
+    ap.add_argument("--repo", default=REPO, help=f"GitHub repository (default {REPO})")
+    args = ap.parse_args()
+    ref = args.ref or default_ref()
+
+    print(
+        f"{args.repo} at {ref}  ->  {args.url}{'   [dry run]' if args.dry_run else ''}"
+    )
+    dashboards = fetch_dashboards(args.repo, ref)
+    g = Grafana(args.url, token())
+
+    status, me = g.call("/api/user")
+    if status == 0:
+        die(f"cannot reach Grafana at {args.url}: {me}")
+    if status != 200:
+        die(f"Grafana refused the token (HTTP {status}): {me}")
+    folder_uid = {}
+    for sub, (title, uid) in FOLDERS.items():
+        parent = folder_uid[""] if sub else None
+        status, found = g.call(
+            "/api/folders" + (f"?parentUid={parent}" if parent else "")
+        )
+        if status != 200:
+            die(f"cannot list folders (HTTP {status}): {found}")
+        existing = next((f["uid"] for f in found if f["title"] == title), None)
+        inside = " inside TeslaMate" if parent else ""
+        if existing:
+            folder_uid[sub] = existing
+        elif args.dry_run:
+            print(f"  would create folder {title} ({uid}){inside}")
+            folder_uid[sub] = uid
+        else:
+            body = {
+                "uid": uid,
+                "title": title,
+                **({"parentUid": parent} if parent else {}),
+            }
+            status, r = g.call("/api/folders", "POST", body)
+            if status != 200:
+                die(f"cannot create folder {title} (HTTP {status}): {r}")
+            print(f"  created folder {title} ({uid}){inside}")
+            folder_uid[sub] = uid
+
+    status, _ = g.call(f"/api/datasources/uid/{DATASOURCE_UID}")
+    if status != 200:
+        print(
+            f"  warning: no datasource with uid {DATASOURCE_UID!r} (HTTP {status}): these dashboards name it, "
+            "so their panels show no data until it exists",
+            file=sys.stderr,
+        )
+
+    counts = {"created": 0, "updated": 0, "moved": 0, "unchanged": 0, "failed": 0}
+    wanted = set()
+    for rel in sorted(dashboards):
+        d = dashboards[rel]
+        sub = rel.rsplit("/", 1)[0] if "/" in rel else ""
+        target = folder_uid[sub]
+        uid = d["uid"]
+        wanted.add(uid)
+        status, cur = g.call(f"/api/dashboards/uid/{uid}")
+        if status == 404:
+            action = "created"
+        elif status != 200:
+            print(f"  FAILED  {rel}: reading {uid} gave HTTP {status}: {cur}")
+            counts["failed"] += 1
+            continue
+        else:
+            here = cur["meta"].get("folderUid", "")
+            same = normal(cur["dashboard"]) == normal(d)
+            action = (
+                "unchanged"
+                if same and here == target
+                else ("moved" if same else "updated")
+            )
+        counts[action] += 1
+        print(f"  {action:9s} {rel}")
+        if action == "unchanged" or args.dry_run:
+            continue
+        body = {
+            "dashboard": {**d, "id": None},
+            "folderUid": target,
+            "overwrite": True,
+            "message": f"{args.repo} {ref}",
+        }
+        status, r = g.call("/api/dashboards/db", "POST", body)
+        if status != 200:
+            counts[action] -= 1
+            counts["failed"] += 1
+            print(
+                f"  FAILED  {rel}: HTTP {status}: {r.get('message') if isinstance(r, dict) else r}"
+            )
+
+    # reported, never removed
+    status, found = g.call("/api/search?type=dash-db&limit=500")
+    in_ours = {f for f in folder_uid.values()}
+    extra = [
+        x
+        for x in (found if status == 200 else [])
+        if x.get("folderUid") in in_ours and x["uid"] not in wanted
+    ]
+    for x in extra:
+        print(
+            f"  not in {ref}: {x['folderTitle']}/{x['title']} ({x['uid']}), left in place"
+        )
+
+    verb = "would be" if args.dry_run else "were"
+    print(
+        f"\n{counts['created']} created, {counts['updated']} updated, {counts['moved']} moved, "
+        f"{counts['unchanged']} unchanged, {counts['failed']} failed ({verb} written)"
+    )
+    sys.exit(1 if counts["failed"] else 0)
+
+
+if __name__ == "__main__":
+    main()

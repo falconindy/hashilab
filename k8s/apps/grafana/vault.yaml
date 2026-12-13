@@ -2,7 +2,12 @@
 # The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/default/<its
 # namespace>, so the secret is kv/default/grafana and nothing changes in tofu.
 #
-# THE KEY DOES NOT EXIST YET. Before the handoff, put a NEW password for the TeslaMate datasource's
+# TWO KEYS (names only here; the values are Vault's): `teslamate_readonly_password`, and
+# `oauth_client_secret` (single sign-on: the pocket-id client's secret, from its client page;
+#   vault kv patch kv/default/grafana oauth_client_secret=...
+# `patch`, not `put`, which would replace the whole secret and drop the password).
+#
+# (History) THE KEY DID NOT EXIST YET. Before the handoff, put a NEW password for the TeslaMate datasource's
 # role in Vault and set the same one on the role in Postgres (both yours; the old password exists only
 # encrypted inside grafana.db):
 #   vault kv put kv/default/grafana teslamate_readonly_password=...
@@ -43,6 +48,11 @@ spec:
   type: kv-v2
   path: default/grafana
   refreshAfter: 60s
+  # Environment variables are read when a container starts, so a changed secret needs a new pod:
+  # the operator restarts the Deployment when the Secret changes.
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: grafana
   destination:
     create: true
     name: grafana
@@ -52,3 +62,7 @@ spec:
       templates:
         TESLAMATE_RO_PASSWORD:
           text: '{{ get .Secrets "teslamate_readonly_password" }}'
+        # Single sign-on's client secret (workload.yaml). `with index` renders EMPTY while the key is not
+        # in Vault yet, instead of failing the whole Secret and taking the password above with it.
+        GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+          text: '{{ with index .Secrets "oauth_client_secret" }}{{ . }}{{ end }}'
