@@ -1,5 +1,5 @@
 # Grafana's provisioning (K3S_MIGRATION.md, Phase 4): the datasources and the dashboard provider,
-# from jobs/grafana.hcl. Everything else Grafana is configured with (the users, the dashboards made in
+# from the Nomad job it replaced (jobs/grafana.hcl, deleted: git history has it). Everything else Grafana is configured with (the users, the dashboards made in
 # the UI, single sign-on) is in grafana.db on the share.
 #
 # Roll the pod to pick up a change here: Grafana reads provisioning at startup.

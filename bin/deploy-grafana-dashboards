@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Sync the repo's Grafana dashboards (grafana/dashboards/*.json) to the cluster.
-# Grafana's file provisioner (see jobs/grafana.hcl) polls this folder and
+# Grafana's file provisioner (see k8s/apps/grafana/config.yaml) polls this folder and
 # hot-reloads changes, so no `nomad job run` is needed after editing a dashboard.
 
 if ! mountpoint /clusterdata; then

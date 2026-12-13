@@ -1,4 +1,4 @@
-# Grafana on k3s (K3S_MIGRATION.md, Phase 4): a port of jobs/grafana.hcl, whose state is one
+# Grafana on k3s (K3S_MIGRATION.md, Phase 4): a port of jobs/grafana.hcl (deleted: git history has it), whose state is one
 # directory on the NAS share, `/clusterdata/grafana` (the 6 MB `grafana.db` that holds the
 # dashboards, the users and the single sign-on settings, and 884 MB of downloaded plugins).
 #
