@@ -188,12 +188,6 @@ kind: Service
 metadata:
   name: grafana
   namespace: grafana
-  annotations:
-    # A dashboard tile: the same tag the Nomad job's service carries. The Consul freeze allows the
-    # sync annotation only where a tile is still needed (bin/k8s-lint's CONSUL_SYNC_ALLOWED); it goes
-    # when the dashboard's feed is generated from Kubernetes (K3S_MIGRATION.md, Phase 4).
-    consul.hashicorp.com/service-sync: "true"
-    consul.hashicorp.com/service-tags: "traefik.enable=true"
 spec:
   selector:
     app: grafana

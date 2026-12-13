@@ -209,66 +209,68 @@ Consul retires after Nomad (K3S_MIGRATION.md, decision 14 and Phase 9b). Until t
 uses it keeps working, and **nothing new is built on it**. What k3s still gets from Consul, so you
 know what you are not extending:
 
-- the **catalog sync** (`platform/consul-sync`), which registers a Service so the dashboard shows it
-  and `<name>.service.home` resolves (next section);
+- the **catalog sync** (`platform/consul-sync`): idle now (no Service carries its annotation, the
+  dashboard builds its tiles from IngressRoutes) and removed next (K3S_MIGRATION.md, Phase 4);
 - the **`dns/flip/<name>` keys** in Consul's KV store, which point a name at the k3s Traefik;
 - **DNS**: `.service.home` and `.consul` names reach pods through CoreDNS, which forwards them to
   the LAN resolvers, which ask Consul (`vault.service.home`, and `hub-bridge.service.home` for the
   forwarder sidecar);
-- the **Nomad Prometheus**, which finds `omada-exporter` (and the node, Vault, Traefik and CoreDNS
-  targets) through the Consul catalog;
+- **Prometheus** (on k3s since Phase 4), which finds the Nomad-side targets (the nodes, Vault, Traefik,
+  CoreDNS, the sidecars) through the Consul catalog, anonymously, with `datacenter: global`;
 - **tofu**: the sync's token and the hub bridge's intentions (`tofu/modules/consul/`).
 
 The rules, from now on:
 
 1. **No new Consul tofu**: no new intention, ACL policy or token for a k3s workload.
-2. **No new `consul.hashicorp.com/service-sync` annotation.** A new app on k3s therefore has no
-   dashboard tile and no `.service.home` name through the sync until Phase 4 replaces the dashboard's
-   feed; reach it by its `.i.falconindy.com` route. `bin/k8s-lint` enforces this: it fails on any
-   manifest not on its `CONSUL_SYNC_ALLOWED` list, and also on a listed manifest that no longer
-   carries the annotation, so the list only shrinks. If a tile truly cannot wait, add the file to the
-   list with the reason in the commit message, where it will be reviewed.
+2. **No `consul.hashicorp.com/service-sync` annotation.** A tile on the dashboard is an annotation on
+   the service's IngressRoute (next section), and a `.service.home` name is a `dns/flip/<name>` key.
+   `bin/k8s-lint` fails on any manifest but the sync's own that carries the annotation.
 3. **No new consumer of Consul DNS.** Address a service on k3s as `<service>.<namespace>.svc`.
    The one sanctioned user is the hub-bridge forwarder (`hub-bridge.service.home`), which ends with
    Phase 7.
 4. **No new Prometheus job that discovers through Consul** for a k3s target: use Kubernetes pod
-   discovery like the other `k3s-*` jobs. `omada-exporter` is the one existing exception and moves
-   off Consul before Phase 9b.
+   discovery like the other `k3s-*` jobs (`omada-exporter` moved to it in Phase 4).
 5. **No new keys in Consul's KV store.** The flip list is the only use.
 
 Each existing use leaves when the thing that reads it moves (the dashboard's feed in Phase 4, the
 flips with the Nomad Traefik, the hub-bridge names with Phase 7); Phase 9b removes what is left.
 
-## Showing a k3s service on the dashboard (the Consul catalog sync)
+## Showing a k3s service on the dashboard
 
-**Frozen** (above): this is how services already on k3s appear, not how to add a new one.
-
-The homelab dashboard reads the Consul catalog, so a service that has moved to k3s
-disappears from it unless the catalog sync (`platform/consul-sync/consul-sync.yaml`) registers it. The sync
-is opt-in per Service, by annotation, and registers only; nothing flows back into
-Kubernetes:
+The homelab dashboard builds its tiles from the cluster's **IngressRoutes**, not from Consul: an
+IngressRoute annotated `lab.home/dashboard: "true"` is a tile. The page lists them every 30 s through a
+read-only proxy that the dashboard's own nginx serves under `/k8s/` (`apps/static-www`: a loopback-only
+`kubectl proxy` sidecar whose ServiceAccount may only _list_ IngressRoutes), because a browser cannot
+call the API server (401 without credentials, an untrusted certificate, no CORS headers).
 
 ```yaml
+kind: IngressRoute
 metadata:
   annotations:
-    consul.hashicorp.com/service-sync: "true"
-    consul.hashicorp.com/service-tags: "traefik.enable=true,homelabdash.slug=<slug>"
-    # consul.hashicorp.com/service-name: <name>   # only to override the Service's name
+    lab.home/dashboard: "true"
+    # lab.home/dashboard-uri: /dashboard/        # open the tile at a path, not at /
+    # lab.home/dashboard-workload: <deployment>  # when the Deployment is not named like the route's Service
+    # lab.home/dashboard-nomad-job: <job>        # front-door routes of Nomad-hosted services: the Nomad UI link
 ```
 
-The dashboard shows a service that carries the tag `traefik.enable=true` (and not
-`homelabdash.hide`), so the same tags as on the Nomad job carry over. Measured, not assumed:
+- **Name and link** come from the route's own host: the `.i.falconindy.com` one if it has one (the tile's
+  name is that host's first label), else the first host.
+- **Health** comes from Prometheus, which the page already polls: a k3s tile by its Deployment's
+  available against desired replicas (the Deployment is the route's Service name, or the `-workload`
+  annotation), a Nomad-hosted tile (a front-door route, which forwards to `nomad-traefik`) by the worst of
+  its Consul checks, as the consul-exporter reports them. A tile Prometheus has no answer for shows
+  UNKNOWN, never healthy, and so does a Deployment scaled to zero.
+- **A hidden service** is simply a route without the annotation.
+- **The page needs the proxy.** `static-www` must be serving `/k8s/` (`GET /k8s/apis/traefik.io/v1alpha1/ingressroutes`
+  returns the list) before a page that uses it is deployed.
 
-- **Name and health.** It registers under the Service's plain name, one entry per pod
-  (the pod's address), with the tags plus an extra `k8s`. Its health check mirrors the
-  pod's readiness, with up to ~30 s of lag each way (the sync writes every 30 s). A stopped
-  app (no pods) and a deleted Service are removed, so a dead app does not sit there green.
-- **The tag has side effects.** `traefik.enable=true` also makes CoreDNS answer
-  `<name>.service.home` with the **Nomad** Traefik's addresses for LAN clients and
-  containers, and the Nomad Traefik does **not** route it (it only routes Connect
-  services: `connectByDefault: true` in `jobs/traefik.hcl`), so an unflipped name gets
-  a 404. **A moved service must be flipped** (`consul kv put dns/flip/<name> ...`) to reach
-  the k3s Traefik. Host processes resolve it straight to the pod's address.
+## Flipping a name
+
+`<name>.service.home` reaches the k3s Traefik through a `dns/flip/<name>` key in Consul's KV store
+(`consul kv put dns/flip/<name> "<why>"`, from inside `bin/supercow`; `consul kv delete` undoes it), which
+CoreDNS turns into a rewrite ahead of everything else. The `.i.falconindy.com` name needs no flip. Lessons
+from moving services, each found by running it:
+
 - **Flipping a name that other systems call** (found moving VictoriaLogs, 2026-12-11, where all
   three bit at once and no log line was delivered for 14 minutes). A flip changes where the name
   points; it does not check the callers:
@@ -287,17 +289,9 @@ The dashboard shows a service that carries the tag `traefik.enable=true` (and no
   - **Nothing buffers an outage.** Vector did not retry-and-backfill: the minutes between stopping
     the old service and the callers recovering are simply absent from VictoriaLogs. Expect a loss
     the length of the gap and keep the gap short.
-- **Never sync a name the Nomad job still registers.** Two registrations under one name
-  are merged into one service with two instances. The handoff script stops the Nomad job
-  first, so the Nomad entry is gone before the sync's appears.
-- **The token is broad** (it can register any service name, since a moved service keeps
-  its name) and is delivered only to the sync's ServiceAccount.
-
-Gotchas worth keeping, each found by running it: Consul's datacenter here is named
-`global` (Nomad's are `dc1` and `dc2`); a wrong name still lets the sync register but
-every read fails with "No path to datacenter", so it can never clean up. The sync also
-needs Consul's TLS gRPC port, **8503** (plaintext gRPC is off), besides the API on 8501,
-and the nodes' firewall admits 8503 from other nodes' pods only through the k3s node set.
+- **Check the `.i` name too, not only `.service.home`.** A front-door pass-through for the service must
+  be deleted and the k3s route given the `.i` host in the same commit, or the name answers 404 once
+  the Nomad job is gone (Prometheus and VictoriaLogs both missed this).
 
 ## Network policy
 

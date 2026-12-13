@@ -61,32 +61,13 @@ POD_KINDS = {
     "CronJob": lambda spec: spec["jobTemplate"]["spec"]["template"]["spec"],
 }
 PSA_ENFORCE = "pod-security.kubernetes.io/enforce"
-# The Consul freeze. Manifests (relative to k8s/) that may carry the catalog-sync annotation. The
-# sync's own manifest names the annotation as configuration; every other entry is a Service that
-# is registered in the Consul catalog today, for the dashboard tile and for the `.service.home`
-# name (K3S_MIGRATION.md, Phase 3.5 G3). Shrink this list; never grow it without a written reason.
+# The Consul freeze. No Service may carry the catalog-sync annotation: the dashboard builds its tiles from
+# IngressRoute annotations now (`lab.home/dashboard`, k8s/README.md), so nothing needs the sync, and it is
+# removed (K3S_MIGRATION.md, Phase 4). Only the sync's own manifest names the annotation, as configuration.
+# Shrink this list; never grow it.
 CONSUL_SYNC_ANNOTATION = "consul.hashicorp.com/service-sync"
 CONSUL_SYNC_ALLOWED = {
     "platform/consul-sync/consul-sync.yaml",
-    "platform/headlamp/helmchart.yaml",
-    "platform/traefik-internal/dashboard.yaml",
-    "apps/esphome/workload.yaml",
-    "apps/media/deluge.yaml",
-    "apps/media/jackett.yaml",
-    "apps/media/jellyfin.yaml",
-    "apps/media/radarr.yaml",
-    "apps/media/sonarr.yaml",
-    "apps/mqtt-explorer/workload.yaml",
-    "apps/omada-exporter/workload.yaml",
-    "apps/omada-mcp/workload.yaml",
-    "apps/stirling/workload.yaml",
-    "apps/teslamate/workload.yaml",
-    "apps/thelounge/workload.yaml",
-    # Added for the dashboard tile they had on Nomad (Phase 4); both go with the dashboard's Consul feed.
-    "platform/observability/prometheus.yaml",
-    "platform/observability/victorialogs.yaml",
-    # Grafana had a tile on Nomad too (Phase 4); it goes with the dashboard's Consul feed.
-    "apps/grafana/workload.yaml",
 }
 PRIVILEGED_REASON = "lab.home/privileged-reason"
 # Kinds that have no namespace, so the same name in two units is the same object.
@@ -355,8 +336,8 @@ def main() -> int:
         for f in sorted(carrying - CONSUL_SYNC_ALLOWED):
             problems.append(
                 f"k8s/{f}: carries {CONSUL_SYNC_ANNOTATION}, which is frozen: Consul retires after "
-                "Nomad (K3S_MIGRATION.md G3). Do not register a new service in it; if the dashboard "
-                "genuinely needs a tile, add the file to CONSUL_SYNC_ALLOWED in bin/k8s-lint with the reason"
+                "Nomad (K3S_MIGRATION.md G3), and the dashboard no longer reads the catalog. For a dashboard "
+                'tile, annotate the service\'s IngressRoute with lab.home/dashboard: "true" (k8s/README.md)'
             )
         for f in sorted(CONSUL_SYNC_ALLOWED - carrying):
             problems.append(

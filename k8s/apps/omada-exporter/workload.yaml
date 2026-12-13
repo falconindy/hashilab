@@ -18,11 +18,9 @@
 # replaces the system roots, which is all this app needs: it talks to one host, the
 # controller, and nothing else.
 #
-# METRICS. Prometheus's `omada` job finds the exporter in Consul by service name and keeps
-# only targets that carry an `omada_metrics_port` meta key, scraping address:port. The
-# catalog sync registers this Service at its pod address, and the annotation below supplies
-# the meta key, so the Consul-discovered scrape job would pick it up (Prometheus, now on k3s, finds it as a pod instead).
-# (The `host` label on its series changes from the Nomad node to the sync's node name.)
+# METRICS. Prometheus (on k3s since Phase 4) finds the exporter as a pod through the Kubernetes API (its
+# `omada` job, platform/observability/prometheus.yaml), and the network policy admits it. It used to
+# find it through the Consul catalog, by a meta key the catalog sync registered; that is gone.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -118,12 +116,6 @@ kind: Service
 metadata:
   name: omada-exporter
   namespace: omada-exporter
-  annotations:
-    # Register it in the Consul catalog so Prometheus's `omada` job finds it. No tags: it is
-    # not routed and not shown on the dashboard, like the Nomad job's service.
-    consul.hashicorp.com/service-sync: "true"
-    # The key that job requires (its relabel rule keeps only targets that carry it).
-    consul.hashicorp.com/service-meta-omada_metrics_port: "9202"
 spec:
   selector:
     app: omada-exporter

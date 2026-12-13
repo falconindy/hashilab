@@ -32,24 +32,3 @@ spec:
         - name: api@internal
           kind: TraefikService
   tls: {}
----
-# Only here so the dashboard shows a tile: the catalog sync registers a Service under its
-# name, and the route above is not one. Nothing routes to this Service (the route goes
-# to api@internal), but it must exist and select the pods so the entry follows their
-# health. The `homelabdash.uri` tag opens the tile at the dashboard rather than at `/`.
-apiVersion: v1
-kind: Service
-metadata:
-  name: traefik-k3s
-  namespace: traefik
-  annotations:
-    consul.hashicorp.com/service-sync: "true"
-    consul.hashicorp.com/service-tags: "traefik.enable=true,homelabdash.uri=/dashboard/"
-spec:
-  selector:
-    app.kubernetes.io/name: traefik
-    app.kubernetes.io/instance: traefik-internal-traefik
-  ports:
-    - name: dashboard
-      port: 8080
-      targetPort: traefik

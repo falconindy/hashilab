@@ -120,11 +120,6 @@ kind: Service
 metadata:
   name: sonarr
   namespace: media
-  annotations:
-    # Keeps the dashboard tile and the host-level name, as the Nomad job's service did
-    # (k8s/README.md, "Showing a k3s service on the dashboard").
-    consul.hashicorp.com/service-sync: "true"
-    consul.hashicorp.com/service-tags: "traefik.enable=true"
 spec:
   selector:
     app: sonarr

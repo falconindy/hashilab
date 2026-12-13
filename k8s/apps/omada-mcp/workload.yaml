@@ -129,11 +129,6 @@ kind: Service
 metadata:
   name: omada-mcp
   namespace: omada-mcp
-  annotations:
-    # Registered in the Consul catalog with the same tags the Nomad job's service carries:
-    # routed by Traefik, hidden from the dashboard.
-    consul.hashicorp.com/service-sync: "true"
-    consul.hashicorp.com/service-tags: "traefik.enable=true,homelabdash.hide"
 spec:
   selector:
     app: omada-mcp

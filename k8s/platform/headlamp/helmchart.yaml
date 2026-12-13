@@ -50,11 +50,6 @@ spec:
         # Public client: authorization-code flow with PKCE, no client secret.
         usePKCE: true
         clientSecret: ""
-    # A dashboard tile, through the Consul catalog sync (k8s/README.md).
-    service:
-      annotations:
-        consul.hashicorp.com/service-sync: "true"
-        consul.hashicorp.com/service-tags: "traefik.enable=true"
     # The service account must not be cluster-admin: users bring their own token.
     clusterRoleBinding:
       create: false

@@ -156,10 +156,6 @@ kind: Service
 metadata:
   name: teslamate
   namespace: teslamate
-  annotations:
-    # Show the tile on the dashboard: the same tag the Nomad job's service carries.
-    consul.hashicorp.com/service-sync: "true"
-    consul.hashicorp.com/service-tags: "traefik.enable=true"
 spec:
   selector:
     app: teslamate

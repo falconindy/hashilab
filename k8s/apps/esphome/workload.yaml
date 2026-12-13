@@ -163,12 +163,6 @@ kind: Service
 metadata:
   name: esphome
   namespace: esphome
-  annotations:
-    # Show the tile on the dashboard: the same tag the Nomad job's service carries (its other
-    # tag, `traefik.consulcatalog.connect=false`, told the Nomad Traefik not to use the mesh
-    # for a host-network service, and means nothing for a k3s one).
-    consul.hashicorp.com/service-sync: "true"
-    consul.hashicorp.com/service-tags: "traefik.enable=true"
 spec:
   selector:
     app: esphome
