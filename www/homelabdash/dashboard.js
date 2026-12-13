@@ -1,6 +1,6 @@
 const CONSUL_ADDR = "https://consul.service.home:8501";
 const NOMAD_ADDR = "https://nomad.service.home:4646";
-const PROM_ADDR = "https://prometheus.service.home";
+const PROM_ADDR = "https://prometheus.i.falconindy.com";
 const DOMAIN = "service.home";
 // Services that run on k3s are addressed by their new names.
 const K8S_DOMAIN = "i.falconindy.com";
