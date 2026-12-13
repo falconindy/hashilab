@@ -16,6 +16,8 @@ kind: IngressRoute
 metadata:
   name: jackett
   namespace: media
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure
@@ -32,6 +34,8 @@ kind: IngressRoute
 metadata:
   name: deluge
   namespace: media
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure
@@ -48,6 +52,8 @@ kind: IngressRoute
 metadata:
   name: jellyfin
   namespace: media
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure
@@ -79,6 +85,8 @@ kind: IngressRoute
 metadata:
   name: sonarr
   namespace: media
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure
@@ -95,6 +103,8 @@ kind: IngressRoute
 metadata:
   name: radarr
   namespace: media
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure

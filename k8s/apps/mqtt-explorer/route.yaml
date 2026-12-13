@@ -12,6 +12,8 @@ kind: IngressRoute
 metadata:
   name: mqtt-explorer
   namespace: mqtt-explorer
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure

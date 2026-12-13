@@ -13,6 +13,8 @@ kind: IngressRoute
 metadata:
   name: esphome
   namespace: esphome
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure

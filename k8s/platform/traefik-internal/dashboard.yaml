@@ -18,6 +18,10 @@ kind: IngressRoute
 metadata:
   name: dashboard
   namespace: traefik
+  annotations:
+    lab.home/dashboard: "true"
+    lab.home/dashboard-uri: "/dashboard/"
+    lab.home/dashboard-workload: "traefik-internal"
 spec:
   entryPoints:
     - websecure

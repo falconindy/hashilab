@@ -128,6 +128,8 @@ kind: IngressRoute
 metadata:
   name: victorialogs
   namespace: observability
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure

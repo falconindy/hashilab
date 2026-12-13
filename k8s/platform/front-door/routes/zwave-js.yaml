@@ -5,6 +5,9 @@ kind: IngressRoute
 metadata:
   name: zwave-js
   namespace: front-door
+  annotations:
+    lab.home/dashboard: "true"
+    lab.home/dashboard-nomad-job: "zwave-js"
 spec:
   entryPoints:
     - websecure

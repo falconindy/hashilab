@@ -5,6 +5,8 @@ kind: IngressRoute
 metadata:
   name: shlop
   namespace: front-door
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure

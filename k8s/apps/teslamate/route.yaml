@@ -12,6 +12,8 @@ kind: IngressRoute
 metadata:
   name: teslamate
   namespace: teslamate
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure

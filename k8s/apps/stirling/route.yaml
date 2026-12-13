@@ -8,6 +8,8 @@ kind: IngressRoute
 metadata:
   name: stirling
   namespace: stirling
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure

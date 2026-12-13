@@ -1385,6 +1385,8 @@ kind: IngressRoute
 metadata:
   name: prometheus
   namespace: observability
+  annotations:
+    lab.home/dashboard: "true"
 spec:
   entryPoints:
     - websecure
