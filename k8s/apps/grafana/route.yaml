@@ -2,11 +2,9 @@
 # service did, so the old host is grafana.service.home. That name is flipped to this Traefik
 # (`dns/flip/grafana`) at the cutover.
 #
-# `grafana.i.falconindy.com` is NOT here yet: it is served by the front-door pass-through to the Nomad
-# Traefik (platform/front-door/routes/grafana.yaml) until the cutover, and two routes may not claim one
-# host (bin/k8s-lint). THE CUTOVER MUST INCLUDE a commit that adds `|| Host(`grafana.i.falconindy.com`)`
-# here and deletes that pass-through, or the .i name answers 404 once the Nomad job is gone (it did for
-# Prometheus and VictoriaLogs).
+# `grafana.i.falconindy.com` needs no flip: it arrives through the static wildcard and the front door,
+# and replaces the front-door pass-through to the Nomad Traefik, deleted in the same commit so no host
+# has two claimants (bin/k8s-lint).
 #
 # The access gate is the entrypoint's `internal-only` allow-list, which applies to every route on this
 # Traefik (platform/traefik-internal/helmchart.yaml).
@@ -19,7 +17,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`grafana.service.home`)
+    - match: Host(`grafana.service.home`) || Host(`grafana.i.falconindy.com`)
       kind: Rule
       services:
         - name: grafana
