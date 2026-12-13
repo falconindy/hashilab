@@ -1,96 +1,110 @@
 const CONSUL_ADDR = "https://consul.service.home:8501";
 const NOMAD_ADDR = "https://nomad.service.home:4646";
 const PROM_ADDR = "https://prometheus.i.falconindy.com";
-const DOMAIN = "service.home";
-// Services that run on k3s are addressed by their new names.
-const K8S_DOMAIN = "i.falconindy.com";
+// The tiles come from the cluster's IngressRoutes, listed through a read-only Kubernetes API proxy that
+// the same nginx serves under /k8s/ (k8s/apps/static-www): the browser cannot call the API server itself.
+// A route is a tile when it carries TILE_ANNOTATION; the others tell the page how to link and how to
+// judge health (see tilesFromRoutes).
+const K8S_API = "/k8s";
+const TILE_ANNOTATION = "lab.home/dashboard";
+const TILE_REFRESH_MS = 30000;
+// The front-door routes of services that still run on Nomad all point at this Service.
+const NOMAD_FRONT_DOOR_SERVICE = "nomad-traefik";
 // Headlamp signs in from its .i.falconindy.com name only, so links use that one.
 const HEADLAMP_ADDR = "https://headlamp.i.falconindy.com";
 const HEADLAMP_CLUSTER = "main";
 
-const allocJobCache = {};
-const serviceBackendCache = {};
-
-// What runs a service, read from its first catalog instance: a Nomad
-// allocation ({kind: "nomad", allocId}) or, for a service the k3s catalog sync
-// registered, a Kubernetes workload ({kind: "k8s", url}). Null if neither.
-async function resolveBackend(name) {
-  if (name in serviceBackendCache) return serviceBackendCache[name];
-  try {
-    const res = await fetch(
-      `${CONSUL_ADDR}/v1/catalog/service/${encodeURIComponent(name)}`,
+// A tile per annotated IngressRoute. Pure (no DOM, no network) so it can be tested against a real list.
+//   url       the route's `.i.falconindy.com` host (else its first host) plus the optional
+//             `lab.home/dashboard-uri`; the host's first label is the tile's name.
+//   kind      "nomad" if the route forwards to the front door's Nomad Traefik, else "k8s".
+//   workload  (k8s) the Deployment: `lab.home/dashboard-workload`, else the route's Service name. Its
+//             namespace is the Service's. Health and the Headlamp link both use it.
+//   nomadJob  (nomad) `lab.home/dashboard-nomad-job`, for the link to the Nomad UI; absent for services
+//             that are not Nomad jobs (the NAS).
+function tilesFromRoutes(items) {
+  const tiles = [];
+  for (const item of items ?? []) {
+    const ann = item.metadata?.annotations ?? {};
+    if (ann[TILE_ANNOTATION] !== "true") continue;
+    const routes = item.spec?.routes ?? [];
+    const hosts = routes.flatMap((r) =>
+      [...(r.match ?? "").matchAll(/Host\(`([^`]+)`\)/g)].map((m) => m[1]),
     );
-    const data = res.ok ? await res.json() : [];
-    const backend = backendOf(data[0]);
-    serviceBackendCache[name] = backend;
-    return backend;
-  } catch {
-    serviceBackendCache[name] = null;
-    return null;
+    const host = hosts.find((h) => h.endsWith(".i.falconindy.com")) ?? hosts[0];
+    if (!host) continue;
+    const service = routes.flatMap((r) => r.services ?? [])[0];
+    const ns = item.metadata.namespace;
+    const nomad = service?.name === NOMAD_FRONT_DOOR_SERVICE;
+    tiles.push({
+      key: `${ns}/${item.metadata.name}`,
+      name: host.split(".")[0],
+      url: `https://${host}${ann[`${TILE_ANNOTATION}-uri`] ?? ""}`,
+      kind: nomad ? "nomad" : "k8s",
+      namespace: service?.namespace ?? ns,
+      workload: nomad
+        ? null
+        : (ann[`${TILE_ANNOTATION}-workload`] ?? service?.name ?? null),
+      nomadJob: nomad ? (ann[`${TILE_ANNOTATION}-nomad-job`] ?? null) : null,
+    });
   }
+  return tiles.sort((x, y) => x.name.localeCompare(y.name));
 }
 
-function backendOf(entry) {
-  const meta = entry?.ServiceMeta ?? {};
-  if (
-    meta["external-source"] === "kubernetes" &&
-    meta["external-k8s-ns"] &&
-    meta["external-k8s-ref-name"]
-  ) {
-    return {
-      kind: "k8s",
-      url: headlampUrl(meta["external-k8s-ns"], meta["external-k8s-ref-name"]),
-    };
+// Health from Prometheus, which the page already polls: a k3s workload by its Deployment's replicas, a
+// Nomad service by the worst of its Consul checks (the consul-exporter in the Prometheus pod).
+// "unknown" is what a tile shows when Prometheus has no answer for it; it is never shown as healthy.
+function tileStatus(tile, health) {
+  if (!health) return "unknown";
+  if (tile.kind === "nomad") return health.consul.get(tile.name) ?? "unknown";
+  const d = health.k8s.get(`${tile.namespace}/${tile.workload}`);
+  if (!d || d.desired == null || d.available == null) return "unknown";
+  if (d.desired === 0) return "unknown";
+  if (d.available === 0) return "critical";
+  return d.available < d.desired ? "warning" : "passing";
+}
+
+function healthFromVectors(available, desired, consul) {
+  const k8s = new Map();
+  for (const s of available)
+    k8s.set(`${s.metric.namespace}/${s.metric.deployment}`, {
+      available: Number(s.value[1]),
+    });
+  for (const s of desired) {
+    const key = `${s.metric.namespace}/${s.metric.deployment}`;
+    k8s.set(key, { ...(k8s.get(key) ?? {}), desired: Number(s.value[1]) });
   }
-  const allocId = extractAllocId(entry?.ServiceID);
-  return allocId ? { kind: "nomad", allocId } : null;
+  const rank = { passing: 0, warning: 1, critical: 2 };
+  const worst = new Map();
+  for (const s of consul) {
+    const status = s.metric.status;
+    if (!(status in rank)) continue;
+    const name = s.metric.service_name;
+    if (!worst.has(name) || rank[status] > rank[worst.get(name)])
+      worst.set(name, status);
+  }
+  return { k8s, consul: worst };
 }
 
-// The sync records the pod, which changes on every rollout, so link to the
-// Deployment it belongs to (its name is the pod's minus the ReplicaSet hash and
-// the pod suffix); a name that doesn't fit that shape falls back to the pod.
-function deploymentFromPod(podName) {
-  const m = podName.match(/^(.+)-[a-z0-9]{5,10}-[a-z0-9]{5}$/);
-  return m ? m[1] : null;
-}
-
-function headlampUrl(namespace, podName) {
-  const deployment = deploymentFromPod(podName);
-  const [kind, name] = deployment
-    ? ["deployments", deployment]
-    : ["pods", podName];
-  return `${HEADLAMP_ADDR}/c/${HEADLAMP_CLUSTER}/${kind}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
-}
-
-function extractAllocId(serviceId) {
-  const m = serviceId?.match(
-    /_nomad-task-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-/,
+async function promVector(query) {
+  const res = await fetch(
+    `${PROM_ADDR}/api/v1/query?query=${encodeURIComponent(query)}`,
   );
-  return m ? m[1] : null;
+  if (!res.ok) throw new Error(`Prometheus HTTP ${res.status}`);
+  return (await res.json()).data.result;
 }
 
-async function resolveNomadJob(allocId) {
-  if (allocId in allocJobCache) return allocJobCache[allocId];
-  try {
-    const res = await fetch(`${NOMAD_ADDR}/v1/allocation/${allocId}`);
-    const jobId = res.ok ? (await res.json()).JobID : null;
-    allocJobCache[allocId] = jobId;
-    return jobId;
-  } catch {
-    allocJobCache[allocId] = null;
-    return null;
-  }
+function headlampDeploymentUrl(namespace, name) {
+  return `${HEADLAMP_ADDR}/c/${HEADLAMP_CLUSTER}/deployments/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
 }
 
-let servicesData = {};
-let checksData = [];
+let tilesData = [];
+let tileHealth = null;
 let alertsData = [];
-let isCatalogLoaded = false;
-let isHealthLoaded = false;
+let areTilesLoaded = false;
 
 function init() {
-  watchCatalog();
-  watchHealth();
+  watchTiles();
   watchAlerts();
   watchInfra();
   watchVersions();
@@ -138,8 +152,8 @@ function initTabs() {
 
 // Prometheus's /api/v1/alerts has no blocking-query support (unlike Consul),
 // so this polls on a timer instead of long-polling. Deliberately independent
-// of isCatalogLoaded/isHealthLoaded: the banner should render as soon as it
-// has data, and a Prometheus outage should never block the service tiles.
+// of the tiles: the banner should render as soon as it has data, and a
+// Prometheus outage should never block the service tiles.
 async function watchAlerts() {
   while (true) {
     try {
@@ -840,129 +854,60 @@ function versionCardHtml(product, rows, latest) {
   `;
 }
 
-async function watchCatalog() {
-  let index = 0;
-  while (true) {
-    try {
-      const res = await fetch(
-        `${CONSUL_ADDR}/v1/catalog/services?index=${index}&wait=5m`,
-      );
-      if (res.ok) {
-        const newIndex = res.headers.get("x-consul-index");
-        if (newIndex) {
-          index = newIndex;
-        } else {
-          await new Promise((r) => setTimeout(r, 2500)); // Fallback delay if CORS hides header
-        }
-        const catalog = await res.json();
-
-        const newServicesData = {};
-        for (const name in catalog) {
-          if (!catalog[name].includes("traefik.enable=true")) continue;
-          if (!name.endsWith("-sidecar-proxy")) {
-            newServicesData[name] = catalog[name];
-          }
-        }
-        servicesData = newServicesData;
-        isCatalogLoaded = true;
-        checkAndRender();
-      } else {
-        throw new Error(`HTTP ${res.status}`);
-      }
-    } catch (err) {
-      if (err.message.includes("400")) index = 0;
-      console.error("Catalog watch error:", err);
-      document.getElementById("loader").innerHTML =
-        `Connection Failed: ${err.message}`;
-      document.getElementById("loader").classList.remove("hidden");
-      await new Promise((r) => setTimeout(r, 5000));
+// Tiles and their health refresh on a timer (the Consul long-poll is gone with Consul). The tile list
+// and the health are fetched separately: the list needs the cluster, the health needs Prometheus, and
+// either one failing must not take the other's tiles down.
+async function refreshTiles() {
+  const loader = document.getElementById("loader");
+  try {
+    const res = await fetch(
+      `${K8S_API}/apis/traefik.io/v1alpha1/ingressroutes`,
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    tilesData = tilesFromRoutes((await res.json()).items);
+    areTilesLoaded = true;
+  } catch (err) {
+    console.error("Tile list error:", err);
+    if (!areTilesLoaded) {
+      loader.innerHTML = `Connection Failed: ${err.message}`;
+      loader.classList.remove("hidden");
     }
   }
-}
-
-async function watchHealth() {
-  let index = 0;
-  while (true) {
-    try {
-      const res = await fetch(
-        `${CONSUL_ADDR}/v1/health/state/any?index=${index}&wait=5m`,
-      );
-      if (res.ok) {
-        const newIndex = res.headers.get("x-consul-index");
-        if (newIndex) {
-          index = newIndex;
-        } else {
-          await new Promise((r) => setTimeout(r, 2500)); // Fallback delay if CORS hides header
-        }
-        checksData = await res.json();
-        isHealthLoaded = true;
-        checkAndRender();
-      } else {
-        throw new Error(`HTTP ${res.status}`);
-      }
-    } catch (err) {
-      if (err.message.includes("400")) index = 0;
-      console.error("Health watch error:", err);
-      document.getElementById("loader").innerHTML =
-        `Connection Failed: ${err.message}`;
-      document.getElementById("loader").classList.remove("hidden");
-      await new Promise((r) => setTimeout(r, 5000));
-    }
+  try {
+    const [available, desired, consul] = await Promise.all([
+      promVector("kube_deployment_status_replicas_available"),
+      promVector("kube_deployment_spec_replicas"),
+      promVector("consul_health_service_status == 1"),
+    ]);
+    tileHealth = healthFromVectors(available, desired, consul);
+  } catch (err) {
+    console.error("Tile health error:", err);
+    tileHealth = null;
   }
-}
-
-function checkAndRender() {
-  if (isCatalogLoaded && isHealthLoaded) {
-    const loader = document.getElementById("loader");
-    if (loader) {
-      loader.classList.add("hidden");
-    }
+  if (areTilesLoaded) {
+    loader.classList.add("hidden");
     render();
   }
 }
 
-function getTagValWithDefault(tags, key, defawlt) {
-  const tag = tags?.find((tag) => tag.startsWith(key + "="));
-  return tag ? tag.split("=")[1] : defawlt;
+function watchTiles() {
+  refreshTiles();
+  setInterval(refreshTiles, TILE_REFRESH_MS);
 }
 
 function render() {
   const container = document.getElementById("dashboard");
-  const processedCards = new Set();
+  const seen = new Set();
 
-  for (const [name, tags] of Object.entries(servicesData)) {
-    if (tags.includes("homelabdash.hide")) continue;
-
-    const slug = getTagValWithDefault(tags, "homelabdash.slug", name);
-    const extraUri = getTagValWithDefault(tags, "homelabdash.uri", "");
-
-    const serviceChecks = checksData.filter((c) => c.ServiceName === name);
-
-    let status = "passing";
-    if (serviceChecks.length > 0) {
-      const hasCritical = serviceChecks.some((c) => c.Status === "critical");
-      const hasWarning = serviceChecks.some((c) => c.Status === "warning");
-      if (hasCritical) {
-        status = "critical";
-      } else if (
-        hasWarning ||
-        !serviceChecks.every((c) => c.Status === "passing")
-      ) {
-        status = "warning";
-      }
-    }
-
-    const urlFor = (backend) =>
-      `https://${slug}.${backend?.kind === "k8s" ? K8S_DOMAIN : DOMAIN}${extraUri}`;
-    // The backend is usually cached by now; when it isn't (the first render)
-    // the tile starts on the old name and is corrected when the lookup lands.
-    const url = urlFor(serviceBackendCache[name]);
-
-    let card = container.querySelector(`a.card[data-service-name="${name}"]`);
+  for (const tile of tilesData) {
+    const status = tileStatus(tile, tileHealth);
+    let card = container.querySelector(
+      `a.card[data-service-name="${tile.key}"]`,
+    );
 
     if (!card) {
       card = document.createElement("a");
-      card.setAttribute("data-service-name", name);
+      card.setAttribute("data-service-name", tile.key);
       card.target = "_blank";
       container.appendChild(card);
 
@@ -984,55 +929,40 @@ function render() {
     card.className = `card ${status}`;
     if (isHidden) card.classList.add("hidden");
 
-    card.href = url;
-    card.setAttribute("data-name", slug);
+    card.href = tile.url;
+    card.setAttribute("data-name", tile.name);
 
-    card.querySelector(".service-name").textContent = slug;
-    card.querySelector(".service-url").textContent = url;
+    card.querySelector(".service-name").textContent = tile.name;
+    card.querySelector(".service-url").textContent = tile.url;
 
-    let statusText = "HEALTHY";
-    if (status === "warning") statusText = "DEGRADED";
-    if (status === "critical") statusText = "CRITICAL";
-    card.querySelector(".status-label").textContent = statusText;
+    const labels = {
+      passing: "HEALTHY",
+      warning: "DEGRADED",
+      critical: "CRITICAL",
+      unknown: "UNKNOWN",
+    };
+    card.querySelector(".status-label").textContent = labels[status];
 
+    // One backend per tile: showing one icon retires the other.
     const nomadLink = card.querySelector(".nomad-link");
     const k8sLink = card.querySelector(".k8s-link");
-    const applyJobId = (jobId) => {
-      if (!jobId) return;
-      nomadLink.dataset.href = `${NOMAD_ADDR}/ui/jobs/${jobId}@default`;
-      nomadLink.classList.remove("hidden");
-    };
-    const applyBackend = (backend) => {
-      if (!backend) return;
-      // One backend per service: showing one icon retires the other.
-      nomadLink.classList.toggle("hidden", backend.kind !== "nomad");
-      k8sLink.classList.toggle("hidden", backend.kind !== "k8s");
-      if (backend.kind === "k8s") {
-        k8sLink.dataset.href = backend.url;
-        card.href = urlFor(backend);
-        card.querySelector(".service-url").textContent = urlFor(backend);
-      } else if (backend.allocId in allocJobCache) {
-        applyJobId(allocJobCache[backend.allocId]);
-      } else {
-        resolveNomadJob(backend.allocId).then(applyJobId);
-      }
-    };
+    const nomadUrl = tile.nomadJob
+      ? `${NOMAD_ADDR}/ui/jobs/${tile.nomadJob}@default`
+      : null;
+    const k8sUrl =
+      tile.kind === "k8s" && tile.workload
+        ? headlampDeploymentUrl(tile.namespace, tile.workload)
+        : null;
+    nomadLink.dataset.href = nomadUrl ?? "";
+    k8sLink.dataset.href = k8sUrl ?? "";
+    nomadLink.classList.toggle("hidden", !nomadUrl);
+    k8sLink.classList.toggle("hidden", !k8sUrl);
 
-    if (name in serviceBackendCache) {
-      applyBackend(serviceBackendCache[name]);
-    } else {
-      resolveBackend(name).then(applyBackend);
-    }
-
-    processedCards.add(name);
+    seen.add(tile.key);
   }
 
-  const allCards = container.querySelectorAll(".card");
-  allCards.forEach((card) => {
-    const name = card.getAttribute("data-service-name");
-    if (!processedCards.has(name)) {
-      card.remove();
-    }
+  container.querySelectorAll(".card").forEach((card) => {
+    if (!seen.has(card.getAttribute("data-service-name"))) card.remove();
   });
 
   filter();

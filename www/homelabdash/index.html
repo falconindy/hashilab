@@ -698,6 +698,9 @@
       .critical .status-indicator {
         background: var(--md-err);
       }
+      .unknown .status-indicator {
+        background: var(--md-outline);
+      }
 
       .service-name {
         font-size: 1.15rem;
@@ -742,6 +745,10 @@
         background: var(--md-err-container);
         color: var(--md-on-err-container);
       }
+      .unknown .status-text {
+        background: var(--md-surface-container-high);
+        color: var(--md-on-surface-variant);
+      }
 
       .dot {
         width: 8px;
@@ -757,6 +764,9 @@
       }
       .critical .dot {
         background: var(--md-err);
+      }
+      .unknown .dot {
+        background: var(--md-outline);
       }
 
       /* A card shows one of these in its corner, by where the service runs. */
