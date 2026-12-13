@@ -2,7 +2,7 @@
 # Besides silencing the 404 noise described below, this sets
 # envoy_prometheus_bind_addr so every sidecar exposes its metrics on 9102
 # without each job repeating that in its own proxy.config block. Jobs that run
-# a second sidecar on a non-default port (deluge, zwave-js) still set their own
+# a second sidecar on a non-default port (zwave-js) still set their own
 # override locally.
 #
 # The entry's mere existence also matters: the Connect/Envoy bootstrap path
@@ -51,16 +51,8 @@ resource "consul_config_entry" "proxy_defaults" {
 locals {
   intentions = {
     "*" = [
-      { name = "prometheus", action = "allow" },
       { name = "traefik", action = "allow" },
       { name = "*", action = "deny" },
-    ]
-    "deluge" = [
-      { name = "radarr", action = "allow" },
-      { name = "sonarr", action = "allow" },
-    ]
-    "deluge-inbound" = [
-      { name = "traefik-ingress", action = "allow" },
     ]
     "go2rtc" = [
       # hub-bridge: the transitional TLS front door for k3s pods (item 0.5); it is
@@ -73,21 +65,10 @@ locals {
       { name = "homeassistant-mcp", action = "allow" },
       { name = "traefik-ingress", action = "allow" },
     ]
-    "jackett" = [
-      { name = "radarr", action = "allow" },
-      { name = "sonarr", action = "allow" },
-    ]
-    "jellyfin" = [
-      { name = "radarr", action = "allow" },
-      { name = "sonarr", action = "allow" },
-    ]
     "mosquitto" = [
       { name = "hub-bridge", action = "allow" },
       { name = "homeassistant", action = "allow" },
       { name = "maramon", action = "allow" },
-      { name = "mqtt-explorer", action = "allow" },
-      { name = "rtl433", action = "allow" },
-      { name = "teslamate", action = "allow" },
     ]
     "nut" = [
       { name = "homeassistant", action = "allow" },
@@ -100,17 +81,8 @@ locals {
     ]
     "postgres" = [
       { name = "hub-bridge", action = "allow" },
-      { name = "grafana", action = "allow" },
       { name = "homeassistant", action = "allow" },
       { name = "pocket-id", action = "allow" },
-      { name = "teslamate", action = "allow" },
-    ]
-    "prometheus" = [
-      { name = "grafana", action = "allow" },
-    ]
-    "victorialogs" = [
-      { name = "grafana", action = "allow" },
-      { name = "vector", action = "allow" },
     ]
     "zwave-ws" = [
       { name = "homeassistant", action = "allow" },

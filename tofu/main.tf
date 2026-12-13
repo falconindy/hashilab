@@ -287,10 +287,9 @@ module "consul_nomad_wi" {
 
   # Task identities that need more than the read-only nomad-tasks role. The two
   # Traefik ingresses run connectaware and fetch their own Connect leaf cert
-  # (service:write on their service); Prometheus scrapes Consul's agent metrics
-  # (agent:read). Prometheus's task shares job "monitoring" and task name
-  # "server" with blackbox-exporter, but only the prometheus task carries a
-  # consul{} block, so it's the only one that ever mints this token.
+  # (service:write on their service). (A `prometheus` identity, agent:read for the
+  # agents' own metrics, existed until Prometheus moved to k3s, where it has no
+  # Consul token: K3S_MIGRATION.md, Phase 4.)
   task_identity_roles = {
     traefik = {
       policy_file = "traefik.hcl"
@@ -299,10 +298,6 @@ module "consul_nomad_wi" {
     traefik-ingress = {
       policy_file = "traefik-ingress.hcl"
       selector    = "value.nomad_job_id == \"traefik-ingress\" and \"nomad_service\" not in value"
-    }
-    prometheus = {
-      policy_file = "prometheus.hcl"
-      selector    = "value.nomad_job_id == \"monitoring\" and value.nomad_task == \"server\" and \"nomad_service\" not in value"
     }
     # CoreDNS reads the per-name DNS flip list (dns/flip/*) from Consul KV when it
     # renders its Corefile; see policies/coredns.hcl.

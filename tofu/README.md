@@ -173,7 +173,7 @@ Policies:
   templated `nomad-workloads` + static `raft-snapshots` in `modules/vault/nomad-wi`,
   `internal-server-certs` in `modules/vault/approle`, the `anonymous` + daemon
   policies in `modules/consul/acl`, and the workload policies (`nomad-tasks`,
-  `traefik`, `traefik-ingress`, `prometheus`) in `modules/consul/nomad-wi`. The
+  `traefik`, `traefik-ingress`, `coredns`) in `modules/consul/nomad-wi`. The
   only policy at the root is `admin` (a near-root policy for the solo sysadmin,
   attached to the OIDC login on both Vault and Nomad) — the one policy that is
   genuinely cross-cutting and not owned by a single module. There's **no root
@@ -419,7 +419,7 @@ tofu import 'module.consul_acl.consul_acl_token_policy_attachment.anonymous' \
 # ── Consul Nomad workload identity (consul_nomad_wi) ──
 tofu import 'module.consul_nomad_wi.consul_acl_auth_method.nomad_workloads' nomad-workloads
 # The module owns its workload policies — import ID is the policy *ID* (UUID):
-for p in nomad-tasks traefik traefik-ingress prometheus; do
+for p in nomad-tasks traefik traefik-ingress coredns; do
   tofu import "module.consul_nomad_wi.consul_acl_policy.owned[\"$p.hcl\"]" \
     "$(consul acl policy read -name "$p" -format json | jq -r .ID)"
 done
@@ -435,8 +435,7 @@ tofu import 'module.consul_nomad_wi.consul_acl_role.nomad_tasks' \
 # proxy-defaults/global is created by tofu (nothing to import). The service
 # intentions were applied out of band, so import each by its destination name
 # (the map keys in modules/consul/mesh/main.tf — mirror them here):
-for d in '*' deluge deluge-inbound go2rtc homeassistant jackett mosquitto \
-         nut pocket-id postgres prometheus victorialogs zwave-ws; do
+for d in '*' go2rtc homeassistant immich mosquitto nut pocket-id postgres zwave-ws; do
   tofu import "module.consul_mesh.consul_config_entry_service_intentions.this[\"$d\"]" "$d"
 done
 ```
@@ -534,7 +533,7 @@ What each module manages. Resources marked _bootstrap_ only exist when
 
 ### modules/consul/nomad-wi
 
-- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`nomad-tasks` + the task-identity policies `traefik`, `traefik-ingress`, `prometheus`)
+- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`nomad-tasks` + the task-identity policies `traefik`, `traefik-ingress`, `coredns`)
 - `consul_acl_auth_method` — the `nomad-workloads` JWT method
 - `consul_acl_role.nomad_tasks` — the `nomad-tasks` role (carries the owned `nomad-tasks` policy)
 - `consul_acl_role.task_identity` (`for_each`) — extra per-task-identity roles (each carries its owned `policy_file`)
