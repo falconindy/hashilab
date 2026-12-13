@@ -1,4 +1,4 @@
-# x509-exporter (K3S_MIGRATION.md, Phase 4): a port of jobs/x509-exporter.hcl. It watches the CA
+# x509-exporter (K3S_MIGRATION.md, Phase 4): a port of jobs/x509-exporter.hcl (deleted: git history has it). It watches the CA
 # certificate of each Vault PKI mount (`pki`, `pki_int`, `pki_int_internal`, `pki_int_connect`) and
 # exports how long each has left (`x509_cert_not_after`), which the dashboard's Infrastructure tab
 # and the X509WatchedCertExpiringSoon alert read. One instance covers the whole cluster, since the
