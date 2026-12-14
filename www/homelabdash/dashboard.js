@@ -323,8 +323,10 @@ const PKI_MOUNTS = [
 //  - internal: *.service.home, which each jobs/traefik.hcl instance issues
 //    for itself straight from pki_int, so it's broken out per instance —
 //    one instance failing to renew is exactly what this is here to catch.
-//  - public: *.falconindy.com, traefik-ingress's Let's Encrypt wildcard
-//    (Cloudflare DNS-01, jobs/traefik-ingress.hcl's "letsencrypt" resolver).
+//  - public: *.falconindy.com, Let's Encrypt. The public edge on k3s serves the one
+//    cert-manager issues (job k3s-ingress-public); until the Nomad edge is retired, its
+//    own wildcard (job traefik-ingress, Cloudflare DNS-01) is a second row, and the
+//    worst of the two is shown. When that job goes away its series do too.
 //  - k3s: *.i.falconindy.com, which cert-manager issues once and both k3s
 //    Traefik pods serve (the same serial), so it is one row: the worst pod,
 //    in case one has not yet picked up a renewed Secret.
@@ -335,7 +337,7 @@ const PKI_MOUNTS = [
 const INTERNAL_WILDCARD_QUERY =
   'max by (instance, host) (traefik_tls_certs_not_after{job="traefik", cn="*.service.home"}) - time()';
 const PUBLIC_WILDCARD_QUERY =
-  'max by (instance) (traefik_tls_certs_not_after{job="traefik-ingress"}) - time()';
+  'max by (instance) (traefik_tls_certs_not_after{job=~"traefik-ingress|k3s-ingress-public"}) - time()';
 const K3S_WILDCARD_QUERY =
   'max by (instance) (traefik_tls_certs_not_after{job="k3s-traefik", cn="*.i.falconindy.com"}) - time()';
 
