@@ -522,6 +522,27 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
+      # The geo filter (platform/geofence): its own /metrics on 8080, which the policy admits Prometheus
+      # to. Decision counts by reason, database load and build time.
+      - job_name: k3s-geofence
+        metrics_path: /metrics
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: { names: [geofence] }
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: geofence;http
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: drop
+            regex: Pending|Succeeded|Failed
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
       # The public edge as a client reaches it: a TLS handshake to its Service on 8443 with the real name
       # as SNI (it refuses a handshake with none). It answers "is it listening and presenting a
       # certificate" and gives the certificate's expiry (probe_ssl_earliest_cert_expiry), which the
@@ -1030,6 +1051,49 @@ data:
             annotations:
               summary: "Public edge certificate expiring soon: {{ $labels.sans }}"
               description: "The certificate the public edge serves expires in under 20 days; cert-manager should have renewed it at 30 (kubectl -n ingress-public get certificate, and the cert-manager logs)."
+
+      # The geo filter the public edge asks before routing (platform/geofence, item E5). It FAILS
+      # CLOSED: while it is down or has no database, every public request is refused, so the first two
+      # are critical.
+      - name: geofence
+        rules:
+          - alert: GeofenceDown
+            expr: (sum(up{job="k3s-geofence"}) or vector(0)) < 1
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "The geo filter is not answering: the public edge is refusing everything"
+              description: "No geofence pod has been scraped for 2 minutes. The edge's forwardAuth call fails closed, so the three public names return errors until it is back (kubectl -n geofence get pods; logs; the policy admits Prometheus on 8080)."
+
+          - alert: GeofenceNoDatabase
+            expr: min(geofence_database_loaded{job="k3s-geofence"}) < 1
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "The geo filter has no database loaded"
+              description: "The pod is up but could not read /clusterdata/geoip/GeoLite2-City.mmdb (missing, unreadable or not a City database), so it answers 503 and the edge refuses everything. Its log says which."
+
+          # A refresh that does not open is rejected and the old database keeps serving, so the only
+          # symptom is that the file you copied never took effect.
+          - alert: GeofenceDatabaseReloadFailing
+            expr: increase(geofence_database_reloads_total{job="k3s-geofence", result="error"}[15m]) > 0
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "The geo filter could not load its database file"
+              description: "Reloads of the database have been failing for 15 minutes (a corrupt or half-copied file: write it next to the old one and `mv` it over). The previous database, if any, is still serving."
+
+          # MaxMind publishes GeoLite2 twice a week; the share's copy is refreshed by hand.
+          - alert: GeofenceDatabaseStale
+            expr: (time() - max(geofence_database_build_timestamp_seconds{job="k3s-geofence"})) > 60 * 86400
+            labels:
+              severity: warning
+            annotations:
+              summary: "The geo filter's database is over 60 days old"
+              description: "Addresses move between countries and providers; refresh /clusterdata/geoip/GeoLite2-City.mmdb from MaxMind."
 
       # k3s (K3S_MIGRATION.md, item 0.6). Written against the k3s-* scrape
       # jobs; TargetDown above already covers any single target going dark.

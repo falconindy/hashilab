@@ -101,10 +101,13 @@ data:
   # client), and the Nomad Traefik trusts the k3s nodes and pods for it (jobs/traefik.hcl), so the
   # apps see the real client: Home Assistant's `ip_ban` and trusted networks depend on that.
   #
-  # NO GEO FILTER here yet (decision 2026-12-14: E5 deferred, the router is meant to do it and is
-  # not trusted yet). The Nomad edge's US-only filter is NOT carried over, so do not move the
-  # router's forward to this edge (E8) before something filters by country, or that is a
-  # regression.
+  # THE GEO FILTER (E5) is the `geofence` middleware below: a forwardAuth call to the geofence
+  # service (platform/geofence), which refuses a client outside the US (and reports, without
+  # refusing, one outside the radius). It runs AFTER the rate limits, so a flood is shed before it
+  # costs a call, and it FAILS CLOSED: if the service is down or not ready, Traefik answers 5xx
+  # and nothing gets through. `trustForwardHeader: false` makes Traefik write the client's
+  # X-Forwarded-For itself, from the connection, so a client cannot choose the address that is
+  # judged (proved against the real image with forged X-Forwarded-For, X-Real-Ip and Forwarded).
   #
   # The limits come from 30 days of the live edge's access log (successful responses only), per
   # single client address: a page load legitimately bursts to 110-200 requests in one second
@@ -120,19 +123,19 @@ data:
         homeassistant:
           rule: Host(`homeassistant.falconindy.com`)
           entryPoints: [websecure]
-          middlewares: [per-client-rate, per-client-inflight]
+          middlewares: [per-client-rate, per-client-inflight, geofence]
           service: nomad-traefik
           tls: {}
         immich:
           rule: Host(`immich.falconindy.com`)
           entryPoints: [websecure]
-          middlewares: [per-client-rate, per-client-inflight]
+          middlewares: [per-client-rate, per-client-inflight, geofence]
           service: nomad-traefik
           tls: {}
         pocket-id:
           rule: Host(`id.falconindy.com`)
           entryPoints: [websecure]
-          middlewares: [per-client-rate, per-client-inflight]
+          middlewares: [per-client-rate, per-client-inflight, geofence]
           service: nomad-traefik
           tls: {}
       services:
@@ -156,6 +159,10 @@ data:
         per-client-inflight:
           inFlightReq:
             amount: 100
+        geofence:
+          forwardAuth:
+            address: http://geofence.geofence.svc:8080/check
+            trustForwardHeader: false
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -1,0 +1,31 @@
+# Network policy for the geo filter (K3S_MIGRATION.md, Phase 4.5, item E5). The namespace carries the
+# default-deny baseline (geofence.yaml), which denies everything in both directions except DNS.
+# This adds the two things the service is for and nothing else:
+#
+#   ingress: from the public edge's pods (namespace ingress-public, app ingress-public) on 8080, the
+#            forwardAuth call; and from Prometheus (namespace observability) on 8080 for /metrics.
+#   egress:  none. It reads a file and answers; it makes no connection of its own, so a compromised
+#            pod cannot reach anything (the baseline's DNS rule is all it has).
+#
+# The other half is in k8s/platform/ingress-public/policy.yaml: the edge may reach this pod on 8080.
+# bin/k8s-netpol-check proves both directions and the denials (any other pod, any other port).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-geofence
+  namespace: geofence
+spec:
+  endpointSelector:
+    matchLabels:
+      app: geofence
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": ingress-public
+            "k8s:app": ingress-public
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }

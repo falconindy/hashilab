@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+
+"""Build, test and push the geo filter image, and print the digest to pin.
+
+The tests run inside `docker build` (see geofence/Dockerfile), so an image that fails them is not
+built. The image is pushed to the private registry and referenced by DIGEST in
+k8s/platform/geofence/geofence.yaml (a tag is rebuilt in place; a digest is what runs).
+
+    bin/geofence-build            build and push :latest and :<git short sha>, print the digest
+    bin/geofence-build --pin      also write the digest into k8s/platform/geofence/geofence.yaml
+    bin/geofence-build --no-push  build and test only
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO = "docker-registry.service.home:5000/geofence"
+MANIFEST = ROOT / "k8s/platform/geofence/geofence.yaml"
+
+
+def run(*cmd, **kw):
+    return subprocess.run(cmd, check=True, text=True, **kw)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--no-push", action="store_true")
+    ap.add_argument(
+        "--pin", action="store_true", help="write the pushed digest into the Deployment"
+    )
+    args = ap.parse_args()
+
+    sha = run(
+        "git", "-C", str(ROOT), "rev-parse", "--short", "HEAD", capture_output=True
+    ).stdout.strip()
+    tags = [f"{REPO}:latest", f"{REPO}:{sha}"]
+    run("docker", "build", "-t", tags[0], "-t", tags[1], str(ROOT / "geofence"))
+    if args.no_push:
+        print("built and tested; not pushed")
+        return 0
+
+    for t in tags:
+        run("docker", "push", t)
+    digest = run(
+        "docker",
+        "image",
+        "inspect",
+        "--format",
+        "{{index .RepoDigests 0}}",
+        tags[0],
+        capture_output=True,
+    ).stdout.strip()
+    print(f"\npin this: {digest}")
+    if args.pin:
+        text = MANIFEST.read_text()
+        new, n = re.subn(
+            r"image: docker-registry\.service\.home:5000/geofence@sha256:\S+",
+            f"image: {digest}",
+            text,
+        )
+        if n != 1:
+            print("could not find the image line to pin", file=sys.stderr)
+            return 1
+        MANIFEST.write_text(new)
+        print(f"wrote it into {MANIFEST.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

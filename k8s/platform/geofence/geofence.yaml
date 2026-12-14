@@ -1,0 +1,159 @@
+# The public edge's geo filter (K3S_MIGRATION.md, Phase 4.5, item E5). A small HTTP service
+# (geofence/ in this repo) that the edge's Traefik asks, through its `forwardAuth` middleware, "may
+# this client in?" before it routes a public request: 200 lets it through, 403 refuses, and anything
+# else (this pod down, slow, or not ready) makes Traefik refuse too, so the filter fails closed.
+#
+# WHY A SERVICE AND NOT A TRAEFIK PLUGIN. A Yaegi plugin was proved to work (it needed the MaxMind
+# reader patched to drop `unsafe`), but it would load the 50 MB database once per middleware inside
+# the pod that holds the public TLS key, need a volume and a memory bump there, and run
+# interpreted. Here the edge pod stays exactly as hardened as it is (no volume, 128Mi), a bad
+# database or a bug can only take this pod down (and the edge refuses, which is the safe side), and
+# the filter is ordinary compiled Go with tests, metrics and logs.
+#
+# WHAT IT DECIDES (geofence/main.go): US only (`-countries`), an address the database does not know
+# is refused, private addresses are let in, and a radius around a centre point is REPORTED, not
+# enforced (`-radius-mode report`): the log line {"decision":"would-block",...} says who it would
+# have refused. Switch to `enforce` only after watching the report for a while. The centre is NOT in
+# git: it is the file `center` ("lat,lng") next to the database on the share.
+#
+# THE DATABASE is MaxMind's GeoLite2-City.mmdb in /clusterdata/geoip on the NAS share, mounted
+# read-only through a PersistentVolume (same pattern as static-www). The service polls the file's
+# mtime every minute and swaps a new one in without a restart; a file that does not open is
+# rejected and the old database keeps serving. To refresh it, copy the new .mmdb over the old one
+# (write it next to it, then `mv`, so it is never half-written). The service logs
+# `database: loaded ...` and exports geofence_database_build_timestamp_seconds, which the
+# GeofenceDatabaseStale alert watches.
+#
+# ONE REPLICA, rolled with maxSurge 1 / maxUnavailable 0 and a readiness probe that passes only once
+# the database is loaded: a deploy or a database swap never leaves a gap. A node loss costs the
+# public names a reschedule (seconds to a minute) as the edge pod's own loss does. No
+# PodDisruptionBudget (it would only block drains of the one pod).
+#
+# No `hostUsers: false`: the pod mounts the share, and k8s/README.md "Storage" explains why a user
+# namespace and the NFS share do not mix. Everything else is as strict as the edge: Pod Security
+# `restricted`, non-root, read-only root, no capabilities, no service-account token. The image is
+# built by bin/geofence-build and pinned by digest below.
+#
+#   bin/geofence-build                    # builds, tests, pushes, prints the digest to pin
+#   curl -H 'X-Forwarded-For: 8.8.8.8' http://<pod>:8080/check   # 200 (from a pod the policy admits)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: geofence
+  labels:
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geofence
+  namespace: geofence
+spec:
+  replicas: 1
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: geofence
+  template:
+    metadata:
+      labels:
+        app: geofence
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: geofence
+          image: docker-registry.service.home:5000/geofence@sha256:0fbb3cb245149cbe23ca83c5c55d60070f3a207c9c0bd0c2e9e7486c7a5e6cb2
+          args:
+            - -dir=/data
+            - -listen=:8080
+            - -countries=US
+            - -radius-miles=100
+            - -radius-mode=report
+            - -poll=1m
+          env:
+            # The database is read into memory and a reload briefly holds two copies (about 100 MiB
+            # measured); keep the collector from letting garbage pile up to the container limit.
+            - { name: GOMEMLIMIT, value: 192MiB }
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # Ready only with a database loaded; Traefik's forwardAuth then never asks a pod that
+          # would answer 503. Liveness is the process answering at all: a missing database must
+          # leave the pod not-ready, not restarting in a loop.
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: { path: /metrics, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          startupProbe:
+            httpGet: { path: /metrics, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - { name: data, mountPath: /data, readOnly: true }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: geoip, readOnly: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: geofence
+  namespace: geofence
+spec:
+  selector:
+    app: geofence
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+# /clusterdata/geoip on the NAS share, declared by an administrator and bound to this one claim, so
+# no pod needs a hostPath (Pod Security forbids them). See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: geofence-geoip
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadOnlyMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: geofence, name: geoip }
+  hostPath: { path: /clusterdata/geoip, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: geoip
+  namespace: geofence
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: geofence-geoip
+  resources: { requests: { storage: 1Gi } }

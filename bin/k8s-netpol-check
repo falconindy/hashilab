@@ -49,6 +49,7 @@ done
 in=netpol-check # unlabelled on purpose: default-deny
 out=netpol-check-out # labelled exempt: no policy
 edge=netpol-check-edge # unlabelled too; carries the public edge's real policy (phase 4)
+geo=netpol-check-geo # unlabelled too; carries the geo filter's real policy (phase 4)
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 curl_img=curlimages/curl:8.23.0
 nginx_img=nginx:1.31.11-alpine
@@ -60,7 +61,7 @@ k() { "${kc[@]}" "$@"; }
 # shellcheck disable=SC2329 # invoked through the EXIT trap
 cleanup() {
   if [ "$keep" -eq 0 ]; then
-    k delete namespace "$in" "$out" "$edge" --wait=false >/dev/null 2>&1 || true
+    k delete namespace "$in" "$out" "$edge" "$geo" --wait=false >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -89,9 +90,9 @@ expect() { # reached|blocked description ns pod curl-args...
 }
 
 # --- setup -------------------------------------------------------------------------
-if k get namespace "$in" >/dev/null 2>&1 || k get namespace "$out" >/dev/null 2>&1 || k get namespace "$edge" >/dev/null 2>&1; then
+if k get namespace "$in" >/dev/null 2>&1 || k get namespace "$out" >/dev/null 2>&1 || k get namespace "$edge" >/dev/null 2>&1 || k get namespace "$geo" >/dev/null 2>&1; then
   echo "the check namespaces already exist (an earlier run with --keep?); delete them first:" >&2
-  echo "  ${kc[*]} delete namespace $in $out $edge" >&2
+  echo "  ${kc[*]} delete namespace $in $out $edge $geo" >&2
   exit 2
 fi
 if ! k get ccnp baseline-default-deny >/dev/null 2>&1; then
@@ -174,12 +175,33 @@ spec:
       image: $curl_img
       command: ["sleep", "3600"]
       resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: $geo }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: geo, namespace: $geo, labels: { app: geofence } }
+spec:
+  containers:
+    - name: listener
+      image: $nginx_img
+      command: ["sh", "-c"]
+      args:
+        - printf 'server { listen 8080; } server { listen 8081; }' > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'
+      resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { memory: 64Mi } }
+    - name: curl
+      image: $curl_img
+      command: ["sleep", "3600"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
 EOF
 fi
 k -n "$in" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "pods in $in did not become Ready" >&2; exit 2; }
 k -n "$out" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "pods in $out did not become Ready" >&2; exit 2; }
 if [ "$do_edge" -eq 1 ]; then
   k -n "$edge" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "the edge pod in $edge did not become Ready" >&2; exit 2; }
+  k -n "$geo" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "the geofence pod in $geo did not become Ready" >&2; exit 2; }
 fi
 sleep 5 # let Cilium compute policy for the new endpoints
 
@@ -188,6 +210,7 @@ stranger_ip=$(k -n "$out" get pod stranger -o 'jsonpath={.status.podIP}')
 server_node=$(k -n "$in" get pod server -o 'jsonpath={.spec.nodeName}')
 if [ "$do_edge" -eq 1 ]; then
   edge_ip=$(k -n "$edge" get pod edge -o 'jsonpath={.status.podIP}')
+  geo_ip=$(k -n "$geo" get pod geo -o 'jsonpath={.status.podIP}')
 fi
 
 # --- phase 1: the baseline alone ---------------------------------------------------
@@ -314,7 +337,14 @@ nomad_rc() { # node url: curl's exit status from inside a Nomad container's netw
 if [ "$do_edge" -eq 1 ]; then
   echo
   echo "THE PUBLIC EDGE'S OWN POLICY (k8s/platform/ingress-public/policy.yaml, on a pod labelled app=ingress-public):"
-  sed "s/namespace: ingress-public/namespace: $edge/" "$repo/k8s/platform/ingress-public/policy.yaml" | k apply -f - >/dev/null
+  # The edge's egress rule names the geofence namespace, and the geofence policy names the edge's:
+  # point both at the throwaway namespaces so the real files are what is tested.
+  sed -e "s/namespace: ingress-public/namespace: $edge/" \
+    -e "s/\"k8s:io.kubernetes.pod.namespace\": geofence/\"k8s:io.kubernetes.pod.namespace\": $geo/" \
+    "$repo/k8s/platform/ingress-public/policy.yaml" | k apply -f - >/dev/null
+  sed -e "s/namespace: geofence/namespace: $geo/" \
+    -e "s/\"k8s:io.kubernetes.pod.namespace\": ingress-public/\"k8s:io.kubernetes.pod.namespace\": $edge/" \
+    "$repo/k8s/platform/geofence/policy.yaml" | k apply -f - >/dev/null
   sleep 8
 
   echo "  ingress to the edge (its public port is 8443):"
@@ -371,6 +401,25 @@ if [ "$do_edge" -eq 1 ]; then
   expect blocked "the internal ingress address (10.0.100.200:443)" "$edge" edge https://10.0.100.200/
   expect blocked "the LAN (the router)" "$edge" edge http://10.0.1.1/
   expect blocked "the internet" "$edge" edge https://1.1.1.1/
+  expect reached "the geo filter's forwardAuth call (geofence pod :8080)" "$edge" edge "http://$geo_ip:8080/"
+  expect blocked "the geo filter's other ports (:8081)" "$edge" edge "http://$geo_ip:8081/"
+
+  echo "  the geo filter (k8s/platform/geofence/policy.yaml, on a pod labelled app=geofence):"
+  expect reached "ingress from the edge pod on :8080" "$edge" edge "http://$geo_ip:8080/"
+  expect blocked "ingress from a pod in an exempt namespace" "$out" stranger "http://$geo_ip:8080/"
+  expect blocked "ingress from a pod in another namespace" "$in" client "http://$geo_ip:8080/"
+  expect blocked "ingress from the edge to another port (:8081)" "$edge" edge "http://$geo_ip:8081/"
+  if k -n "$geo" exec geo -c curl -- timeout 8 nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
+    printf '  PASS  %-9s %s\n' resolved "DNS (the baseline's one rule) still works from the geo filter"
+    pass=$((pass + 1))
+  else
+    printf '  FAIL  %s\n' "DNS is blocked from the geo filter"
+    fail=$((fail + 1))
+  fi
+  expect blocked "egress to the edge (it makes no connection of its own)" "$geo" geo "http://$edge_ip:8443/"
+  expect blocked "egress to a pod in another namespace" "$geo" geo "http://$server_ip/"
+  expect blocked "egress to the Kubernetes API" "$geo" geo https://10.43.0.1/
+  expect blocked "egress to the internet" "$geo" geo https://1.1.1.1/
 fi
 
 echo

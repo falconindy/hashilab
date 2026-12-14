@@ -7,7 +7,8 @@
 #            (namespace observability, app.kubernetes.io/name prometheus): on 9100 to scrape the
 #            edge's metrics, and on 8443 for its blackbox probe (a container of that same pod).
 #            No other pod or namespace.
-#   egress:  DNS (the baseline), and port 443 on the nodes: the hop to the Nomad Traefik for the
+#   egress:  DNS (the baseline), port 8080 on the geofence pod (the geo filter's forwardAuth call), and
+#            port 443 on the nodes: the hop to the Nomad Traefik for the
 #            three apps that are still on Nomad (item E7). No Vault, no Consul, no API server,
 #            no other node port, no other namespace. A pod that is compromised through a public
 #            route can resolve names, answer the connection it was given and reach that one port.
@@ -43,6 +44,14 @@ spec:
             - { port: "9100", protocol: TCP }
             - { port: "8443", protocol: TCP }
   egress:
+    # The geo filter's forwardAuth call: that one pod, that one port (platform/geofence).
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": geofence
+            "k8s:app": geofence
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
     - toEntities: [host, remote-node]
       toPorts:
         - ports:
