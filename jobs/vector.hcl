@@ -1,5 +1,8 @@
 job "vector" {
-  datacenters = ["*"]
+  # The three servers only. The bastion (dc2) is left out on purpose (2026-12-13): the only thing it
+  # runs is the Omada controller, which keeps its own logs, and Vector there would need a host
+  # service of its own once Nomad is retired. Nothing on the bastion ships logs to VictoriaLogs.
+  datacenters = ["dc1"]
   type        = "system"
 
   ui {
@@ -22,14 +25,11 @@ job "vector" {
     network {
       mode = "bridge"
 
-      # The LAN CoreDNS servers (the three nodes), not the host's resolver stub (172.17.0.1).
-      # On a node the two are the same thing, because the stub address is forwarded to CoreDNS;
-      # on the bastion there is no CoreDNS and the stub answers from the local Consul agent
-      # alone, which cannot see a flipped name (`dns/flip/<name>` is implemented in CoreDNS).
-      # VictoriaLogs moved to k3s and is reached by such a name, so the bastion's Vector
-      # resolved nothing and shipped nothing (2026-12-11).
+      # The host's resolver stub, which on a node is forwarded to CoreDNS, so a flipped name
+      # (VictoriaLogs is one) resolves. This job used the three CoreDNS servers directly while
+      # it also ran on the bastion, whose stub has no CoreDNS behind it and cannot see a flip.
       dns {
-        servers = ["10.0.100.100", "10.0.100.101", "10.0.100.102"]
+        servers = ["172.17.0.1"]
       }
 
       port "envoy_metrics" { to = 9102 }

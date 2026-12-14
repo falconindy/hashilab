@@ -280,7 +280,8 @@ from moving services, each found by running it:
     has none: its resolver stub answers `.service.home` from the local Consul agent alone, so a
     flipped name does not resolve there once the Nomad job has gone from Consul. A job that must
     reach a flipped name from the bastion needs the LAN CoreDNS servers (`10.0.100.100`, `.101`,
-    `.102`) as its DNS, as `jobs/vector.hcl` now has.
+    `.102`) as its DNS (the Nomad Vector job did, until it was dropped from the bastion), or an
+    `.i.falconindy.com` name, which every host's resolver answers without a flip.
   - **Long-lived clients keep the old address.** A sender that never goes idle keeps its HTTP
     connection to the old Nomad Traefik, which answers 404 once the route is gone, and never
     re-resolves. Restart them after the flip (delete a pod; `nomad job restart`).
