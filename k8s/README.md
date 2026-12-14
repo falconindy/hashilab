@@ -306,7 +306,11 @@ label is denied, not allowed, so a new app needs **no label at all**.
    the same namespace.
 2. Run `bin/k8s-netpol-check` after any change to the baseline or to Cilium. It builds an
    unlabelled and an exempt throwaway namespace and checks every pattern below from real
-   pods, including that the unlabelled one is denied.
+   pods, including that the unlabelled one is denied. A last phase applies the public edge's
+   own policy (`platform/ingress-public/policy.yaml`, as committed) to a pod with the edge's
+   labels in a third throwaway namespace, and proves what it may and may not reach; run it
+   after any edit to that file (`--no-edge` skips it, `--no-nomad` skips the cases that need
+   a Nomad container on the nodes).
 3. Existing app namespaces still carry `lab.home/network-policy: baseline`. It is accepted
    and now redundant; leave it or drop it.
 
