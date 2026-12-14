@@ -201,9 +201,15 @@ job "traefik" {
               watch: true
               exposedByDefault: false
               servicename: traefik
-              # Both names, so a service answers to its old name directly and to its new one
-              # through the k3s Traefik's pass-through (k8s/platform/front-door).
-              defaultRule: Host(`{{ .Name }}.service.home`) || Host(`{{ .Name }}.i.falconindy.com`)
+              # Three names, so a service answers to its old name directly, to its new one
+              # through the k3s Traefik's pass-through (k8s/platform/front-door), and to its
+              # public one through the public edge on k3s (k8s/platform/ingress-public), which
+              # sends the request here with the public Host kept (K3S_MIGRATION.md, E7). The
+              # public name only matters for a service that is public under its own name
+              # (homeassistant, immich); pocket-id is public as id.falconindy.com and says so in
+              # its own tags. Nothing resolves these names to this Traefik from outside: the
+              # public DNS names point at the router, and internal-only still applies.
+              defaultRule: Host(`{{ .Name }}.service.home`) || Host(`{{ .Name }}.i.falconindy.com`) || Host(`{{ .Name }}.falconindy.com`)
 
               endpoint:
                 address: consul.service.home:8501
