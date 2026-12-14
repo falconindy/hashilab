@@ -163,6 +163,9 @@ data:
           forwardAuth:
             address: http://geofence.geofence.svc:8080/check
             trustForwardHeader: false
+            # The service answers with a status and a few bytes ("forbidden"); anything larger is not
+            # its answer. Traefik reads the whole body, and warns when there is no limit.
+            maxResponseBodySize: 4096
     # Deluge's peer port, as raw TCP (E3): HostSNI(`*`) matches any connection on the entrypoint,
     # since a BitTorrent peer sends no TLS server name. The backend is deluge's own pod through its
     # Service (platform policy: the edge may reach that pod on this port and nothing else of it).
