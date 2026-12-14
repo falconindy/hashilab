@@ -87,12 +87,14 @@ data:
 
       # Parse Traefik's JSON access logs into first-class fields, exactly as
       # jobs/vector.hcl does (the k3s Traefik sets accessLog.format=json too). The
-      # namespace is `traefik`, which is also the Nomad job's name.
+      # namespace is `traefik`, which is also the Nomad job's name. The public edge on k3s
+      # (`ingress-public`, platform/ingress-public) writes the same JSON; without it here its
+      # access log stayed one unparsed string, so nothing could be queried by host, client or status.
       traefik_access:
         type: remap
         inputs: [meta]
         source: |
-          if (.nomad_job == "traefik") || (.nomad_job == "traefik-ingress") {
+          if (.nomad_job == "traefik") || (.nomad_job == "traefik-ingress") || (.nomad_job == "ingress-public") {
             msg = to_string(.message) ?? ""
             if starts_with(msg, "{") {
               parsed, err = parse_json(msg)
