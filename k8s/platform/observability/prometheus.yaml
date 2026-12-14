@@ -499,6 +499,53 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
+      # The public edge on k3s (platform/ingress-public, K3S_MIGRATION.md item E9): its own metrics, on the
+      # pod-internal `metrics` entrypoint that its Service does not publish. Its network policy admits
+      # this pod on 9100 for exactly this. Router counters carry the `@file` router names (one per
+      # public host); the certificate series is the file-provided Let's Encrypt one.
+      - job_name: k3s-ingress-public
+        metrics_path: /metrics
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: { names: [ingress-public] }
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: ingress-public;metrics
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: drop
+            regex: Pending|Succeeded|Failed
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
+      # The public edge as a client reaches it: a TLS handshake to its Service on 8443 with the real name
+      # as SNI (it refuses a handshake with none). It answers "is it listening and presenting a
+      # certificate" and gives the certificate's expiry (probe_ssl_earliest_cert_expiry), which the
+      # ProbedCertExpiringSoon rule covers like the other probed certificates. The probe goes through the
+      # Service address, so it does not prove the MetalLB announcement or the router's forward: only a
+      # probe from outside the LAN can. The edge's policy admits this pod on 8443 for it.
+      - job_name: public-edge-probe
+        metrics_path: /probe
+        params:
+          module: [tls_connect_public]
+        kubernetes_sd_configs:
+          - role: service
+            namespaces: { names: [ingress-public] }
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name]
+            action: keep
+            regex: ingress-public
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: 127.0.0.1:9115
+
       - job_name: k3s-cert-manager
         metrics_path: /metrics
         kubernetes_sd_configs:
@@ -913,6 +960,77 @@ data:
               summary: "Root filesystem on {{ $labels.instance }} projected to fill within 24h"
               description: "At the rate of the last 6 hours, the root filesystem on {{ $labels.instance }} runs out of space in under a day."
 
+      # The public edge on k3s (platform/ingress-public, K3S_MIGRATION.md item E9). Written against the
+      # k3s-ingress-public scrape job and the public-edge-probe job. The old Nomad edge keeps its own
+      # rules above (PublicWildcardCertExpiringSoon, TargetDown) until it is retired.
+      - name: public-edge
+        rules:
+          # `up == 0` cannot fire for a pod that does not exist, so alert on the job having no live target.
+          - alert: PublicEdgeDown
+            expr: (sum(up{job="k3s-ingress-public"}) or vector(0)) < 1
+            for: 3m
+            labels:
+              severity: critical
+            annotations:
+              summary: "The public edge on k3s is not being scraped"
+              description: "No ingress-public pod has answered a scrape for 3 minutes: the pod is down or not scheduled, or the policy no longer admits Prometheus on 9100."
+
+          - alert: PublicEdgeProbeFailing
+            expr: (sum(probe_success{job="public-edge-probe"}) or vector(0)) < 1
+            for: 3m
+            labels:
+              severity: critical
+            annotations:
+              summary: "The public edge does not complete a TLS handshake"
+              description: "A TLS handshake to the ingress-public Service on 8443 with SNI falconindy.com has failed for 3 minutes. This is the view from inside the cluster; it says nothing of the router's forward."
+
+          # A bad route file does not take the edge down: Traefik keeps serving the last good
+          # configuration and logs the error, so the only symptom is a change that never took effect.
+          - alert: PublicEdgeConfigReloadFailing
+            expr: traefik_config_last_reload_failure{job="k3s-ingress-public"} > traefik_config_last_reload_success{job="k3s-ingress-public"}
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "The public edge rejected its last configuration"
+              description: "The last reload of the routes ConfigMap (platform/ingress-public/edge.yaml) failed and no good one has followed: the edge is still serving the previous routes."
+
+          # Per router, so one app failing is not hidden by the others. Only with some traffic, so a
+          # single failed request at 3 a.m. does not page.
+          - alert: PublicEdgeServerErrors
+            expr: |
+              sum by (router) (rate(traefik_router_requests_total{job="k3s-ingress-public", code=~"5.."}[10m]))
+                / clamp_min(sum by (router) (rate(traefik_router_requests_total{job="k3s-ingress-public"}[10m])), 0.001)
+                > 0.1
+              and sum by (router) (rate(traefik_router_requests_total{job="k3s-ingress-public"}[10m])) > 0.02
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Public edge router {{ $labels.router }}: over 10% of responses are 5xx"
+              description: "The public edge answered more than one in ten requests for this router with a 5xx for 10 minutes: the app, the Nomad Traefik hop or the mesh behind it is failing."
+
+          # The per-client rate limit answering 429 means one address exceeded 1,800 requests a minute
+          # (a flood or a scanner), or the limit is too tight for a real client (K3S_MIGRATION.md, E3).
+          - alert: PublicEdgeRateLimiting
+            expr: sum by (router) (increase(traefik_router_requests_total{job="k3s-ingress-public", code="429"}[10m])) > 50
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Public edge router {{ $labels.router }} is rate limiting clients"
+              description: "More than 50 requests in 10 minutes were refused with 429. Check the edge's access log (nomad_job:ingress-public, DownstreamStatus:429) for whether it is one address or several."
+
+          # cert-manager renews at two thirds of a 90-day lifetime, 30 days before expiry. 20 days left
+          # means the renewal has been failing for 10: well before anyone sees an expired certificate.
+          - alert: PublicEdgeCertExpiringSoon
+            expr: (max by (instance, sans) (traefik_tls_certs_not_after{job="k3s-ingress-public"}) - time()) < 20 * 86400
+            labels:
+              severity: warning
+            annotations:
+              summary: "Public edge certificate expiring soon: {{ $labels.sans }}"
+              description: "The certificate the public edge serves expires in under 20 days; cert-manager should have renewed it at 30 (kubectl -n ingress-public get certificate, and the cert-manager logs)."
+
       # k3s (K3S_MIGRATION.md, item 0.6). Written against the k3s-* scrape
       # jobs; TargetDown above already covers any single target going dark.
       - name: k3s
@@ -1169,6 +1287,17 @@ data:
         timeout: 5s
         tcp:
           tls: true
+      # The public edge presents a Let's Encrypt certificate, and the only root this pod trusts is the
+      # home CA, so the chain is not verified here: this probe is for liveness and the expiry time,
+      # not for chain validity. server_name is the real SNI; the edge refuses a handshake without one.
+      tls_connect_public:
+        prober: tcp
+        timeout: 5s
+        tcp:
+          tls: true
+          tls_config:
+            insecure_skip_verify: true
+            server_name: falconindy.com
 ---
 # The home Root CA (public), the only root Go trusts in this pod (SSL_CERT_FILE).
 apiVersion: v1
@@ -1305,14 +1434,16 @@ spec:
             - sh
             - -c
             - |
-              sum() { cat /etc/prometheus/prometheus.yml /etc/prometheus/alerts.yml | md5sum; }
+              # The blackbox exporter's config (its probe modules) is watched too: a new module is
+              # useless until the exporter has read it, and it reloads on SIGHUP like Prometheus does.
+              sum() { cat /etc/prometheus/prometheus.yml /etc/prometheus/alerts.yml /etc/blackbox/blackbox.yml | md5sum; }
               last=$(sum)
               while sleep 15; do
                 now=$(sum)
                 if [ "$now" != "$last" ]; then
                   last=$now
-                  echo "config changed, sending SIGHUP"
-                  kill -HUP "$(pidof prometheus)"
+                  echo "config changed, sending SIGHUP to prometheus and blackbox_exporter"
+                  kill -HUP $(pidof prometheus blackbox_exporter)
                 fi
               done
           resources:
@@ -1324,6 +1455,7 @@ spec:
             readOnlyRootFilesystem: true
           volumeMounts:
             - { name: config, mountPath: /etc/prometheus, readOnly: true }
+            - { name: blackbox, mountPath: /etc/blackbox, readOnly: true }
       volumes:
         - name: data
           persistentVolumeClaim: { claimName: prometheus-data }

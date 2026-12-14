@@ -3,7 +3,10 @@
 # DNS to the cluster resolver. This adds the one thing the edge exists for and nothing else:
 #
 #   ingress: from outside the cluster (`world`: the internet through the router, and the LAN)
-#            to the one public port, 8443. Nothing from any pod or namespace in the cluster.
+#            to the one public port, 8443. From inside the cluster, only the Prometheus pod
+#            (namespace observability, app.kubernetes.io/name prometheus): on 9100 to scrape the
+#            edge's metrics, and on 8443 for its blackbox probe (a container of that same pod).
+#            No other pod or namespace.
 #   egress:  DNS (the baseline), and port 443 on the nodes: the hop to the Nomad Traefik for the
 #            three apps that are still on Nomad (item E7). No Vault, no Consul, no API server,
 #            no other node port, no other namespace. A pod that is compromised through a public
@@ -12,8 +15,8 @@
 # The 443 rule is the only egress, and it is DELETED when the last app leaves Nomad: each app that
 # moves to k3s gets a rule for its exact pod and port instead, never a namespace or a wildcard
 # (item E3). The nodes are `host` (the node the pod is on) and `remote-node` (the others).
-# Prometheus (a Nomad container today, which Cilium sees as `world`) joins when the metrics are
-# scraped (E9), on port 9100 only.
+# Prometheus runs on k3s now, so it is admitted by identity (its labels), not as `world`: the old
+# Nomad Prometheus would have needed the world rule, which would have opened 9100 to the internet.
 #
 # bin/k8s-netpol-check proves the denials from this pod's own labels (extend it with the edge's
 # cases in item E4); kubelet health probes need no rule, Cilium always admits the local node.
@@ -30,6 +33,14 @@ spec:
     - fromEntities: [world]
       toPorts:
         - ports:
+            - { port: "8443", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9100", protocol: TCP }
             - { port: "8443", protocol: TCP }
   egress:
     - toEntities: [host, remote-node]
