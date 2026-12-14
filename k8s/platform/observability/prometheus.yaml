@@ -560,6 +560,11 @@ data:
           - source_labels: [__meta_kubernetes_service_name]
             action: keep
             regex: ingress-public
+          # Service discovery makes one target per Service port; only 8443 speaks TLS (52520 is
+          # deluge's raw TCP peer port, which the policy does not admit Prometheus to).
+          - source_labels: [__meta_kubernetes_service_port_name]
+            action: keep
+            regex: websecure
           - source_labels: [__address__]
             target_label: __param_target
           - source_labels: [__param_target]
