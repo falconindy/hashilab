@@ -1,0 +1,61 @@
+# Who may ask Let's Encrypt for which names (K3S_MIGRATION.md, Phase 4.5, item E2). The two
+# ClusterIssuers (issuers.yaml) share one Cloudflare token that can edit the whole falconindy.com
+# zone, and a ClusterIssuer is usable from EVERY namespace: without this, anyone who can create a
+# Certificate in any namespace could have a certificate issued for any name in the zone, including
+# `id.falconindy.com` (the sign-in page) or the public wildcard.
+#
+# So a Certificate that names a `letsencrypt-*` issuer must live in the namespace that owns its
+# names, and name nothing else:
+#
+#   traefik         *.i.falconindy.com, i.falconindy.com    (platform/traefik-internal/i-wildcard.yaml)
+#   ingress-public  falconindy.com, *.falconindy.com        (platform/ingress-public/certificate.yaml)
+#
+# Any other namespace gets no ACME certificate at all. Certificates from the other issuers
+# (cnpg's self-signed ones) are not affected. A new ACME name is then a reviewed change to THIS
+# file as well as to the Certificate, which is the point.
+#
+# It checks the Certificate object (create and update); cert-manager's own status updates go
+# through the status subresource, which this does not match, so renewals are unaffected. The CEL
+# is type-checked by the API server when applied, a mistake in it is refused rather than half
+# applied. After applying, prove both directions with a server-side dry run:
+#   kubectl -n default apply --dry-run=server -f <a Certificate for id.falconindy.com>   # refused
+#   kubectl apply --dry-run=server -f k8s/platform/traefik-internal/i-wildcard.yaml      # accepted
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: restrict-acme-certificate-names
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificates"]
+  variables:
+    - name: allowed
+      expression: >-
+        {
+          'traefik': ['*.i.falconindy.com', 'i.falconindy.com'],
+          'ingress-public': ['falconindy.com', '*.falconindy.com']
+        }
+    - name: names
+      expression: >-
+        (has(object.spec.dnsNames) ? object.spec.dnsNames : []) +
+        (has(object.spec.commonName) ? [object.spec.commonName] : [])
+  validations:
+    - expression: >-
+        !object.spec.issuerRef.name.startsWith('letsencrypt-') ||
+        (object.metadata.namespace in variables.allowed &&
+         variables.names.all(n, n in variables.allowed[object.metadata.namespace]))
+      message: >-
+        An ACME (letsencrypt-*) Certificate may only live in the namespace that owns its names and
+        name only those names; see k8s/platform/cert-manager/certificate-policy.yaml.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: restrict-acme-certificate-names
+spec:
+  policyName: restrict-acme-certificate-names
+  validationActions: ["Deny"]

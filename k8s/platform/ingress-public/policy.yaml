@@ -1,0 +1,30 @@
+# Network policy for the public edge (K3S_MIGRATION.md, Phase 4.5, item E4). The namespace carries
+# the default-deny baseline (edge.yaml), which already denies everything in both directions except
+# DNS to the cluster resolver. This adds the one thing the edge exists for and nothing else:
+#
+#   ingress: from outside the cluster (`world`: the internet through the router, and the LAN)
+#            to the one public port, 8443. Nothing from any pod or namespace in the cluster.
+#   egress:  none beyond DNS. No Vault, no Consul, no API server, no node ports, no other
+#            namespace. A pod that is compromised through a public route can resolve names and
+#            answer the connection it was given, and that is all.
+#
+# Backends are added here ONE AT A TIME as routes are (items E3 and E7): each public route's exact
+# destination pod and port, never a namespace or a wildcard. Prometheus (a Nomad container today,
+# which Cilium sees as `world`) joins when the metrics are scraped (E9), on port 9100 only.
+#
+# bin/k8s-netpol-check proves the denials from this pod's own labels (extend it with the edge's
+# cases in item E4); kubelet health probes need no rule, Cilium always admits the local node.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-public
+  namespace: ingress-public
+spec:
+  endpointSelector:
+    matchLabels:
+      app: ingress-public
+  ingress:
+    - fromEntities: [world]
+      toPorts:
+        - ports:
+            - { port: "8443", protocol: TCP }

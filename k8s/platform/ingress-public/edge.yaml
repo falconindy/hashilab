@@ -1,0 +1,222 @@
+# The public edge on k3s (K3S_MIGRATION.md, Phase 4.5, items E1 and E3): the replacement for the
+# Nomad `traefik-ingress` job. It is its OWN Traefik in its OWN namespace, not the internal
+# instance with another entrypoint, so that a route written for the internal one can never become
+# public.
+#
+# STATE: staging dark launch. It listens on a new MetalLB address, 10.0.100.201:8443, and the
+# router still forwards the internet to the Nomad edge, so nothing public reaches it. The
+# certificate is from Let's Encrypt STAGING (certificate.yaml), which no browser trusts, and the
+# route file below is empty, so every request is a 404. Cutover is item E8.
+#
+# What makes it different from the internal Traefik, on purpose:
+#   - No Kubernetes provider and no Consul provider: routes are the ConfigMap `routes` below (E3,
+#     a reviewed file in git), so the pod needs no API credentials, no ServiceAccount token and no
+#     ClusterRole. It is built from plain manifests, not the Helm chart, so nothing the chart adds
+#     for its providers (a ClusterRole, an IngressClass) exists either.
+#   - Pod Security `restricted`, a read-only root filesystem, every capability dropped,
+#     `automountServiceAccountToken: false`, and a user namespace (`hostUsers: false`: the pod
+#     mounts only ConfigMaps and Secrets, so the share-ID-mapping limit in k8s/README.md does not
+#     apply).
+#   - No dashboard and no API. `ping` (for the kubelet) and the Prometheus metrics are on
+#     entrypoints the Service does not publish.
+#   - One replica (the mirror-Nomad rule: only the internal Traefik runs two), rolled with
+#     maxUnavailable 0, so a restart never takes the public name down for longer than the
+#     new pod's readiness.
+#   - The certificate is cert-manager's, read from a Secret mounted as files, and the Cloudflare
+#     token and ACME account never enter this namespace (E2).
+#
+# Config changes: the ARGUMENTS below are static (a change rolls the pod, as it does for any
+# Deployment); the `routes` ConfigMap is dynamic (Traefik's file provider watches the directory,
+# and a ConfigMap update reaches the pod within about a minute with no restart). Whether the
+# certificate, mounted separately, reloads the same way is something staging has to prove before
+# production (K3S_MIGRATION.md, E2).
+#
+#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/ingress-public/edge.yaml
+#   curl --resolve x.falconindy.com:8443:10.0.100.201 -k https://x.falconindy.com:8443/   # a 404
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingress-public
+  labels:
+    # Opts the namespace into the default-deny baseline; what it may do is policy.yaml.
+    lab.home/network-policy: baseline
+    # Runs as 65532, drops everything, sets a seccomp profile, mounts no hostPath.
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Static TLS settings and the headers middleware, the file-provider counterparts of what the
+# Nomad edge defines in its static_providers.yml (jobs/traefik-ingress.hcl) and the internal
+# Traefik defines as CRDs (platform/traefik-internal/config.yaml). The certificate is listed here
+# by file; its path is the Secret's mount (the Deployment below).
+#
+# Named `default` on purpose: Traefik only applies the TLS option called `default` to a handshake.
+# sniStrict means a name with no certificate is refused, not answered with a fallback.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: routes
+  namespace: ingress-public
+data:
+  tls.yaml: |
+    http:
+      middlewares:
+        securedheaders:
+          headers:
+            forceSTSHeader: true
+            sslRedirect: true
+            stsPreload: true
+            contentTypeNosniff: true
+            browserXssFilter: true
+            stsIncludeSubdomains: true
+            stsSeconds: 315360000
+    tls:
+      options:
+        default:
+          sniStrict: true
+          minVersion: VersionTLS12
+          curvePreferences:
+            - CurveP521
+            - CurveP384
+          cipherSuites:
+            - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+            - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+            - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+            - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+            - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
+      certificates:
+        - certFile: /etc/traefik/dynamic/tls.crt
+          keyFile: /etc/traefik/dynamic/tls.key
+  # Public routes go here, one router per host (E3). Empty on purpose until the geo filter and the
+  # rate limits are chosen: anything unlisted answers 404, which is the whole point of a file.
+  #
+  # Comment-only on purpose: an `http: {}` here is REJECTED by Traefik ("http cannot be a
+  # standalone element"), and a rejected file fails the whole configuration, certificate and strict
+  # SNI included (found by running this image locally, 2026-12-14).
+  routes.yaml: |
+    # (no public routes yet)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingress-public
+  namespace: ingress-public
+spec:
+  replicas: 1
+  minReadySeconds: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: ingress-public
+  template:
+    metadata:
+      labels:
+        app: ingress-public
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostUsers: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: traefik
+          image: docker.io/traefik:v3.8.1
+          args:
+            - --global.checknewversion=false
+            - --global.sendanonymoususage=false
+            - --log.level=INFO
+            # The only public entrypoint. TLS on, the headers middleware from the file above, and
+            # the same refusal of alias headers (X-Forwarded-* spoofing) as the Nomad edge.
+            - --entryPoints.websecure.address=:8443/tcp
+            - --entryPoints.websecure.http.tls=true
+            - --entryPoints.websecure.http.middlewares=securedheaders@file
+            - --entryPoints.websecure.http.aliasHeadersStrategy=reject
+            - --entryPoints.websecure.transport.lifeCycle.requestAcceptGraceTimeout=5s
+            # Pod-internal entrypoints: health for the kubelet, and Prometheus. The Service
+            # does not publish them.
+            - --entryPoints.traefik.address=:8080/tcp
+            - --entryPoints.traefik.http.aliasHeadersStrategy=reject
+            - --ping=true
+            - --entryPoints.metrics.address=:9100/tcp
+            - --entryPoints.metrics.http.aliasHeadersStrategy=reject
+            - --metrics.prometheus=true
+            - --metrics.prometheus.entrypoint=metrics
+            - --metrics.prometheus.addRoutersLabels=true
+            - --metrics.prometheus.addEntryPointsLabels=true
+            # Routes and TLS settings from the ConfigMap, nothing discovered.
+            - --providers.file.directory=/etc/traefik/dynamic
+            - --providers.file.watch=true
+            # JSON access logs on stdout, same fields as the other two instances, so the Vector
+            # `traefik_access` parser keeps working.
+            - --accesslog=true
+            - --accesslog.format=json
+            - --accesslog.fields.defaultmode=keep
+            - --accesslog.fields.names.StartUTC=drop
+            - --accesslog.fields.headers.defaultmode=drop
+          ports:
+            - { name: websecure, containerPort: 8443 }
+            - { name: ping, containerPort: 8080 }
+            - { name: metrics, containerPort: 9100 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet: { path: /ping, port: ping }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /ping, port: ping }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - { name: dynamic, mountPath: /etc/traefik/dynamic, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        # ONE directory holding the routes AND the certificate. Traefik's file provider reloads
+        # only on a change in the directory it watches, not in a file elsewhere that the
+        # configuration points at: with the Secret mounted in a directory of its own, a swapped
+        # certificate was not served after 40 seconds (tested locally, 2026-12-14), so a renewal
+        # would have been invisible until the next restart. A projected volume merges both sources
+        # into one directory and updates it with a single atomic swap, which Traefik notices.
+        - name: dynamic
+          projected:
+            sources:
+              - configMap: { name: routes }
+              - secret: { name: falconindy-public }
+        - name: tmp
+          emptyDir: { sizeLimit: 16Mi }
+---
+# The one address the internet will be pointed at (E4): a MetalLB address of its own, `.201` (`.200`
+# is the internal ingress; with this there are exactly two). The Local policy hands the pod the
+# client's real address, which the access log, Home Assistant's `ip_ban` and any geo filter in the
+# pod need (the default Cluster policy would SNAT it to a node's). MetalLB announces it only from a
+# node with a ready pod. Port 8443 is the port the router forwards (as it does to the Nomad edge).
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingress-public
+  namespace: ingress-public
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.100.201
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector:
+    app: ingress-public
+  ports:
+    - { name: websecure, port: 8443, targetPort: websecure, protocol: TCP }
