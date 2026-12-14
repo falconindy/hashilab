@@ -30,7 +30,9 @@ job "pocket-id" {
     }
 
     ephemeral_disk {
-      # Storage for GeoLite2-City.mmdb.
+      # Pocket ID's cache (CACHE_PATH below): GeoLite2-City.mmdb, default profile pictures and, on
+      # the first start of a major version, the upgrade tool it downloads and runs from here. Nothing
+      # in it needs to persist, but migrate keeps the GeoLite download across a reschedule.
       size    = 300 # MB
       migrate = true
     }
@@ -38,8 +40,14 @@ job "pocket-id" {
     task "server" {
       driver = "docker"
 
+      # v3's image is distroless and runs as 65532, and no longer chowns what is mounted. The data
+      # directory on the share belongs to 1000:1000 (its `keys` directory is mode 700), so keep
+      # running as that user rather than changing ownership: it is what the upgrade guide's
+      # `user:` option is for, and restoring a backup into v2 then needs no chown either.
+      user = "1000:1000"
+
       config {
-        image = "ghcr.io/pocket-id/pocket-id:v2.19.3"
+        image = "ghcr.io/pocket-id/pocket-id:v3.1.0"
 
         volumes = [
           "/clusterdata/pocket-id:/app/data:rw",
@@ -49,11 +57,14 @@ job "pocket-id" {
       env {
         TZ = "America/New_York"
 
-        HOST            = "127.0.0.1"
-        PORT            = "1411"
-        APP_URL         = "https://id.falconindy.com"
-        TRUST_PROXY     = "true"
-        GEOLITE_DB_PATH = "/alloc/data/GeoLite2-City.mmdb"
+        HOST        = "127.0.0.1"
+        PORT        = "1411"
+        APP_URL     = "https://id.falconindy.com"
+        TRUST_PROXY = "true"
+        # v3 keeps downloadable files in a cache folder (the GeoLite database follows it). The
+        # allocation's data directory is world-writable, on a filesystem that allows running
+        # programs, which the first-start upgrade tool needs.
+        CACHE_PATH = "/alloc/data/cache"
       }
 
       vault {}
