@@ -75,7 +75,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: geofence
-          image: docker-registry.service.home:5000/geofence@sha256:0fbb3cb245149cbe23ca83c5c55d60070f3a207c9c0bd0c2e9e7486c7a5e6cb2
+          image: docker-registry.service.home:5000/geofence@sha256:02a21ac92d0f27838c363afa1181d1488130a169ec5a91e78441890b03ea95c2
           args:
             - -dir=/data
             - -listen=:8080
