@@ -4,13 +4,16 @@
 #
 #   ingress: from outside the cluster (`world`: the internet through the router, and the LAN)
 #            to the one public port, 8443. Nothing from any pod or namespace in the cluster.
-#   egress:  none beyond DNS. No Vault, no Consul, no API server, no node ports, no other
-#            namespace. A pod that is compromised through a public route can resolve names and
-#            answer the connection it was given, and that is all.
+#   egress:  DNS (the baseline), and port 443 on the nodes: the hop to the Nomad Traefik for the
+#            three apps that are still on Nomad (item E7). No Vault, no Consul, no API server,
+#            no other node port, no other namespace. A pod that is compromised through a public
+#            route can resolve names, answer the connection it was given and reach that one port.
 #
-# Backends are added here ONE AT A TIME as routes are (items E3 and E7): each public route's exact
-# destination pod and port, never a namespace or a wildcard. Prometheus (a Nomad container today,
-# which Cilium sees as `world`) joins when the metrics are scraped (E9), on port 9100 only.
+# The 443 rule is the only egress, and it is DELETED when the last app leaves Nomad: each app that
+# moves to k3s gets a rule for its exact pod and port instead, never a namespace or a wildcard
+# (item E3). The nodes are `host` (the node the pod is on) and `remote-node` (the others).
+# Prometheus (a Nomad container today, which Cilium sees as `world`) joins when the metrics are
+# scraped (E9), on port 9100 only.
 #
 # bin/k8s-netpol-check proves the denials from this pod's own labels (extend it with the edge's
 # cases in item E4); kubelet health probes need no rule, Cilium always admits the local node.
@@ -28,3 +31,8 @@ spec:
       toPorts:
         - ports:
             - { port: "8443", protocol: TCP }
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }

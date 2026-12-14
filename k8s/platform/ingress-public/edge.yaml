@@ -3,10 +3,10 @@
 # instance with another entrypoint, so that a route written for the internal one can never become
 # public.
 #
-# STATE: staging dark launch. It listens on a new MetalLB address, 10.0.100.201:8443, and the
+# STATE: dark launch. It listens on a new MetalLB address, 10.0.100.201:8443, and the
 # router still forwards the internet to the Nomad edge, so nothing public reaches it. The
-# certificate is from Let's Encrypt STAGING (certificate.yaml), which no browser trusts, and the
-# route file below is empty, so every request is a 404. Cutover is item E8.
+# certificate is Let's Encrypt production (certificate.yaml), and the route file below lists the
+# three public hosts. Cutover is item E8, and has a precondition: no geo filter yet (see routes).
 #
 # What makes it different from the internal Traefik, on purpose:
 #   - No Kubernetes provider and no Consul provider: routes are the ConfigMap `routes` below (E3,
@@ -85,14 +85,77 @@ data:
       certificates:
         - certFile: /etc/traefik/dynamic/tls.crt
           keyFile: /etc/traefik/dynamic/tls.key
-  # Public routes go here, one router per host (E3). Empty on purpose until the geo filter and the
-  # rate limits are chosen: anything unlisted answers 404, which is the whole point of a file.
+  # The public routes (E3): one router per public host, and anything unlisted answers 404. Adding
+  # a public name is one reviewed commit to this file.
   #
-  # Comment-only on purpose: an `http: {}` here is REJECTED by Traefik ("http cannot be a
-  # standalone element"), and a rejected file fails the whole configuration, certificate and strict
-  # SNI included (found by running this image locally, 2026-12-14).
+  # While the apps still run on Nomad (E7) every route goes to the Nomad Traefik over TLS, with the
+  # public Host kept: it routes by Host through the mesh as it always has (jobs/traefik.hcl answers
+  # `<service>.falconindy.com`, and jobs/pocket-id.hcl registers `id.falconindy.com`). The hop
+  # verifies that Traefik's *.service.home certificate against the home CA (the file next to this
+  # one, from the home-ca ConfigMap) and always presents `traefik.service.home` as the TLS server
+  # name, as the front door does (platform/front-door). When an app moves to k3s, only its
+  # router's `service` changes, to the pod, and the Nomad hop for it disappears (and with it the
+  # egress rule for port 443 in policy.yaml, once the last one is gone).
+  #
+  # The edge sets X-Forwarded-For itself from the real client address (it trusts no header from the
+  # client), and the Nomad Traefik trusts the k3s nodes and pods for it (jobs/traefik.hcl), so the
+  # apps see the real client: Home Assistant's `ip_ban` and trusted networks depend on that.
+  #
+  # NO GEO FILTER here yet (decision 2026-12-14: E5 deferred, the router is meant to do it and is
+  # not trusted yet). The Nomad edge's US-only filter is NOT carried over, so do not move the
+  # router's forward to this edge (E8) before something filters by country, or that is a
+  # regression.
+  #
+  # The limits come from 30 days of the live edge's access log (successful responses only), per
+  # single client address: a page load legitimately bursts to 110-200 requests in one second
+  # (Home Assistant 111, immich 204, pocket-id 191) and the busiest minute was about 1,200
+  # requests. So the bucket refills at 30/s (1,800 a minute) and holds 250: a real user is never
+  # touched, a flood from one address is. In-flight is a cap on simultaneous requests per
+  # address; there is no log data for it (the access log's durations are not usable), so 100 is
+  # a generous guess (an HTTP/2 connection's default stream limit). Tighten both once this edge
+  # has a week of its own logs.
   routes.yaml: |
-    # (no public routes yet)
+    http:
+      routers:
+        homeassistant:
+          rule: Host(`homeassistant.falconindy.com`)
+          entryPoints: [websecure]
+          middlewares: [per-client-rate, per-client-inflight]
+          service: nomad-traefik
+          tls: {}
+        immich:
+          rule: Host(`immich.falconindy.com`)
+          entryPoints: [websecure]
+          middlewares: [per-client-rate, per-client-inflight]
+          service: nomad-traefik
+          tls: {}
+        pocket-id:
+          rule: Host(`id.falconindy.com`)
+          entryPoints: [websecure]
+          middlewares: [per-client-rate, per-client-inflight]
+          service: nomad-traefik
+          tls: {}
+      services:
+        nomad-traefik:
+          loadBalancer:
+            passHostHeader: true
+            serversTransport: nomad-traefik
+            servers:
+              - url: https://traefik.service.home
+      serversTransports:
+        nomad-traefik:
+          rootCAs:
+            - /etc/traefik/dynamic/home-ca.pem
+          serverName: traefik.service.home
+      middlewares:
+        per-client-rate:
+          rateLimit:
+            average: 30
+            period: 1s
+            burst: 250
+        per-client-inflight:
+          inFlightReq:
+            amount: 100
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -197,6 +260,9 @@ spec:
           projected:
             sources:
               - configMap: { name: routes }
+              - configMap:
+                  name: home-ca
+                  items: [{ key: home.pem, path: home-ca.pem }]
               - secret: { name: falconindy-public }
         - name: tmp
           emptyDir: { sizeLimit: 16Mi }

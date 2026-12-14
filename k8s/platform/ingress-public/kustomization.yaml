@@ -1,0 +1,12 @@
+# The public edge as a kustomize unit, because it consumes the home-ca base (the `home-ca`
+# ConfigMap it uses to verify the Nomad Traefik's certificate on the hop to apps that are still on
+# Nomad; see the routes in edge.yaml). This is what Flux applies for the unit;
+# `kubectl kustomize k8s/platform/ingress-public` renders it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ingress-public
+resources:
+  - ../home-ca
+  - edge.yaml
+  - certificate.yaml
+  - policy.yaml
