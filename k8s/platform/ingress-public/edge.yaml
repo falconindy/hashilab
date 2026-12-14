@@ -68,6 +68,10 @@ data:
             browserXssFilter: true
             stsIncludeSubdomains: true
             stsSeconds: 315360000
+            # The internal Nomad Traefik, which this edge reaches while the apps are on Nomad (E7),
+            # stamps every response with the serving node's hostname. Never send that to the internet.
+            customResponseHeaders:
+              X-Backend-Name: ""
     tls:
       options:
         default:
