@@ -163,6 +163,22 @@ data:
           forwardAuth:
             address: http://geofence.geofence.svc:8080/check
             trustForwardHeader: false
+    # Deluge's peer port, as raw TCP (E3): HostSNI(`*`) matches any connection on the entrypoint,
+    # since a BitTorrent peer sends no TLS server name. The backend is deluge's own pod through its
+    # Service (platform policy: the edge may reach that pod on this port and nothing else of it).
+    # Peers see this address and deluge sees the edge pod's address, exactly as with the Nomad edge.
+    # UDP (uTP) is not served, as before: the Nomad edge was TCP only.
+    tcp:
+      routers:
+        deluge:
+          rule: HostSNI(`*`)
+          entryPoints: [deluge]
+          service: deluge
+      services:
+        deluge:
+          loadBalancer:
+            servers:
+              - address: deluge.media.svc:52520
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -208,6 +224,10 @@ spec:
             - --entryPoints.websecure.http.middlewares=securedheaders@file
             - --entryPoints.websecure.http.aliasHeadersStrategy=reject
             - --entryPoints.websecure.transport.lifeCycle.requestAcceptGraceTimeout=5s
+            # Deluge's BitTorrent peer port (E3, decision D2): plain TCP, no TLS and no HTTP
+            # middleware, so neither the geo filter nor the rate limits apply to it (as on the Nomad
+            # edge). The one router for it is `tcp:` in the routes file below.
+            - --entryPoints.deluge.address=:52520/tcp
             # Pod-internal entrypoints: health for the kubelet, and Prometheus. The Service
             # does not publish them.
             - --entryPoints.traefik.address=:8080/tcp
@@ -231,6 +251,7 @@ spec:
             - --accesslog.fields.headers.defaultmode=drop
           ports:
             - { name: websecure, containerPort: 8443 }
+            - { name: deluge, containerPort: 52520 }
             - { name: ping, containerPort: 8080 }
             - { name: metrics, containerPort: 9100 }
           securityContext:
@@ -293,3 +314,6 @@ spec:
     app: ingress-public
   ports:
     - { name: websecure, port: 8443, targetPort: websecure, protocol: TCP }
+    # Deluge's peer port (E3/E8b). Published here, but nothing reaches it until the router
+    # forwards TCP 52520 to this address.
+    - { name: deluge, port: 52520, targetPort: deluge, protocol: TCP }

@@ -169,7 +169,7 @@ spec:
       image: $nginx_img
       command: ["sh", "-c"]
       args:
-        - printf 'server { listen 8443; } server { listen 8444; } server { listen 9100; }' > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'
+        - printf 'server { listen 8443; } server { listen 8444; } server { listen 9100; } server { listen 52520; }' > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'
       resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { memory: 64Mi } }
     - name: curl
       image: $curl_img
@@ -195,6 +195,22 @@ spec:
       image: $curl_img
       command: ["sleep", "3600"]
       resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: deluge, namespace: $geo, labels: { app: deluge } }
+spec:
+  containers:
+    - name: listener
+      image: $nginx_img
+      command: ["sh", "-c"]
+      args:
+        - printf 'server { listen 52520; } server { listen 8112; }' > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'
+      resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { memory: 64Mi } }
+    - name: curl
+      image: $curl_img
+      command: ["sleep", "3600"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
 EOF
 fi
 k -n "$in" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "pods in $in did not become Ready" >&2; exit 2; }
@@ -211,6 +227,7 @@ server_node=$(k -n "$in" get pod server -o 'jsonpath={.spec.nodeName}')
 if [ "$do_edge" -eq 1 ]; then
   edge_ip=$(k -n "$edge" get pod edge -o 'jsonpath={.status.podIP}')
   geo_ip=$(k -n "$geo" get pod geo -o 'jsonpath={.status.podIP}')
+  deluge_ip=$(k -n "$geo" get pod deluge -o 'jsonpath={.status.podIP}')
 fi
 
 # --- phase 1: the baseline alone ---------------------------------------------------
@@ -341,7 +358,12 @@ if [ "$do_edge" -eq 1 ]; then
   # point both at the throwaway namespaces so the real files are what is tested.
   sed -e "s/namespace: ingress-public/namespace: $edge/" \
     -e "s/\"k8s:io.kubernetes.pod.namespace\": geofence/\"k8s:io.kubernetes.pod.namespace\": $geo/" \
+    -e "s/\"k8s:io.kubernetes.pod.namespace\": media/\"k8s:io.kubernetes.pod.namespace\": $geo/" \
     "$repo/k8s/platform/ingress-public/policy.yaml" | k apply -f - >/dev/null
+  # The media policy file holds all five apps' policies; only the deluge one selects a pod here.
+  sed -e "s/namespace: media/namespace: $geo/" \
+    -e "s/\"k8s:io.kubernetes.pod.namespace\": ingress-public/\"k8s:io.kubernetes.pod.namespace\": $edge/" \
+    "$repo/k8s/apps/media/policy.yaml" | k apply -f - >/dev/null
   sed -e "s/namespace: geofence/namespace: $geo/" \
     -e "s/\"k8s:io.kubernetes.pod.namespace\": ingress-public/\"k8s:io.kubernetes.pod.namespace\": $edge/" \
     "$repo/k8s/platform/geofence/policy.yaml" | k apply -f - >/dev/null
@@ -368,7 +390,7 @@ if [ "$do_edge" -eq 1 ]; then
     for port in 8444 9100; do
       nomad_rc "${nodes[0]}" "http://$edge_ip:$port/"
       if [ $? -eq 28 ]; then
-        printf '  PASS  %-9s %s\n' blocked "world cannot reach :$port (only 8443 is open)"
+        printf '  PASS  %-9s %s\n' blocked "world cannot reach :$port (only 8443 and 52520 are open)"
         pass=$((pass + 1))
       else
         printf '  FAIL  %s\n' "world reached :$port on the edge, which the policy must not open"
@@ -420,6 +442,23 @@ if [ "$do_edge" -eq 1 ]; then
   expect blocked "egress to a pod in another namespace" "$geo" geo "http://$server_ip/"
   expect blocked "egress to the Kubernetes API" "$geo" geo https://10.43.0.1/
   expect blocked "egress to the internet" "$geo" geo https://1.1.1.1/
+
+  echo "  deluge's peer port (the edge's TCP router, k8s/apps/media/policy.yaml on a pod labelled app=deluge):"
+  expect reached "the edge reaches the deluge pod's peer port (:52520)" "$edge" edge "http://$deluge_ip:52520/"
+  expect blocked "the edge cannot reach the deluge pod's web UI (:8112)" "$edge" edge "http://$deluge_ip:8112/"
+  expect blocked "a pod in an exempt namespace cannot reach the peer port" "$out" stranger "http://$deluge_ip:52520/"
+  expect blocked "a pod in another namespace cannot reach the peer port" "$in" client "http://$deluge_ip:52520/"
+  expect blocked "a pod in an exempt namespace cannot reach the edge's :52520" "$out" stranger "http://$edge_ip:52520/"
+  expect blocked "a pod in another namespace cannot reach the edge's :52520" "$in" client "http://$edge_ip:52520/"
+  if [ "$do_nomad" -eq 1 ]; then
+    if nomad_rc "${nodes[0]}" "http://$edge_ip:52520/"; then
+      printf '  PASS  %-9s %s\n' reached "world (a Nomad container) reaches the edge's :52520"
+      pass=$((pass + 1))
+    else
+      printf '  FAIL  %s\n' "world cannot reach the edge's :52520, the peer port"
+      fail=$((fail + 1))
+    fi
+  fi
 fi
 
 echo

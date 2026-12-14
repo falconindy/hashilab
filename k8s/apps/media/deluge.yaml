@@ -2,9 +2,12 @@
 # Same image (the amd64 tag, which Renovate keys on), one replica, PUID/PGID 911, and the shared
 # /media volume so a download and its hardlink in the library stay one filesystem.
 #
-# Its peer port, TCP 52520, is NOT exposed: it stays closed from this move until the public edge
-# serves it (Phase 4.5, decision D2). Deluge still listens on it inside the pod; nothing reaches
-# it, so there is no inbound-peer Service and no ingress rule for it. Downloads still work.
+# Its peer port, TCP 52520 (deluge's `listen_ports`, set in its own config), is served by the public
+# edge (Phase 4.5, decisions D2 and E8b): the edge's TCP router connects to this Service's 52520, and
+# the policy (policy.yaml) lets only the edge's pod reach it. The Service names the port by number
+# and the container does not declare it, so adding it did not change the pod template (which would
+# have restarted deluge). Nothing from the internet arrives until the router forwards TCP 52520 to
+# the edge's address. Downloads never depended on it; this is for inbound connectability.
 #
 # The Service answers on port 80 and forwards to the web UI's 8112, because port 80 is what Sonarr
 # and Radarr have stored for their download client. bin/media-hosts (since deleted) repointed their stored name,
@@ -94,3 +97,6 @@ spec:
     - name: http
       port: 80
       targetPort: http
+    - name: peer
+      port: 52520
+      targetPort: 52520

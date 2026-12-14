@@ -14,8 +14,9 @@
 # the Service has been translated to the pod. The Service's port 80 for deluge, jackett and
 # jellyfin exists only so the addresses stored in Sonarr and Radarr keep working.
 #
-# Deluge's peer port is deliberately not here: it stays closed until the public edge serves it
-# (Phase 4.5, D2), so nothing may reach it.
+# Deluge's peer port (TCP 52520) is open to ONE peer: the public edge's pod (Phase 4.5, D2 and E8b),
+# whose TCP router carries the internet's inbound BitTorrent connections to it. Nothing else may
+# reach it, and nothing from the internet reaches it until the router forwards the port to the edge.
 #
 # Apply this BEFORE the Deployments start (nothing is allowed until it is).
 ---
@@ -75,6 +76,15 @@ spec:
       toPorts:
         - ports:
             - { port: "8112", protocol: TCP }
+    # The peer port, from the public edge's pod only (platform/ingress-public; Phase 4.5, E8b). The
+    # edge's TCP router connects here, so every inbound BitTorrent peer arrives from that one pod.
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": ingress-public
+            "k8s:app": ingress-public
+      toPorts:
+        - ports:
+            - { port: "52520", protocol: TCP }
   egress:
     - toCIDRSet:
         - cidr: 0.0.0.0/0

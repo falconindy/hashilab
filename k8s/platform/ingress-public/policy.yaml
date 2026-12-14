@@ -3,11 +3,12 @@
 # DNS to the cluster resolver. This adds the one thing the edge exists for and nothing else:
 #
 #   ingress: from outside the cluster (`world`: the internet through the router, and the LAN)
-#            to the one public port, 8443. From inside the cluster, only the Prometheus pod
+#            to the public ports, 8443 (HTTPS) and 52520 (deluge's peer port, raw TCP). From inside the cluster, only the Prometheus pod
 #            (namespace observability, app.kubernetes.io/name prometheus): on 9100 to scrape the
 #            edge's metrics, and on 8443 for its blackbox probe (a container of that same pod).
 #            No other pod or namespace.
-#   egress:  DNS (the baseline), port 8080 on the geofence pod (the geo filter's forwardAuth call), and
+#   egress:  DNS (the baseline), port 8080 on the geofence pod (the geo filter's forwardAuth call), port
+#            52520 on the deluge pod (the peer port's TCP backend), and
 #            port 443 on the nodes: the hop to the Nomad Traefik for the
 #            three apps that are still on Nomad (item E7). No Vault, no Consul, no API server,
 #            no other node port, no other namespace. A pod that is compromised through a public
@@ -35,6 +36,8 @@ spec:
       toPorts:
         - ports:
             - { port: "8443", protocol: TCP }
+            # Deluge's BitTorrent peer port (E8b): plain TCP, reached only once the router forwards it.
+            - { port: "52520", protocol: TCP }
     - fromEndpoints:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": observability
@@ -52,6 +55,14 @@ spec:
       toPorts:
         - ports:
             - { port: "8080", protocol: TCP }
+    # Deluge's peer port: the TCP router's backend, that one pod and that one port (apps/media).
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+            "k8s:app": deluge
+      toPorts:
+        - ports:
+            - { port: "52520", protocol: TCP }
     - toEntities: [host, remote-node]
       toPorts:
         - ports:
