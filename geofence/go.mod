@@ -1,7 +1,10 @@
 module lab.home/geofence
 
-go 1.23
+go 1.26.0
 
-require github.com/oschwald/maxminddb-golang v1.13.1
+require (
+	github.com/oschwald/maxminddb-golang v1.13.1
+	github.com/oschwald/maxminddb-golang/v2 v2.10.0
+)
 
-require golang.org/x/sys v0.26.0 // indirect
+require golang.org/x/sys v0.51.0 // indirect
