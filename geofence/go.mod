@@ -3,7 +3,7 @@ module lab.home/geofence
 go 1.26.0
 
 require (
-	github.com/oschwald/maxminddb-golang v1.13.1
+	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 )
 
