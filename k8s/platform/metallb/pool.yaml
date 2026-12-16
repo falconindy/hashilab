@@ -5,9 +5,8 @@
 # autoAssign is off on purpose: a Service gets an address only by naming one
 # (metallb.io/loadBalancerIPs), so nothing can take one by accident.
 #
-# Addresses in use: 10.0.100.200 = the internal Traefik. Next: .201 for the external
-# ingress once keepalived's 10.0.100.109 is retired (its router port-forward then
-# changes, or .109 moves into this pool).
+# Addresses in use: 10.0.100.200 = the internal Traefik, .201 = the public edge
+# (keepalived's 10.0.100.109, which fronted the old Nomad edge, is retired).
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:

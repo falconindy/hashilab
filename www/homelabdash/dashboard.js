@@ -242,16 +242,6 @@ function renderAlerts() {
 // happened hasn't.
 const VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS = 45 * 86400 * (1 - 0.667);
 
-// traefik-ingress's Let's Encrypt resolver (jobs/traefik-ingress.hcl)
-// requests certificatesDuration = 1080 (45d). On Traefik v3.7's
-// getCertificateRenewDurations (pkg/provider/acme/provider.go), a 45d cert
-// falls in the ">= 30 days" bucket: Traefik doesn't even attempt renewal
-// until 10 days remain, retrying every 12h. The 14d default below would
-// flag "warning" 4 days before Traefik has tried anything — mirror
-// VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS above and only warn once Traefik's
-// own renewal window has opened.
-const TRAEFIK_ACME_RENEWAL_THRESHOLD_SECONDS = 10 * 86400;
-
 // The internal Traefik's *.service.home wildcard (jobs/traefik.hcl) is a
 // ttl=2400h (100d) pkiCert rendered by Nomad's template runner, which
 // re-issues at consul-template's default VaultLeaseRenewalThreshold of 0.9
@@ -324,9 +314,7 @@ const PKI_MOUNTS = [
 //    for itself straight from pki_int, so it's broken out per instance —
 //    one instance failing to renew is exactly what this is here to catch.
 //  - public: *.falconindy.com, Let's Encrypt. The public edge on k3s serves the one
-//    cert-manager issues (job k3s-ingress-public); until the Nomad edge is retired, its
-//    own wildcard (job traefik-ingress, Cloudflare DNS-01) is a second row, and the
-//    worst of the two is shown. When that job goes away its series do too.
+//    cert-manager issues (job k3s-ingress-public).
 //  - k3s: *.i.falconindy.com, which cert-manager issues once and both k3s
 //    Traefik pods serve (the same serial), so it is one row: the worst pod,
 //    in case one has not yet picked up a renewed Secret.
@@ -337,7 +325,7 @@ const PKI_MOUNTS = [
 const INTERNAL_WILDCARD_QUERY =
   'max by (instance, host) (traefik_tls_certs_not_after{job="traefik", cn="*.service.home"}) - time()';
 const PUBLIC_WILDCARD_QUERY =
-  'max by (instance) (traefik_tls_certs_not_after{job=~"traefik-ingress|k3s-ingress-public"}) - time()';
+  'max by (instance) (traefik_tls_certs_not_after{job="k3s-ingress-public"}) - time()';
 const K3S_WILDCARD_QUERY =
   'max by (instance) (traefik_tls_certs_not_after{job="k3s-traefik", cn="*.i.falconindy.com"}) - time()';
 
@@ -607,7 +595,7 @@ function renderTraefikCerts() {
       "publicWildcard",
       "*.falconindy.com",
       wildcardRows,
-      TRAEFIK_ACME_RENEWAL_THRESHOLD_SECONDS,
+      CERT_MANAGER_RENEWAL_THRESHOLD_SECONDS,
     ),
     certTypeCardHtml(
       "k3sWildcard",

@@ -1,5 +1,5 @@
 # The public edge on k3s (K3S_MIGRATION.md, Phase 4.5, items E1 and E3): the replacement for the
-# Nomad `traefik-ingress` job. It is its OWN Traefik in its OWN namespace, not the internal
+# (now retired) Nomad `traefik-ingress` job. It is its OWN Traefik in its OWN namespace, not the internal
 # instance with another entrypoint, so that a route written for the internal one can never become
 # public.
 #
@@ -44,7 +44,7 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
 ---
 # Static TLS settings and the headers middleware, the file-provider counterparts of what the
-# Nomad edge defines in its static_providers.yml (jobs/traefik-ingress.hcl) and the internal
+# Nomad edge defines in its static_providers.yml (jobs/traefik-ingress.hcl, in git history) and the internal
 # Traefik defines as CRDs (platform/traefik-internal/config.yaml). The certificate is listed here
 # by file; its path is the Secret's mount (the Deployment below).
 #

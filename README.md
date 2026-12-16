@@ -31,16 +31,16 @@ end
 
 lan(["LAN"])
 wan(["WAN"])
-router["Router<hr>Port forward to keepalived VIP"]
+router["Router<hr>Port forward to the MetalLB address 10.0.100.201"]
 traefik["traefik<hr>*.service.home<br>Vault PKI wildcard"]
-ingress["traefik-ingress<hr>*.falconindy.com<br>ACME via Let's Encrypt"]
+ingress["public edge (k3s)<hr>*.falconindy.com<br>cert-manager, Let's Encrypt"]
 consul_catalog["Routing via Consul service catalog"]
 mesh["Consul service mesh · mTLS everywhere via Envoy sidecars"]
 
 lan --> traefik
 wan --> router --> ingress
 traefik --> consul_catalog
-ingress --> consul_catalog
+ingress --> traefik
 consul_catalog --> mesh
 mesh --> nomad0 & nomad1 & nomad2 & nas & bastion
 
@@ -62,12 +62,11 @@ as clients.
 
 **Two front doors, same services.** An internal **Traefik** pair routes
 `<name>.service.home` for anything on the LAN, with a `*.service.home` wildcard issued straight from Vault PKI.
-A separate **`traefik-ingress`** instance handles traffic from the outside world: the
-router port-forwards to a **keepalived** VIP that floats across the servers, and the VIP
-hands that traffic to `traefik-ingress`, which serves the same jobs under
-`<name>.falconindy.com` with a Let's Encrypt wildcard cert (plus geoblocking). Both
-Traefiks resolve their backends from the same Consul catalog — the two hostnames are
-just different front-door names for one service running in the mesh.
+A separate **public edge** handles traffic from the outside world: a Traefik on k3s
+(`k8s/platform/ingress-public`) with its own namespace and a MetalLB address, `10.0.100.201`,
+which the router port-forwards to. It serves the three public names
+(`<name>.falconindy.com`) with a cert-manager Let's Encrypt wildcard, behind a geo filter,
+and hops through the internal Traefik to the Nomad services.
 
 **The mesh.** Every service talks to every other service through
 [Consul Connect](https://developer.hashicorp.com/consul/docs/connect) — Envoy sidecar
@@ -76,7 +75,7 @@ wasn't explicitly allowed to.
 
 **PKI, all the way down.** Vault runs a self-signed root CA plus two intermediates.
 The internal Traefik issues its own `*.service.home` wildcard straight from Vault PKI, while
-the external `traefik-ingress` uses a Let's Encrypt wildcard for `*.falconindy.com`;
+the public edge uses a cert-manager Let's Encrypt wildcard for `*.falconindy.com`;
 internal client certs come from a no-storage intermediate. `vault-agent` on every node
 renders and rotates the Consul/Nomad/Vault daemon certs from templates — no cert is ever
 copied by hand.
@@ -119,7 +118,7 @@ The repo is the source of truth. Three tools keep the cluster matching it.
 ### Ansible — the machines
 
 Configures the OS and installs/configures the Consul, Nomad, and Vault daemons,
-plus supporting bits (keepalived, systemd units, the NFS `clusterdata` mount).
+plus supporting bits (systemd units, the NFS `clusterdata` mount).
 Roles map one-to-one to `--tags`.
 
 ```bash

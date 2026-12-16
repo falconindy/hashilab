@@ -137,25 +137,6 @@ data:
             replacement: $1
             target_label: __address__
 
-      - job_name: traefik-ingress
-        metrics_path: /metrics
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [traefik-ingress]
-        relabel_configs:
-          - source_labels: [__meta_consul_dc]
-            target_label:  dc
-          - source_labels: [__meta_consul_node]
-            target_label:  host
-          # The service port (8080) is the in-mesh dashboard entrypoint and
-          # isn't bound on the host; scrape the host-mapped metrics port.
-          - source_labels: [__address__, __meta_consul_service_metadata_metrics_port]
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
-
       - job_name: tls-expiration
         metrics_path: /probe
         params:
@@ -847,24 +828,6 @@ data:
               summary: "Internal wildcard TLS cert expiring soon on {{ $labels.host }}"
               description: "This Traefik instance's *.service.home wildcard (pkiCert from pki_int) expires in under 9 days, i.e. Nomad's template runner should already have re-issued it and hasn't."
 
-          # traefik-ingress requests a single static wildcard
-          # (jobs/traefik-ingress.hcl).
-          #
-          # Traefik never deletes a replaced cert's series (labelled by
-          # serial), so after an in-process renewal the old serial keeps
-          # exporting its old expiry until restart — take the newest
-          # serial per instance. The 10d threshold matches when Traefik
-          # itself starts renewing a 45d cert (see homelabdash's
-          # TRAEFIK_ACME_RENEWAL_THRESHOLD_SECONDS); 14d fired 4 days
-          # before any renewal attempt.
-          - alert: PublicWildcardCertExpiringSoon
-            expr: (max by (instance, host, sans) (traefik_tls_certs_not_after{job="traefik-ingress"}) - time()) < 10 * 86400
-            labels:
-              severity: warning
-            annotations:
-              summary: "Public wildcard TLS cert expiring soon: {{ $labels.sans }}"
-              description: "The falconindy.com wildcard cert (Let's Encrypt via Cloudflare DNS-01) expires in under 10 days, i.e. Traefik's renewal window has opened and it hasn't renewed."
-
           # --- Root filesystem space ---
           # nomad0-2 run on a ~99G root (the rest of the disk is reserved
           # for Ceph) that holds Consul/Nomad/Vault raft data, docker
@@ -987,8 +950,7 @@ data:
               description: "At the rate of the last 6 hours, the root filesystem on {{ $labels.instance }} runs out of space in under a day."
 
       # The public edge on k3s (platform/ingress-public, K3S_MIGRATION.md item E9). Written against the
-      # k3s-ingress-public scrape job and the public-edge-probe job. The old Nomad edge keeps its own
-      # rules above (PublicWildcardCertExpiringSoon, TargetDown) until it is retired.
+      # k3s-ingress-public scrape job and the public-edge-probe job.
       - name: public-edge
         rules:
           # `up == 0` cannot fire for a pod that does not exist, so alert on the job having no live target.

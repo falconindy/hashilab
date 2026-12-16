@@ -94,7 +94,7 @@ data:
         type: remap
         inputs: [meta]
         source: |
-          if (.nomad_job == "traefik") || (.nomad_job == "traefik-ingress") || (.nomad_job == "ingress-public") {
+          if (.nomad_job == "traefik") || (.nomad_job == "ingress-public") {
             msg = to_string(.message) ?? ""
             if starts_with(msg, "{") {
               parsed, err = parse_json(msg)
