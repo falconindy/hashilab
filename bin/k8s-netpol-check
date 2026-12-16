@@ -344,8 +344,14 @@ fi
 # with the real client address (the Local policy), so it stands in for a public client.
 nomad_rc() { # node url: curl's exit status from inside a Nomad container's network namespace
   ssh -o BatchMode=yes "$1" "
+    # A bridge container with no Consul transparent proxy: in one that has it, Envoy accepts every
+    # outbound connection and resets it when the real one fails, so a blocked port shows as curl 56
+    # rather than a timeout (28).
     cid=\$(docker ps -q | while read c; do
-      [ \"\$(docker inspect -f '{{.HostConfig.NetworkMode}}' \$c)\" != host ] && echo \$c && break
+      [ \"\$(docker inspect -f '{{.HostConfig.NetworkMode}}' \$c)\" = host ] && continue
+      p=\$(docker inspect -f '{{.State.Pid}}' \$c)
+      nsenter -t \$p -n nft list tables 2>/dev/null | grep -q consul_tproxy && continue
+      echo \$c && break
     done)
     pid=\$(docker inspect -f '{{.State.Pid}}' \$cid)
     nsenter -t \$pid -n curl -s -o /dev/null --connect-timeout 4 -m 6 $2
@@ -387,8 +393,15 @@ if [ "$do_edge" -eq 1 ]; then
         fail=$((fail + 1))
       fi
     done
+    # Probe from a node that is NOT the one hosting the throwaway edge pod: traffic from a pod's own
+    # node is the `host` entity, which Cilium always admits, so it would reach any port.
+    edge_node=$(k -n "$edge" get pod edge -o 'jsonpath={.spec.nodeName}')
+    probe_node=${nodes[0]}
+    for n in "${nodes[@]}"; do
+      [ "${n%%.*}" != "$edge_node" ] && probe_node=$n && break
+    done
     for port in 8444 9100; do
-      nomad_rc "${nodes[0]}" "http://$edge_ip:$port/"
+      nomad_rc "$probe_node" "http://$edge_ip:$port/"
       if [ $? -eq 28 ]; then
         printf '  PASS  %-9s %s\n' blocked "world cannot reach :$port (only 8443 and 52520 are open)"
         pass=$((pass + 1))
