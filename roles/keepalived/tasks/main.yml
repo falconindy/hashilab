@@ -1,18 +1,16 @@
-- name: Install keepalived package
-  ansible.builtin.apt:
-    name: keepalived
-    dpkg_options: "force-confdef,force-confold"
-    state: present
-
-- name: Update keepalived config
-  ansible.builtin.template:
-    src: os/etc/keepalived/keepalived.conf.j2
-    dest: /etc/keepalived/keepalived.conf
-    mode: "0644"
-  notify:
-    - Restart keepalived
-
-- name: Enable keepalived service
+# Teardown only: keepalived's floating 10.0.100.109 fronted the Nomad
+# traefik-ingress job, which the k3s public edge (10.0.100.201, MetalLB) replaced.
+# Run once with --tags keepalived, then delete this role, the keepalived_servers
+# group and the VRRP rule in nftables.conf.j2 (K3S_MIGRATION.md, E8 retirement).
+- name: Stop and disable keepalived
   ansible.builtin.systemd_service:
     name: keepalived.service
-    enabled: true
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Remove keepalived
+  ansible.builtin.apt:
+    name: keepalived
+    state: absent
+    purge: true
