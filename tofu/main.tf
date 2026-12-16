@@ -274,19 +274,15 @@ module "consul_nomad_wi" {
   # nomad-tasks and the task-identity policies below are owned by the module
   # (modules/consul/nomad-wi/policies) — it's their only consumer.
 
-  # Task identities that need more than the read-only nomad-tasks role. The two
-  # Traefik ingresses run connectaware and fetch their own Connect leaf cert
-  # (service:write on their service). (A `prometheus` identity, agent:read for the
+  # Task identities that need more than the read-only nomad-tasks role. Traefik
+  # runs connect-aware and fetches its own Connect leaf cert (service:write on
+  # its service). (A `prometheus` identity, agent:read for the
   # agents' own metrics, existed until Prometheus moved to k3s, where it has no
   # Consul token: K3S_MIGRATION.md, Phase 4.)
   task_identity_roles = {
     traefik = {
       policy_file = "traefik.hcl"
       selector    = "value.nomad_job_id == \"traefik\" and \"nomad_service\" not in value"
-    }
-    traefik-ingress = {
-      policy_file = "traefik-ingress.hcl"
-      selector    = "value.nomad_job_id == \"traefik-ingress\" and \"nomad_service\" not in value"
     }
     # CoreDNS reads the per-name DNS flip list (dns/flip/*) from Consul KV when it
     # renders its Corefile; see policies/coredns.hcl.

@@ -63,7 +63,6 @@ locals {
     ]
     "homeassistant" = [
       { name = "homeassistant-mcp", action = "allow" },
-      { name = "traefik-ingress", action = "allow" },
     ]
     "mosquitto" = [
       { name = "hub-bridge", action = "allow" },
@@ -72,12 +71,6 @@ locals {
     ]
     "nut" = [
       { name = "homeassistant", action = "allow" },
-    ]
-    "immich" = [
-      { name = "traefik-ingress", action = "allow" },
-    ]
-    "pocket-id" = [
-      { name = "traefik-ingress", action = "allow" },
     ]
     "postgres" = [
       { name = "hub-bridge", action = "allow" },
