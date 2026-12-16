@@ -142,11 +142,6 @@ table inet hashilab {
     tcp dport { 2381, 9962, 9963, 9964, 9965, 9120 } ip saddr @k3s_v4 counter accept comment "k3s metrics (Prometheus on another node, masqueraded)"
 {% endif %}
 
-    # --- keepalived ---------------------------------------------------------
-{% if 'keepalived_servers' in group_names %}
-    ip protocol vrrp ip saddr @servers_v4 counter accept comment "vrrp"
-{% endif %}
-
     # --- host-network jobs (firewall_job_ports) -----------------------------
 {% for p in firewall_job_ports %}
     {{ p.proto }} dport {{ p.port }} {{ '' if p.from | default('trusted') == 'any' else 'ip saddr @trusted_v4 ' }}counter accept comment "{{ p.comment }}"

@@ -22,10 +22,6 @@
     - role: systemd
       tags: ["systemd"]
 
-    - role: keepalived
-      tags: ["keepalived"]
-      when: "'keepalived_servers' in group_names"
-
     - role: consul
       tags: ["consul"]
 
