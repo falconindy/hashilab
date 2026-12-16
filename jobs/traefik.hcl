@@ -69,7 +69,7 @@ job "traefik" {
       driver = "docker"
 
       config {
-        image = "traefik:v3.8.1"
+        image = "traefik:v3.8.2"
 
         cap_add      = ["NET_BIND_SERVICE"]
         cap_drop     = ["all"]
