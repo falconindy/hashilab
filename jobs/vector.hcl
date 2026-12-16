@@ -93,8 +93,8 @@ job "vector" {
                 del(.label)
                 del(.host)
 
-            # Parse Traefik's JSON access logs (the traefik / traefik-ingress jobs
-            # set accessLog.format=json) into first-class fields, so ClientHost,
+            # Parse Traefik's JSON access logs (the traefik job sets
+            # accessLog.format=json) into first-class fields, so ClientHost,
             # status, host/path and latency are filterable in VictoriaLogs/Grafana.
             # We also synthesize a compact, human-readable _msg so the log viewers
             # stay legible instead of showing a raw JSON blob. Scoped by job name;
@@ -103,7 +103,7 @@ job "vector" {
               type: remap
               inputs: [nomad_meta]
               source: |
-                if (.nomad_job == "traefik") || (.nomad_job == "traefik-ingress") {
+                if .nomad_job == "traefik" {
                   msg = to_string(.message) ?? ""
                   if starts_with(msg, "{") {
                     parsed, err = parse_json(msg)

@@ -99,12 +99,10 @@ job "pocket-id" {
         # The public edge on k3s (k8s/platform/ingress-public) reaches pocket-id through this
         # Traefik, with the public Host kept, so the internal instance needs a router for it.
         # Only the public name, not the default `<name>.service.home`: nothing uses the old one
-        # and this adds no new internal name. Remove with the Nomad edge's tags below when
-        # pocket-id moves to k3s (the edge then points straight at the pod).
+        # and this adds no new internal name. The k3s public edge's hop depends on it; remove
+        # when pocket-id moves to k3s (the edge then points straight at the pod).
         "traefik.enable=true",
         "traefik.http.routers.${NOMAD_JOB_NAME}.rule=Host(`id.falconindy.com`)",
-        "traefik-ingress.enable=true",
-        "traefik-ingress.http.routers.${NOMAD_JOB_NAME}.rule=Host(`id.falconindy.com`)",
       ]
 
       connect {

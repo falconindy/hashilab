@@ -216,7 +216,6 @@ job "immich" {
 
       tags = [
         "traefik.enable=true",
-        "traefik-ingress.enable=true",
       ]
 
       meta {

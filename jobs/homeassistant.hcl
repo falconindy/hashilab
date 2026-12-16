@@ -70,7 +70,6 @@ job "homeassistant" {
 
       tags = [
         "traefik.enable=true",
-        "traefik-ingress.enable=true",
       ]
 
       connect {
