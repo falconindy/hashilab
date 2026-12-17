@@ -25,7 +25,10 @@ spec:
     matchLabels:
       app.kubernetes.io/name: cloudnative-pg
   ingress:
-    - fromEntities: [kube-apiserver]
+    # `remote-node` as well: the API server on another node reaches the webhook as that node's
+    # address, which Cilium does not match as `kube-apiserver` (measured: `remote-node -> :9443`
+    # denied, so a Flux apply that landed on another node's API server timed out).
+    - fromEntities: [kube-apiserver, remote-node]
       toPorts:
         - ports:
             - { port: "9443", protocol: TCP }
