@@ -47,6 +47,10 @@ spec:
         app: immich
     spec:
       automountServiceAccountToken: false
+      # The Service is called `immich`, so Kubernetes would inject IMMICH_PORT=tcp://<ip>:2283 (and
+      # IMMICH_SERVICE_*), which the machine-learning container reads as its own port and rejects.
+      # Nothing here uses the injected variables; everything is addressed by DNS name.
+      enableServiceLinks: false
       securityContext:
         seccompProfile:
           type: RuntimeDefault
