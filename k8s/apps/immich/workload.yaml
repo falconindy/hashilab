@@ -52,7 +52,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: ghcr.io/immich-app/immich-server:v3.4.2
+          image: ghcr.io/immich-app/immich-server:v3.4.3
           ports:
             - name: http
               containerPort: 2283
@@ -103,7 +103,7 @@ spec:
           volumeMounts:
             - { name: library, mountPath: /data }
         - name: machine-learning
-          image: ghcr.io/immich-app/immich-machine-learning:v3.4.1-openvino
+          image: ghcr.io/immich-app/immich-machine-learning:v3.4.3-openvino
           ports:
             - { name: ml, containerPort: 3003 }
           securityContext:
