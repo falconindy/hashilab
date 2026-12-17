@@ -47,7 +47,7 @@ job "pocket-id" {
       user = "1000:1000"
 
       config {
-        image = "ghcr.io/pocket-id/pocket-id:v3.1.0"
+        image = "ghcr.io/pocket-id/pocket-id:v3.2.0"
 
         volumes = [
           "/clusterdata/pocket-id:/app/data:rw",
