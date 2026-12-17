@@ -1,4 +1,5 @@
-# immich on Kubernetes: a port of jobs/immich.hcl (K3S_MIGRATION.md, Phase 5). The Nomad group's
+# immich on Kubernetes: a port of the Nomad job (jobs/immich.hcl, now deleted; in git history)
+# (K3S_MIGRATION.md, Phase 5). The Nomad group's
 # four tasks become: three containers in ONE pod (server, machine-learning, redis, which talk over
 # the pod's loopback exactly as the tasks did) and a separate database (database.yaml: a
 # CloudNativePG cluster, because a database pod on a local volume is not a sidecar).
