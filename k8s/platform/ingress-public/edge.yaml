@@ -92,7 +92,8 @@ data:
   # The public routes (E3): one router per public host, and anything unlisted answers 404. Adding
   # a public name is one reviewed commit to this file.
   #
-  # While the apps still run on Nomad (E7) every route goes to the Nomad Traefik over TLS, with the
+  # While an app still runs on Nomad (E7: Home Assistant and pocket-id; immich has moved) its route
+  # goes to the Nomad Traefik over TLS, with the
   # public Host kept: it routes by Host through the mesh as it always has (jobs/traefik.hcl answers
   # `<service>.falconindy.com`, and jobs/pocket-id.hcl registers `id.falconindy.com`). The hop
   # verifies that Traefik's *.service.home certificate against the home CA (the file next to this
@@ -134,7 +135,7 @@ data:
           rule: Host(`immich.falconindy.com`)
           entryPoints: [websecure]
           middlewares: [per-client-rate, per-client-inflight, geofence]
-          service: nomad-traefik
+          service: immich
           tls: {}
         pocket-id:
           rule: Host(`id.falconindy.com`)
@@ -143,6 +144,14 @@ data:
           service: nomad-traefik
           tls: {}
       services:
+        # immich runs on k3s: the edge connects to its pod through the Service, in plain HTTP inside
+        # the cluster (policy.yaml admits exactly that pod and port, and the pod's own policy admits
+        # this one), and passes the public Host through unchanged.
+        immich:
+          loadBalancer:
+            passHostHeader: true
+            servers:
+              - url: http://immich.immich.svc:2283
         nomad-traefik:
           loadBalancer:
             passHostHeader: true

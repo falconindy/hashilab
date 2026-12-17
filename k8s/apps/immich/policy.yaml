@@ -7,9 +7,9 @@
 #
 # What the app needs: ingress from the internal Traefik on 2283; egress to its own database on 5432;
 # and HTTPS to the internet (the machine-learning container downloads its models on first use, the
-# server checks for releases), as TeslaMate's does, never to a private range. The public edge does
-# not reach it yet: until the handoff its route hops through the Nomad Traefik, and the edge's own
-# rule for this pod is added then (ingress-public/policy.yaml, E3).
+# server checks for releases), as TeslaMate's does, never to a private range. The public edge
+# (immich.falconindy.com) reaches the pod directly on 2283, from its own pod only; the edge's side
+# of that is in ingress-public/policy.yaml (E3).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -24,6 +24,14 @@ spec:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": traefik
             "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "2283", protocol: TCP }
+    # The public edge's pod, on the one port (platform/ingress-public; Phase 5 cutover).
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": ingress-public
+            "k8s:app": ingress-public
       toPorts:
         - ports:
             - { port: "2283", protocol: TCP }

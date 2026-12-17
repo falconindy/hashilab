@@ -211,6 +211,24 @@ spec:
       image: $curl_img
       command: ["sleep", "3600"]
       resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+# immich's app pod (labelled as the real one is): its web port, and the machine-learning port that
+# only the pod itself may use (it is a sibling container in the real pod).
+apiVersion: v1
+kind: Pod
+metadata: { name: immich, namespace: $geo, labels: { app: immich } }
+spec:
+  containers:
+    - name: listener
+      image: $nginx_img
+      command: ["sh", "-c"]
+      args:
+        - printf 'server { listen 2283; } server { listen 3003; }' > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'
+      resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { memory: 64Mi } }
+    - name: curl
+      image: $curl_img
+      command: ["sleep", "3600"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
 EOF
 fi
 k -n "$in" wait --for=condition=Ready pod --all --timeout=180s >/dev/null || { echo "pods in $in did not become Ready" >&2; exit 2; }
@@ -228,6 +246,7 @@ if [ "$do_edge" -eq 1 ]; then
   edge_ip=$(k -n "$edge" get pod edge -o 'jsonpath={.status.podIP}')
   geo_ip=$(k -n "$geo" get pod geo -o 'jsonpath={.status.podIP}')
   deluge_ip=$(k -n "$geo" get pod deluge -o 'jsonpath={.status.podIP}')
+  immich_ip=$(k -n "$geo" get pod immich -o 'jsonpath={.status.podIP}')
 fi
 
 # --- phase 1: the baseline alone ---------------------------------------------------
@@ -365,7 +384,13 @@ if [ "$do_edge" -eq 1 ]; then
   sed -e "s/namespace: ingress-public/namespace: $edge/" \
     -e "s/\"k8s:io.kubernetes.pod.namespace\": geofence/\"k8s:io.kubernetes.pod.namespace\": $geo/" \
     -e "s/\"k8s:io.kubernetes.pod.namespace\": media/\"k8s:io.kubernetes.pod.namespace\": $geo/" \
+    -e "s/\"k8s:io.kubernetes.pod.namespace\": immich/\"k8s:io.kubernetes.pod.namespace\": $geo/" \
     "$repo/k8s/platform/ingress-public/policy.yaml" | k apply -f - >/dev/null
+  # immich's own policy (the app pod's ingress admits the edge by labels); its database policy
+  # selects a pod that does not exist here and is harmless.
+  sed -e "s/namespace: immich/namespace: $geo/" \
+    -e "s/\"k8s:io.kubernetes.pod.namespace\": ingress-public/\"k8s:io.kubernetes.pod.namespace\": $edge/" \
+    "$repo/k8s/apps/immich/policy.yaml" | k apply -f - >/dev/null
   # The media policy file holds all five apps' policies; only the deluge one selects a pod here.
   sed -e "s/namespace: media/namespace: $geo/" \
     -e "s/\"k8s:io.kubernetes.pod.namespace\": ingress-public/\"k8s:io.kubernetes.pod.namespace\": $edge/" \
@@ -463,6 +488,12 @@ if [ "$do_edge" -eq 1 ]; then
   expect blocked "a pod in another namespace cannot reach the peer port" "$in" client "http://$deluge_ip:52520/"
   expect blocked "a pod in an exempt namespace cannot reach the edge's :52520" "$out" stranger "http://$edge_ip:52520/"
   expect blocked "a pod in another namespace cannot reach the edge's :52520" "$in" client "http://$edge_ip:52520/"
+
+  echo "  immich (the edge's route for immich.falconindy.com, k8s/apps/immich/policy.yaml on a pod labelled app=immich):"
+  expect reached "the edge reaches the immich pod's web port (:2283)" "$edge" edge "http://$immich_ip:2283/"
+  expect blocked "the edge cannot reach the immich pod's other port (:3003)" "$edge" edge "http://$immich_ip:3003/"
+  expect blocked "a pod in an exempt namespace cannot reach the immich pod" "$out" stranger "http://$immich_ip:2283/"
+  expect blocked "a pod in another namespace cannot reach the immich pod" "$in" client "http://$immich_ip:2283/"
   if [ "$do_nomad" -eq 1 ]; then
     if nomad_rc "${nodes[0]}" "http://$edge_ip:52520/"; then
       printf '  PASS  %-9s %s\n' reached "world (a Nomad container) reaches the edge's :52520"
