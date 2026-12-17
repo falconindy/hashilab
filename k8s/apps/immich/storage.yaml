@@ -1,0 +1,44 @@
+# immich's two directories on the NAS share (k8s/README.md, "Storage"): the photo and video
+# library, and the machine-learning model cache. Both are the same directories the Nomad job
+# mounts, so the handoff moves no data. The database is NOT here any more: it is a CloudNativePG
+# cluster on a local volume (database.yaml), and /clusterdata/immich/db stays untouched as the
+# rollback copy.
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: immich-library }
+spec:
+  capacity: { storage: 100Gi } # not enforced for a hostPath; a label for humans
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: immich, name: immich-library }
+  hostPath: { path: /clusterdata/immich/library, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: immich-library, namespace: immich }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: immich-library
+  resources: { requests: { storage: 100Gi } }
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: immich-model-cache }
+spec:
+  capacity: { storage: 10Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: immich, name: immich-model-cache }
+  hostPath: { path: /clusterdata/immich/model-cache, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: immich-model-cache, namespace: immich }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: immich-model-cache
+  resources: { requests: { storage: 10Gi } }

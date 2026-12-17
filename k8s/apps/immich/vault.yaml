@@ -1,0 +1,102 @@
+# immich's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>, which is the secret the
+# Nomad job already reads (kv/default/immich, key postgres_password), so the database password
+# does not change and nothing changes in tofu.
+#
+# Three Secrets come out of it:
+#   immich         the server's DB_PASSWORD (an environment variable, as in the Nomad job);
+#   immich-db-app  the database owner's login, in the shape CloudNativePG's initdb reads
+#                  (kubernetes.io/basic-auth: username + password);
+#   immich-db-s3   the backup store's access key, for the Barman Cloud plugin.
+# The third needs TWO NEW KEYS in the same Vault secret, put there by hand before the cluster is
+# applied (`patch`, never `put`, which would drop postgres_password):
+#   vault kv patch kv/default/immich s3_access_key=... s3_secret_key=...
+# They are the RustFS access key pair that has write access to the `immich-db` bucket (RustFS's
+# own root pair is kv/default/rustfs and is not reused here).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: immich
+  namespace: immich
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: immich
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: immich
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: immich
+  namespace: immich
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/immich
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: immich
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        DB_PASSWORD:
+          text: '{{ get .Secrets "postgres_password" }}'
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: immich-db-app
+  namespace: immich
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/immich
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: immich-db-app
+    type: kubernetes.io/basic-auth
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        username:
+          text: immich
+        password:
+          text: '{{ get .Secrets "postgres_password" }}'
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: immich-db-s3
+  namespace: immich
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/immich
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: immich-db-s3
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        ACCESS_KEY_ID:
+          text: '{{ get .Secrets "s3_access_key" }}'
+        ACCESS_SECRET_KEY:
+          text: '{{ get .Secrets "s3_secret_key" }}'

@@ -1,0 +1,169 @@
+# immich on Kubernetes: a port of jobs/immich.hcl (K3S_MIGRATION.md, Phase 5). The Nomad group's
+# four tasks become: three containers in ONE pod (server, machine-learning, redis, which talk over
+# the pod's loopback exactly as the tasks did) and a separate database (database.yaml: a
+# CloudNativePG cluster, because a database pod on a local volume is not a sidecar).
+#
+# Committed at `replicas: 0`: immich is still running on Nomad until its handoff. It must run as
+# ONE instance, ever (the library is a directory with one writer, and two servers would both run
+# the background jobs):
+#   bin/nas-snapshot create pre-immich
+#   bin/k8s-handoff to-k3s immich immich/immich --snapshot
+#
+# Mirrors the job: the same images, every capability dropped (redis adds back the five it needs),
+# no privilege escalation, and the same environment. The server and machine-learning images start
+# as root, as they do under Nomad (cap_drop all, no `user`), so the namespace is Pod Security
+# `baseline`, not `restricted`; the files on the share are owned by what that wrote, which is why
+# no runAsUser is set. The iGPU goes through Intel's device plugin like jellyfin's
+# (gpu.intel.com/i915), with no /dev/dri hostPath.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: immich
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is policy.yaml.
+    lab.home/network-policy: baseline
+    # The server and machine-learning containers run as root with every capability dropped, as
+    # under Nomad: `restricted` requires runAsNonRoot, so this is `baseline`.
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: immich
+  namespace: immich
+spec:
+  replicas: 0
+  # One instance, ever: stop the old pod before starting the new one (k8s/README.md,
+  # "Stateful services").
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: immich
+  template:
+    metadata:
+      labels:
+        app: immich
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: ghcr.io/immich-app/immich-server:v3.4.2
+          ports:
+            - name: http
+              containerPort: 2283
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - { name: TZ, value: America/New_York }
+            - { name: IMMICH_PORT, value: "2283" }
+            - { name: IMMICH_MEDIA_LOCATION, value: /data }
+            # The cluster's read-write Service (CloudNativePG names it <cluster>-rw). TLS is
+            # on at the server; `require` encrypts without verifying the cluster's own CA.
+            - { name: DB_HOSTNAME, value: immich-db-rw }
+            - { name: DB_PORT, value: "5432" }
+            - { name: DB_USERNAME, value: immich }
+            - { name: DB_DATABASE_NAME, value: immich }
+            - { name: DB_SSL_MODE, value: require }
+            - { name: DB_VECTOR_EXTENSION, value: vectorchord }
+            - { name: REDIS_HOSTNAME, value: 127.0.0.1 }
+            - { name: REDIS_PORT, value: "6379" }
+            - {
+                name: IMMICH_MACHINE_LEARNING_URL,
+                value: "http://127.0.0.1:3003",
+              }
+          # DB_PASSWORD, delivered by the Vault Secrets Operator (vault.yaml).
+          envFrom:
+            - secretRef: { name: immich }
+          # The job's check: /api/server/ping on the service port. A migration on first start
+          # can take a while, so the startup probe gives it room before liveness counts.
+          startupProbe:
+            httpGet: { path: /api/server/ping, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /api/server/ping, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: { path: /api/server/ping, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 1500m, memory: 2Gi }
+            limits: { memory: 3Gi } # the job's memory_max
+          volumeMounts:
+            - { name: library, mountPath: /data }
+        - name: machine-learning
+          image: ghcr.io/immich-app/immich-machine-learning:v3.4.1-openvino
+          ports:
+            - { name: ml, containerPort: 3003 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - { name: TZ, value: America/New_York }
+            - { name: MACHINE_LEARNING_WORKERS, value: "1" }
+            - { name: MACHINE_LEARNING_MODEL_TTL, value: "300" }
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:
+              memory: 3Gi
+              gpu.intel.com/i915: 1
+          volumeMounts:
+            - { name: model-cache, mountPath: /cache }
+        # Redis's append-only file. Losing it strands assets mid-processing (they get
+        # reprocessed), so it survives a container restart (an emptyDir lives as long as the
+        # pod) but is not worth NFS: the same call the job made with its ephemeral disk.
+        - name: redis
+          image: valkey/valkey:9
+          args:
+            [
+              "--bind",
+              "127.0.0.1",
+              "--dir",
+              "/redis-data",
+              "--appendonly",
+              "yes",
+            ]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+          env:
+            - { name: TZ, value: America/New_York }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: redis-data, mountPath: /redis-data }
+      volumes:
+        - name: library
+          persistentVolumeClaim: { claimName: immich-library }
+        - name: model-cache
+          persistentVolumeClaim: { claimName: immich-model-cache }
+        - name: redis-data
+          emptyDir: { sizeLimit: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: immich
+  namespace: immich
+spec:
+  selector:
+    app: immich
+  ports:
+    - name: http
+      port: 2283
+      targetPort: http
