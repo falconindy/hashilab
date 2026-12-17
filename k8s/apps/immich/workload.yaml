@@ -32,7 +32,7 @@ metadata:
   name: immich
   namespace: immich
 spec:
-  replicas: 0
+  replicas: 1
   # One instance, ever: stop the old pod before starting the new one (k8s/README.md,
   # "Stateful services").
   strategy:
