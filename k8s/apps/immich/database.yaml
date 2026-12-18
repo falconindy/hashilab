@@ -2,9 +2,20 @@
 # operator, TopoLVM and RustFS this rests on). It is NOT the shared `postgres` cluster: immich
 # needs the vectorchord extension and its own image, which the Phase 3.5 design keeps apart.
 #
-# Mirrors the Nomad job: ONE instance (the job runs one database task; redundancy follows Nomad),
-# and the SAME image (immich's own, ghcr.io/immich-app/postgres: Postgres 18.4, pgvector 0.8.5,
-# vchord 1.1.1), so the existing database restores with pg_restore and no extension changes.
+# THREE instances, one per node: the data is on each node's own disk, so the database layer is what
+# makes any node free to drain or lose (the app pod and the NFS-backed library follow wherever they
+# are scheduled; the database cannot). The Nomad job ran one database task on NFS and rescheduled in
+# about 30 s; one local-disk instance could not match that, three can. Replication is asynchronous
+# for now: the next commit makes it quorum-synchronous (one standby of two, the shape the Phase 3.5
+# spikes proved for the shared cluster), which must only be turned on once the replicas are
+# streaming, because with `dataDurability: required` and no standby every write blocks (measured:
+# about four minutes while the first replica pulled the image and seeded).
+# Maintenance, one node at a time: if it holds the primary, switch over first (the primary's
+# PodDisruptionBudget refuses its eviction on purpose), then drain.
+#
+# The SAME image as the Nomad job (immich's own, ghcr.io/immich-app/postgres: Postgres 18.4,
+# pgvector 0.8.5, vchord 1.1.1), so the existing database restores with pg_restore and no extension
+# changes.
 # CloudNativePG runs any image that has the PostgreSQL executables and a locale, with no
 # entrypoint (it overrides it with its instance manager) and, since the Barman plugin does the
 # backups, no Barman tools. The image's postgres user is 999, hence postgresUID/GID. What the
@@ -20,22 +31,22 @@
 # immich creates and updates its own extensions (vchord, vector, cube, ...) at startup and its docs
 # say it "typically expects superuser permission". So nothing is pre-created here.
 #
-# The data lives on a TopoLVM volume (storage class `local-lvm`, WaitForFirstConsumer, Retain),
-# not the NAS share: the Nomad job ran Postgres on NFS behind an IGNORE_DATABASE_FSTYPE override,
-# which is what this removes. Losing the node loses the volume; the WAL archive and the nightly base
-# backup in RustFS are the recovery path (and the NAS snapshot of the library is not a database
-# backup).
+# The data lives on a TopoLVM volume per instance (storage class `local-lvm`, WaitForFirstConsumer,
+# Retain), not the NAS share: the Nomad job ran Postgres on NFS behind an IGNORE_DATABASE_FSTYPE
+# override, which is what this removes. Losing a node loses that instance's volume until the node
+# returns; the other two carry on, and the WAL archive and the nightly base backup in RustFS (taken
+# from a standby, CloudNativePG's default) are the recovery path if all of them are lost (the NAS
+# snapshot of the library is not a database backup).
 #
-# Applied dark: an empty immich database that nothing connects to. The data arrives at the handoff
-# (pg_dump -Fc from the Nomad database, pg_restore into `immich-db-rw`); see the handoff notes in
-# K3S_MIGRATION.md, Phase 5.
+# The data came from the Nomad database by pg_dump -Fc / pg_restore into `immich-db-rw` at the
+# handoff; see the handoff notes in K3S_MIGRATION.md, Phase 5.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: immich-db
   namespace: immich
 spec:
-  instances: 1
+  instances: 3
   imageName: ghcr.io/immich-app/postgres:18-vectorchord1.1.1-pgvector0.8.5
   postgresUID: 999
   postgresGID: 999
@@ -43,9 +54,18 @@ spec:
   storage:
     storageClass: local-lvm
     size: 8Gi # 303 MB of data today; grown by editing the claim
+  # Measured, not carried over from the Nomad job: the postgres container used 287 MiB working set
+  # and 15m CPU, with a 513 MiB peak that included a restore and a base backup. The limit is the
+  # ceiling (shared_buffers alone may fill 512 MB); the request is what the scheduler reserves.
   resources:
-    requests: { cpu: 500m, memory: 1Gi }
+    requests: { cpu: 100m, memory: 512Mi }
     limits: { memory: 1Gi }
+  # One instance per node, strictly: the point is that any node can go, so two instances on one
+  # node would defeat it, and with the volumes local an instance cannot move anyway.
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
   postgresql:
     # vchord must be preloaded or immich refuses to start ("vchord must be loaded via
     # shared_preload_libraries").

@@ -73,6 +73,15 @@ spec:
       toPorts:
         - ports:
             - { port: "5432", protocol: TCP }
+    # The other instances: streaming replication and base backups on 5432, and the status API on
+    # 8000 (each instance manager asks its peers).
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:cnpg.io/cluster": immich-db
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
     - fromEndpoints:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": cnpg-system
@@ -93,6 +102,13 @@ spec:
       toPorts:
         - ports:
             - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:cnpg.io/cluster": immich-db
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
     - toEndpoints:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": rustfs
