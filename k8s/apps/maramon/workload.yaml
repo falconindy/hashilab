@@ -4,7 +4,8 @@
 # have, so it is flipped, not stopped: it keeps no state, and it only SUBSCRIBES to MQTT with a
 # random client id and reads Huckleberry on demand, so this copy runs beside the Nomad one for
 # as long as it takes to compare them (verified from server.py, section 8). Nothing here
-# touches the Nomad job; the cutover is the route (route.yaml) and ~/code/maramon/deploy.sh.
+# touches the Nomad job; the cutover is the route (route.yaml); a new build is ~/code/maramon/deploy.sh,
+# which pushes the image and pins its digest below.
 #
 # THE IMAGE is built by hand (~/code/maramon/deploy.sh) and pushed to
 # docker-registry.service.home:5000, which k3s pulls from with no extra configuration. The tag
