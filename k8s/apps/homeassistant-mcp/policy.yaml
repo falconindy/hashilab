@@ -1,0 +1,30 @@
+# Network policy for homeassistant-mcp (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
+# denied by the namespace's `lab.home/network-policy: baseline` label:
+#
+#   in:  the k3s Traefik, on the app's port (its route, added at the cutover: Traefik proxies the
+#        secret path through untouched, and the path is the authentication).
+#   out: Home Assistant on 8123. It runs on the host network (apps/homeassistant), so the Service's
+#        endpoint is a node's own address, which is the `host` entity for the pod's own node and
+#        `remote-node` for another. Nothing else: no other pod and not the internet.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: homeassistant-mcp
+  namespace: homeassistant-mcp
+spec:
+  endpointSelector:
+    matchLabels:
+      app: homeassistant-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "8086", protocol: TCP }
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "8123", protocol: TCP }

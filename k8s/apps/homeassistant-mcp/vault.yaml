@@ -1,0 +1,47 @@
+# ha-mcp's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>, which is the secret the
+# Nomad job already reads (kv/default/homeassistant-mcp: ha_token, mcp_secret_path), so nothing
+# changes in Vault or tofu. MCP_SECRET_PATH is the actual authentication of the server (a URL path
+# only its clients know), so this Secret is as sensitive as the Home Assistant token beside it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: homeassistant-mcp
+  namespace: homeassistant-mcp
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: homeassistant-mcp
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: homeassistant-mcp
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: homeassistant-mcp
+  namespace: homeassistant-mcp
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/homeassistant-mcp
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: homeassistant-mcp
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        HOMEASSISTANT_TOKEN:
+          text: '{{ get .Secrets "ha_token" }}'
+        MCP_SECRET_PATH:
+          text: '{{ get .Secrets "mcp_secret_path" }}'

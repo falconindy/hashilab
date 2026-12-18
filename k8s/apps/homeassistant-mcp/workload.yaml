@@ -1,0 +1,124 @@
+# homeassistant-mcp (ha-mcp: an MCP server that exposes Home Assistant to AI agents) on Kubernetes:
+# a port of jobs/homeassistant-mcp.hcl (K3S_MIGRATION.md, Phase 6, the Home Assistant clique).
+#
+# Committed at `replicas: 0`; it moves in the Home Assistant window, last, with Home Assistant,
+# zwave-js and nut (K3S_MIGRATION.md, section 6), because it is useless without Home Assistant
+# and keeps a small state directory that one writer at a time should own:
+#   bin/k8s-handoff to-k3s homeassistant-mcp homeassistant-mcp/homeassistant-mcp
+#
+# It talks to Home Assistant at `homeassistant.homeassistant.svc:8123`, which is the Service
+# apps/homeassistant will put in front of Home Assistant's host-network pod (the endpoint is the
+# node's address), where the Nomad job said homeassistant.virtual.home. HOMEASSISTANT_TOKEN is a
+# long-lived access token held in Home Assistant's own storage, so it stays valid across the move.
+#
+# THE STATE, /clusterdata/ha-mcp (storage.yaml), is the same directory the Nomad job mounts: the
+# tool settings and usage log, and the backups of every automation or script it edited. 204 KB.
+# It is owned by 999:999, the image's own user, which is what this pod runs as, so there is no
+# chown step.
+#
+# Mirrors the Nomad job: the same image, one replica, every capability dropped. Differences that
+# matter: it listens on all interfaces (the job bound 127.0.0.1 so that its Connect sidecar was the
+# only way in; here the policy is, admitting only Traefik); the root filesystem is read-only; and
+# there is no mesh, so no sidecar and no Envoy metrics. MCP_SECRET_PATH, the URL-path secret that is
+# the actual authentication, comes from Vault exactly as before.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: homeassistant-mcp
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homeassistant-mcp
+  namespace: homeassistant-mcp
+spec:
+  replicas: 0
+  # One writer of the state directory: stop the old pod before starting the new one.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: homeassistant-mcp
+  template:
+    metadata:
+      labels:
+        app: homeassistant-mcp
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # mcpuser, baked into the image.
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: ghcr.io/homeassistant-ai/ha-mcp:9.5.0@sha256:ac52bdc92f4b4c88f5aff85f5e1660860823d3486147f82b6726ea9b9d06cbe6
+          command: ["ha-mcp-web"]
+          # HOMEASSISTANT_TOKEN and MCP_SECRET_PATH, from Vault (vault.yaml).
+          envFrom:
+            - secretRef: { name: homeassistant-mcp }
+          env:
+            - {
+                name: HOMEASSISTANT_URL,
+                value: "http://homeassistant.homeassistant.svc:8123",
+              }
+            # All interfaces: a Service reaches the pod address. Only Traefik may connect (policy.yaml).
+            - { name: MCP_HOST, value: "0.0.0.0" }
+            - { name: MCP_PORT, value: "8086" }
+            - { name: MCP_HEALTHZ, value: "true" } # opt-in /healthz; doesn't echo the secret path
+            - { name: LOG_LEVEL, value: INFO }
+          ports:
+            - { name: http, containerPort: 8086 }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: state, mountPath: /home/mcpuser/.ha-mcp }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: state
+          persistentVolumeClaim: { claimName: homeassistant-mcp-state }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homeassistant-mcp
+  namespace: homeassistant-mcp
+spec:
+  selector:
+    app: homeassistant-mcp
+  ports:
+    - { name: http, port: 8086, targetPort: http }

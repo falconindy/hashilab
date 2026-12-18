@@ -1,0 +1,23 @@
+# ha-mcp's state directory on the NAS share (k8s/README.md, "Storage"): the same directory the
+# Nomad job mounts, so the handoff moves no data. Tool settings and feature flags, the usage log
+# (mcp_usage.jsonl), and a backup of every automation or script the tool edited before it did.
+# Owned by 999:999, the image's own user.
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: homeassistant-mcp-state }
+spec:
+  capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: homeassistant-mcp, name: homeassistant-mcp-state }
+  hostPath: { path: /clusterdata/ha-mcp, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: homeassistant-mcp-state, namespace: homeassistant-mcp }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: homeassistant-mcp-state
+  resources: { requests: { storage: 1Gi } }
