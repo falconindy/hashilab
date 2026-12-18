@@ -28,7 +28,7 @@
 # matter: it listens on all interfaces (the WebSocket server on 3000 has no `serverHost`, and the
 # UI follows `HOST`'s default), because Connect's sidecar reached it over loopback and a Service
 # reaches the pod address; and the mesh service `zwave-ws` is now the Service `zwave-js` port 3000,
-# which Home Assistant (a hostNetwork pod, see apps/homeassistant) reaches through its forwarder's
+# which Home Assistant's pod (apps/homeassistant) reaches through its forwarder's
 # loopback port 3000.
 apiVersion: v1
 kind: Namespace

@@ -1,0 +1,208 @@
+# Home Assistant on Kubernetes: a port of jobs/homeassistant.hcl (K3S_MIGRATION.md, Phase 6, the
+# last move, and the one the family notices). Committed at `replicas: 0`; it moves in ONE window
+# with zwave-js, nut and homeassistant-mcp (section 6 of the plan), after a rehearsal:
+#   bin/nas-snapshot create pre-homeassistant     (and a Home Assistant backup)
+#   bin/k8s-handoff to-k3s homeassistant homeassistant/homeassistant --snapshot
+# The order, the health checks and the rollback trigger are the plan's. Rolling back is
+# `bin/k8s-handoff to-nomad`: the config directory is the same one the Nomad job mounts.
+#
+# THE NETWORK IS THE POD NETWORK, which is what Home Assistant has today: under Nomad it sits in a
+# NAT'd bridge, and measured 2026-12-18 it hears no LAN multicast there either (25 s of passive
+# listening inside the live container, nothing), so this is parity, not a loss. A pod reached every
+# device its config names (ESPHome and Reolink on the device VLAN, Tapo, the printer, the NAS) from
+# all three nodes, and a rehearsal copy of this very image started cleanly on a clone of the
+# config and a restored database (the recorder, 454,759 states). `hostNetwork` would ADD mDNS
+# discovery (Cast, HomeKit, new-device prompts) and is a separate, deliberate change, not part of
+# a move that must change nothing: it needs a privileged namespace and a host firewall rule on
+# every node.
+#
+# THE HUBS. Nothing in Home Assistant's config changes: its entries say `localhost`, and the
+# forwarder answers there. MQTT, Postgres (the recorder) and go2rtc go through the bridge to the
+# hubs still on Nomad (`forwarder.cfg`); Z-Wave (3000) and NUT (3493) go straight to the Services
+# of zwave-js and nut, which move with it (`ha-extra.cfg`, the second `-f` below).
+#
+# The proxy settings Home Assistant needs are already in its own storage (.storage/http:
+# use_x_forwarded_for, trusted_proxies 10.42.0.0/16 and the node addresses), so Traefik, the edge
+# and homeassistant-mcp are accepted with no config change.
+#
+# Mirrors the Nomad job: the same image (2026.12.2), one replica, root (its s6 init needs it),
+# every capability dropped but the six the rehearsal showed it uses, the same 30 s shutdown grace.
+# Differences: no `/run/dbus` mount (the rehearsal ran without it, no errors; bluetoothd is
+# inactive on every node), no NET_RAW (its ping integration falls back to unprivileged ICMP, which
+# works in a pod), and memory 1 GiB requested, 3 GiB at most (Nomad: 2 GiB; the rehearsal used
+# 580 MiB idle).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: homeassistant
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs
+    # (plus the hub-bridge base's own policy for the bridge ports).
+    lab.home/network-policy: baseline
+    # Home Assistant's image starts as root (s6-overlay), which `restricted` forbids.
+    pod-security.kubernetes.io/enforce: baseline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homeassistant
+  namespace: homeassistant
+spec:
+  replicas: 0
+  # One writer of the config directory and one owner of the devices: stop the old before the new.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: homeassistant
+  template:
+    metadata:
+      labels:
+        app: homeassistant
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # S6_SERVICES_GRACETIME below plus the time to flush the recorder.
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The CA bundle jobs/homeassistant.hcl mounted from the host: the system roots plus the
+        # home CA, so Home Assistant trusts both the internet and *.service.home. Built here from
+        # the image's own roots and the CA the forwarder already carries.
+        - name: ca-bundle
+          image: homeassistant/home-assistant:2026.12.2
+          command:
+            [
+              "sh",
+              "-c",
+              "cat /etc/ssl/certs/ca-certificates.crt /ca/home.pem > /bundle/ca-certificates.crt",
+            ]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            seccompProfile: { type: RuntimeDefault }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: ca, mountPath: /ca, readOnly: true }
+            - { name: bundle, mountPath: /bundle }
+        # The forwarder (k8s/platform/hub-bridge/forwarder-sidecar.yaml) as a NATIVE sidecar: the
+        # kubelet starts Home Assistant only once every loopback listener answers, so no
+        # integration's first dial is refused. `-f` twice: the three bridge hubs, then Z-Wave and
+        # NUT. Roll the pod when either file changes; a ConfigMap edit alone is not picked up.
+        - name: hub-forwarder
+          restartPolicy: Always
+          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          args:
+            - -f
+            - /usr/local/etc/haproxy/haproxy.cfg
+            - -f
+            - /usr/local/etc/haproxy/ha-extra.cfg
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - for p in 1883 5432 1984 3000 3493; do nc -z 127.0.0.1 $p || exit 1; done
+            periodSeconds: 1
+            timeoutSeconds: 3
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 99 # the image's `haproxy` user
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - {
+                name: hub-forwarder,
+                mountPath: /usr/local/etc/haproxy,
+                readOnly: true,
+              }
+            - { name: ca, mountPath: /etc/hub-bridge, readOnly: true }
+      containers:
+        - name: homeassistant
+          image: homeassistant/home-assistant:2026.12.2
+          env:
+            - { name: TZ, value: America/New_York }
+            - {
+                name: REQUESTS_CA_BUNDLE,
+                value: /etc/ssl/certs/ca-certificates.crt,
+              }
+            - { name: S6_SERVICES_GRACETIME, value: "30000" }
+          ports:
+            - { name: http, containerPort: 8123 }
+          # What the Nomad check asked for. Home Assistant takes a couple of minutes to be ready
+          # after a start (many integrations set up), so the startup probe waits up to five.
+          startupProbe:
+            httpGet: { path: /manifest.json, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /manifest.json, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /manifest.json, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 300m
+              memory: 1Gi
+            limits:
+              memory: 3Gi
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              # What the s6 init uses to set up /config and drop privileges: found by the
+              # rehearsal, which ran with exactly these.
+              add:
+                ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"]
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - {
+                name: bundle,
+                mountPath: /etc/ssl/certs/ca-certificates.crt,
+                subPath: ca-certificates.crt,
+                readOnly: true,
+              }
+      volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: homeassistant-config }
+        - name: bundle
+          emptyDir: { sizeLimit: 2Mi }
+        - name: hub-forwarder
+          configMap:
+            name: hub-forwarder
+            items:
+              - { key: haproxy.cfg, path: haproxy.cfg }
+              - { key: ha-extra.cfg, path: ha-extra.cfg }
+        - name: ca
+          configMap:
+            name: hub-forwarder
+            items: [{ key: home.pem, path: home.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homeassistant
+  namespace: homeassistant
+spec:
+  selector:
+    app: homeassistant
+  ports:
+    # What Traefik, the public edge (at the cutover) and homeassistant-mcp connect to.
+    - { name: http, port: 8123, targetPort: http }

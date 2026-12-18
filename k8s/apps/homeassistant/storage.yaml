@@ -1,0 +1,24 @@
+# Home Assistant's configuration directory on the NAS share (k8s/README.md, "Storage"): the same
+# directory the Nomad job mounts, so the handoff moves no data. 968 MB, 865 MB of it two stale
+# SQLite files from before the recorder moved to Postgres (2026-08-14) that nothing reads; the rest
+# is the configuration, the `.storage` registries and config entries, the custom components, and
+# the logs. Root-owned, as the image runs as root. The database is Postgres (still on Nomad).
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: homeassistant-config }
+spec:
+  capacity: { storage: 2Gi } # not enforced for a hostPath; a label for humans
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: homeassistant, name: homeassistant-config }
+  hostPath: { path: /clusterdata/homeassistant, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: homeassistant-config, namespace: homeassistant }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: homeassistant-config
+  resources: { requests: { storage: 2Gi } }

@@ -7,8 +7,7 @@
 #   bin/k8s-handoff to-k3s homeassistant-mcp homeassistant-mcp/homeassistant-mcp
 #
 # It talks to Home Assistant at `homeassistant.homeassistant.svc:8123`, which is the Service
-# apps/homeassistant will put in front of Home Assistant's host-network pod (the endpoint is the
-# node's address), where the Nomad job said homeassistant.virtual.home. HOMEASSISTANT_TOKEN is a
+# apps/homeassistant puts in front of Home Assistant's pod, where the Nomad job said homeassistant.virtual.home. HOMEASSISTANT_TOKEN is a
 # long-lived access token held in Home Assistant's own storage, so it stays valid across the move.
 #
 # THE STATE, /clusterdata/ha-mcp (storage.yaml), is the same directory the Nomad job mounts: the

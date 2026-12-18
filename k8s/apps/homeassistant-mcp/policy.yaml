@@ -3,9 +3,8 @@
 #
 #   in:  the k3s Traefik, on the app's port (its route, added at the cutover: Traefik proxies the
 #        secret path through untouched, and the path is the authentication).
-#   out: Home Assistant on 8123. It runs on the host network (apps/homeassistant), so the Service's
-#        endpoint is a node's own address, which is the `host` entity for the pod's own node and
-#        `remote-node` for another. Nothing else: no other pod and not the internet.
+#   out: Home Assistant's pod on 8123, exactly that pod and port, which the Service
+#        `homeassistant.homeassistant.svc` fronts. Nothing else: no other pod and not the internet.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -24,7 +23,10 @@ spec:
         - ports:
             - { port: "8086", protocol: TCP }
   egress:
-    - toEntities: [host, remote-node]
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant
+            "k8s:app": homeassistant
       toPorts:
         - ports:
             - { port: "8123", protocol: TCP }

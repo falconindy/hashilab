@@ -1,0 +1,11 @@
+# Home Assistant as a kustomize unit (K3S_MIGRATION.md, Phase 6), because it consumes the
+# hub-bridge base: the `hub-forwarder` ConfigMap (with its `ha-extra.cfg` key for Z-Wave and NUT)
+# and the policy that lets its pods reach the bridge ports.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: homeassistant
+resources:
+  - ../../platform/hub-bridge
+  - workload.yaml
+  - storage.yaml
+  - policy.yaml

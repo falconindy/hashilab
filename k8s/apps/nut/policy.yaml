@@ -1,11 +1,9 @@
 # Network policy for nut (K3S_MIGRATION.md, item 0.11). Everything not allowed here is denied by
 # the namespace's `lab.home/network-policy: baseline` label:
 #
-#   in:  Home Assistant on 3493. Home Assistant runs on the host network (apps/homeassistant: it
-#        needs the nodes' multicast, which a pod network does not get), so it reaches this pod
-#        as the node itself, not as a labelled pod: the `host` entity for its own node and
-#        `remote-node` for another. That admits any process on a node, which is as much trust as
-#        the nodes already have, and no pod. NUT serves read-only monitoring to any client.
+#   in:  Home Assistant's pod on 3493: exactly that pod and port (its forwarder's `ha-extra.cfg`
+#        carries Home Assistant's `localhost:3493` here). NUT serves read-only monitoring to any
+#        client that can connect, so who can connect is the whole control.
 #   out: nothing. The UPS is a device, and no notify command is configured.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -17,7 +15,10 @@ spec:
     matchLabels:
       app: nut
   ingress:
-    - fromEntities: [host, remote-node]
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant
+            "k8s:app": homeassistant
       toPorts:
         - ports:
             - { port: "3493", protocol: TCP }
