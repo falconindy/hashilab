@@ -1,9 +1,9 @@
 # Network policy for pocket-id (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
 # denied by the namespace's `lab.home/network-policy: baseline` label:
 #
-#   in:  nothing yet. The cutover commit adds the public edge (platform/ingress-public) on the
-#        app's port, exactly that pod and port (E3), together with the edge's matching egress
-#        rule; until then the pod is unreachable, which is right for a unit at replicas 0.
+#   in:  the public edge (platform/ingress-public; id.falconindy.com) on the app's port, exactly
+#        that pod and port (E3); the edge's side of it is in ingress-public/policy.yaml. There is
+#        no internal route, so nothing else reaches it.
 #   out: (1) the hub bridge's ports on the nodes, for Postgres: that rule is not here, it is the
 #            `allow-egress-hub-bridge` policy the hub-bridge base ships (see kustomization.yaml);
 #        (2) the internet on 443 only, for what pocket-id fetches itself: the GeoLite city
@@ -23,6 +23,14 @@ spec:
   endpointSelector:
     matchLabels:
       app: pocket-id
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": ingress-public
+            "k8s:app": ingress-public
+      toPorts:
+        - ports:
+            - { port: "1411", protocol: TCP }
   egress:
     - toCIDRSet:
         - cidr: 0.0.0.0/0

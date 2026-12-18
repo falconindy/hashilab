@@ -92,10 +92,10 @@ data:
   # The public routes (E3): one router per public host, and anything unlisted answers 404. Adding
   # a public name is one reviewed commit to this file.
   #
-  # While an app still runs on Nomad (E7: Home Assistant and pocket-id; immich has moved) its route
+  # While an app still runs on Nomad (E7: Home Assistant; immich and pocket-id have moved) its route
   # goes to the Nomad Traefik over TLS, with the
   # public Host kept: it routes by Host through the mesh as it always has (jobs/traefik.hcl answers
-  # `<service>.falconindy.com`, and jobs/pocket-id.hcl registers `id.falconindy.com`). The hop
+  # `<service>.falconindy.com`). The hop
   # verifies that Traefik's *.service.home certificate against the home CA (the file next to this
   # one, from the home-ca ConfigMap) and always presents `traefik.service.home` as the TLS server
   # name, as the front door does (platform/front-door). When an app moves to k3s, only its
@@ -141,9 +141,16 @@ data:
           rule: Host(`id.falconindy.com`)
           entryPoints: [websecure]
           middlewares: [per-client-rate, per-client-inflight, geofence]
-          service: nomad-traefik
+          service: pocket-id
           tls: {}
       services:
+        # pocket-id runs on k3s, reached the same way as immich below: its Service, plain HTTP inside the
+        # cluster, the public Host passed through (its APP_URL is this name).
+        pocket-id:
+          loadBalancer:
+            passHostHeader: true
+            servers:
+              - url: http://pocket-id.pocket-id.svc:1411
         # immich runs on k3s: the edge connects to its pod through the Service, in plain HTTP inside
         # the cluster (policy.yaml admits exactly that pod and port, and the pod's own policy admits
         # this one), and passes the public Host through unchanged.
