@@ -37,6 +37,10 @@ spec:
   targetNamespace: traefik
   createNamespace: true
   valuesContent: |-
+    # Ahead of the chart: 43.3.x still ships v3.8.2. Drop this once a chart release's appVersion
+    # reaches it, so the chart's own default is the single source again.
+    image:
+      tag: v3.8.3
     # Redundancy mirrors jobs/traefik.hcl, the only job that declares any: two
     # instances (count = 2), always on different nodes (there, the static ports
     # 80/443 forced that; here a required anti-affinity does), rolled one at a
