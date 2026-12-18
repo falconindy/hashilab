@@ -955,6 +955,17 @@ function render() {
     if (!seen.has(card.getAttribute("data-service-name"))) card.remove();
   });
 
+  // A new card was appended above, so the DOM is only in tile order as long as nothing new has
+  // appeared. Put the cards in tilesData's (sorted) order, moving nodes only when it differs, so a
+  // refresh that changed nothing leaves them untouched.
+  const wanted = tilesData.map((tile) =>
+    container.querySelector(`a.card[data-service-name="${tile.key}"]`),
+  );
+  const current = [...container.querySelectorAll("a.card")];
+  if (wanted.some((card, i) => card !== current[i])) {
+    for (const card of wanted) container.appendChild(card);
+  }
+
   filter();
 }
 
