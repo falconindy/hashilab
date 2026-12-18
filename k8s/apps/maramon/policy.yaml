@@ -1,0 +1,40 @@
+# Network policy for maramon (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
+# denied by the namespace's `lab.home/network-policy: baseline` label:
+#
+#   in:  the k3s Traefik, on the app's port (its route, route.yaml).
+#   out: (1) the hub bridge's ports on the nodes, for MQTT and go2rtc: that rule is not here, it
+#            is the `allow-egress-hub-bridge` policy the hub-bridge base ships (see
+#            kustomization.yaml);
+#        (2) the internet on 443 only, for Huckleberry (Google's identity and Firestore APIs).
+#            Only PUBLIC addresses: the excluded ranges are the private, link-local and
+#            carrier-grade ones, so a compromised pod cannot reach the LAN, the nodes, the
+#            cluster or other pods through this rule.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: maramon
+  namespace: maramon
+spec:
+  endpointSelector:
+    matchLabels:
+      app: maramon
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "8484", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }

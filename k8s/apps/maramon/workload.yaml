@@ -1,0 +1,161 @@
+# maramon (the baby monitor: a go2rtc camera stream, Huckleberry's feeding and sleep log, and
+# the nursery's rtl_433 temperature) on Kubernetes: a port of jobs/maramon.hcl
+# (K3S_MIGRATION.md, Phase 6, the first move). One of the two services the family must always
+# have, so it is flipped, not stopped: it keeps no state, and it only SUBSCRIBES to MQTT with a
+# random client id and reads Huckleberry on demand, so this copy runs beside the Nomad one for
+# as long as it takes to compare them (verified from server.py, section 8). Nothing here
+# touches the Nomad job; the cutover is the route (route.yaml) and ~/code/maramon/deploy.sh.
+#
+# THE IMAGE is built by hand (~/code/maramon/deploy.sh) and pushed to
+# docker-registry.service.home:5000, which k3s pulls from with no extra configuration. The tag
+# is rebuilt in place (`latest`), so the pod pins the DIGEST: a rebuild changes nothing until
+# the digest here is changed, which is a commit.
+#
+# THE HUBS. Mosquitto and go2rtc are still on Nomad, and the pod reaches them through the
+# forwarder, which answers on the pod's loopback. maramon's settings are therefore `localhost`:
+# MQTT_HOST below, and the go2rtc host inside STREAM_URL, which vault.yaml rewrites from the
+# secret the Nomad copy still reads (go2rtc.virtual.home) so the two can run at once.
+#
+# Mirrors the Nomad job otherwise: one replica (one pod, as on Nomad), every capability
+# dropped, the same user. It is stricter: a read-only root filesystem.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: maramon
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: maramon
+  namespace: maramon
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: maramon
+  template:
+    metadata:
+      labels:
+        app: maramon
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml, as a NATIVE sidecar
+        # (see apps/rtl433/workload.yaml): the kubelet starts `server` only once both loopback
+        # listeners (MQTT and go2rtc) answer, so the first dial is never refused. Roll the pod
+        # when forwarder.cfg changes; a ConfigMap edit alone is not picked up.
+        - name: hub-forwarder
+          restartPolicy: Always
+          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          startupProbe:
+            exec:
+              command:
+                ["sh", "-c", "nc -z 127.0.0.1 1883 && nc -z 127.0.0.1 1984"]
+            periodSeconds: 1
+            timeoutSeconds: 2
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 99 # the image's `haproxy` user
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - {
+                name: hub-forwarder,
+                mountPath: /usr/local/etc/haproxy,
+                readOnly: true,
+              }
+            - {
+                name: hub-forwarder-ca,
+                mountPath: /etc/hub-bridge,
+                readOnly: true,
+              }
+      containers:
+        - name: server
+          image: docker-registry.service.home:5000/maramon@sha256:5bfa3a6907063180eee9d6b55bf5b360f8151d76ddc4732276c0055b651f1cf9 # :latest on 2026-12-18
+          env:
+            - { name: PORT, value: "8484" }
+            - { name: TZ, value: America/New_York }
+            # The forwarder's loopback listener; jobs/maramon.hcl said mosquitto.virtual.home.
+            - { name: MQTT_HOST, value: localhost }
+            - { name: MQTT_USERNAME, value: rtl_433 }
+            # Python and the Huckleberry client write under $HOME and __pycache__; the root
+            # filesystem is read-only, so both go to the scratch volume.
+            - { name: HOME, value: /tmp }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          # HUCKLEBERRY_EMAIL, HUCKLEBERRY_PASSWORD, MQTT_PASSWORD and STREAM_URL, from Vault
+          # (vault.yaml).
+          envFrom:
+            - secretRef: { name: maramon }
+          ports:
+            - { name: http, containerPort: 8484 }
+          # /health answers 200 with `ready: false` until Huckleberry has logged in, as it did
+          # as the Nomad check, so it says the process is serving, not that the data is there.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            # jobs/maramon.hcl allowed 1024 (memory_max) over a 128 base.
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+        - name: hub-forwarder
+          configMap:
+            name: hub-forwarder
+            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
+        - name: hub-forwarder-ca
+          configMap:
+            name: hub-forwarder
+            items: [{ key: home.pem, path: home.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: maramon
+  namespace: maramon
+spec:
+  selector:
+    app: maramon
+  ports:
+    - name: http
+      port: 8484
+      targetPort: http

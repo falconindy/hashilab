@@ -1,0 +1,25 @@
+# maramon's route on the k3s Traefik (K3S_MIGRATION.md, Phase 6). While the Nomad copy is the
+# live one, maramon.i.falconindy.com is still the front-door pass-through to it
+# (platform/front-door/routes/maramon.yaml) and maramon.service.home still resolves to the
+# Nomad Traefik, so this copy answers a name of its own, which is how the two are compared
+# while both run.
+#
+# THE CUTOVER, in one change (as immich's was): add Host(`maramon.i.falconindy.com`) and
+# Host(`maramon.service.home`) to the match below, delete the front-door file, move the
+# `lab.home/dashboard` annotation (and `-nomad-job`'s absence) here, and flip the .service.home
+# name. Dropping the shadow name is optional.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: maramon
+  namespace: maramon
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`maramon-shadow.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: maramon
+          port: 8484
+  tls: {}

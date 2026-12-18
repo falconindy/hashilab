@@ -608,6 +608,7 @@ The intended end state (decision 14). It comes after Nomad is gone and DNS has b
 Stateless: no volumes, secrets from `kv/default/maramon`, depends on `mosquitto` and `go2rtc`.
 
 1. Deploy a k3s copy against the bridge (its `MQTT_HOST` and stream URL point at the bridge endpoints).
+   - **Built 2026-12-18** (`k8s/apps/maramon`), running in shadow at `maramon-shadow.i.falconindy.com` once applied: the image is pinned by digest, the forwarder is a native sidecar, and the Vault Secrets Operator rewrites only the go2rtc host inside `STREAM_URL` to `localhost:1984`, so the Nomad copy keeps reading the same secret. The forwarder has listeners for MQTT, Postgres and go2rtc only; `nut` (3493) and `zwave-js` (3000) get theirs with the Home Assistant clique.
 2. **Safe to run alongside the Nomad copy** (verified from the source, see [section 8](#8-verification-results)): it only subscribes to MQTT with a random client ID and never publishes, and Huckleberry is read on demand and cached, with writes only when someone presses a button in its UI. Shadow it for days and compare.
 3. Flip `maramon.service.home`. Expected gap: **none**.
 4. Rollback: un-flip.

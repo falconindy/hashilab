@@ -1,0 +1,11 @@
+# maramon as a kustomize unit (K3S_MIGRATION.md, Phase 6), because it consumes the hub-bridge
+# base (the `hub-forwarder` ConfigMap and the policy that lets its pods reach the bridge ports).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: maramon
+resources:
+  - ../../platform/hub-bridge
+  - workload.yaml
+  - vault.yaml
+  - policy.yaml
+  - route.yaml

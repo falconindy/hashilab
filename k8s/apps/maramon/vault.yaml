@@ -1,0 +1,56 @@
+# maramon's configuration, from Vault (K3S_MIGRATION.md, Phase 6; k8s/README.md, "Secrets from
+# Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and `template`: the
+# pod's ServiceAccount logs in to `jwt-k8s` and may read kv/default/<its namespace>, which is
+# exactly the secret the Nomad job reads (kv/default/maramon), so no secret moves and nothing
+# changes in tofu.
+#
+# STREAM_URL is the one value that differs from what the Nomad copy gets: the secret names the
+# go2rtc hub as go2rtc.virtual.home (a mesh name that does not exist here), and the Nomad copy
+# keeps reading it until it is gone, so it is rewritten on the way through to the forwarder's
+# loopback port. Only the host changes; the path and the stream name stay as stored.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: maramon
+  namespace: maramon
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: maramon
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: maramon
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: maramon
+  namespace: maramon
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/maramon
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: maramon
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        HUCKLEBERRY_EMAIL:
+          text: '{{ get .Secrets "huckleberry_email" }}'
+        HUCKLEBERRY_PASSWORD:
+          text: '{{ get .Secrets "huckleberry_password" }}'
+        MQTT_PASSWORD:
+          text: '{{ get .Secrets "mqtt_password" }}'
+        STREAM_URL:
+          text: '{{ regexReplaceAll "//go2rtc\\.virtual\\.home(:[0-9]+)?" (get .Secrets "stream_url") "//localhost:1984" }}'
