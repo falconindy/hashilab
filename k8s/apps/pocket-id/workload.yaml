@@ -1,0 +1,165 @@
+# pocket-id (an OIDC provider with passkeys) on Kubernetes: a port of jobs/pocket-id.hcl
+# (K3S_MIGRATION.md, Phase 5). It is the OIDC login for Vault, Nomad and kubectl, so while it is
+# down nobody can mint an SSH cert: the break-glass access of Phase 4.6 is the safety net for the
+# window, and the handoff is done with a freshly minted cert and token in hand.
+#
+# Committed at `replicas: 0` (built dark): the Nomad job is the running one. ONE instance, ever,
+# as under Nomad: stop the old before starting the new. The handoff is
+#   bin/nas-snapshot create pre-pocket-id
+#   bin/k8s-handoff to-k3s pocket-id pocket-id/pocket-id --snapshot
+# and, as with every handoff, the edge router and the policy rules go in the cutover commit.
+#
+# Mirrors the Nomad job: the same image, user 1000:1000 (the data directory on the share belongs
+# to it, and its `keys` directory is mode 700), the same environment, 256 MB of memory. Two
+# differences that matter: pocket-id listens on all interfaces (the job bound 127.0.0.1 behind its
+# Connect sidecar, which does not exist here), and its database is reached through the
+# hub-forwarder sidecar on the pod's loopback (still the Postgres on Nomad until Phase 7).
+# The state is in Postgres (11 MB) plus the signing key and uploads on the share.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pocket-id
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in policy.yaml
+    # (plus the hub-bridge base's own policy for the bridge ports).
+    lab.home/network-policy: baseline
+    # Pod Security: both containers run non-root, drop everything and set a seccomp profile.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: pocket-id
+  template:
+    metadata:
+      labels:
+        app: pocket-id
+    spec:
+      automountServiceAccountToken: false
+      # Kubernetes injects `<SERVICE>_PORT=tcp://ip:port` for every Service in the namespace; a Service
+      # named `pocket-id` would inject POCKET_ID_PORT. Nothing here reads service-link variables, and
+      # an app that parses its own *_PORT variable breaks on them (immich did), so they are off.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: ghcr.io/pocket-id/pocket-id:v3.2.0
+          ports:
+            - name: http
+              containerPort: 1411
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - { name: TZ, value: America/New_York }
+            - { name: HOST, value: "0.0.0.0" }
+            - { name: PORT, value: "1411" }
+            - { name: APP_URL, value: "https://id.falconindy.com" }
+            # The public edge (and, today, the Nomad Traefik) is the proxy in front: trust its
+            # forwarded client address.
+            - { name: TRUST_PROXY, value: "true" }
+            # v3 keeps downloadable files here (the GeoLite database follows it) and, on the first
+            # start of a major version, downloads and RUNS its upgrade tool from it: an emptyDir
+            # is writable and allows executables. Nothing in it needs to persist.
+            - { name: CACHE_PATH, value: /cache }
+          # ENCRYPTION_KEY, MAXMIND_LICENSE_KEY and DB_CONNECTION_STRING, delivered by the Vault
+          # Secrets Operator from the secret the Nomad job read (vault.yaml).
+          envFrom:
+            - secretRef: { name: pocket-id }
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+            - { name: cache, mountPath: /cache }
+          # Liveness and startup use /livez, which answers as soon as the process runs, also during a
+          # long database migration; /healthz (readiness) answers once it serves requests and fails
+          # while it shuts down. Neither checks the database, so a hub-bridge instance restarting
+          # cannot make the kubelet restart this pod (upstream's chart splits them the same way).
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi } # the job's memory
+        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on the
+        # pod's loopback (5432 for Postgres; it also opens 1883 and 1984, unused here) and speaks
+        # TLS to the bridge. Roll the pod when forwarder.cfg changes; a ConfigMap edit alone is
+        # not picked up.
+        - name: hub-forwarder
+          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 99 # the image's `haproxy` user
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - {
+                name: hub-forwarder,
+                mountPath: /usr/local/etc/haproxy,
+                readOnly: true,
+              }
+            - {
+                name: hub-forwarder-ca,
+                mountPath: /etc/hub-bridge,
+                readOnly: true,
+              }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: pocket-id-data }
+        - name: cache
+          emptyDir: { sizeLimit: 300Mi }
+        - name: hub-forwarder
+          configMap:
+            name: hub-forwarder
+            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
+        - name: hub-forwarder-ca
+          configMap:
+            name: hub-forwarder
+            items: [{ key: home.pem, path: home.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+spec:
+  selector:
+    app: pocket-id
+  ports:
+    - name: http
+      port: 1411
+      targetPort: http

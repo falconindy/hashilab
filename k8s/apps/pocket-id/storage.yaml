@@ -1,0 +1,24 @@
+# pocket-id's data directory on the NAS share (k8s/README.md, "Storage"): the same directory the
+# Nomad job mounts, so the handoff moves no data. It holds the JWT signing key (`keys/`, mode 700,
+# owned by 1000:1000: the pod runs as that user rather than chowning it), the uploaded images,
+# and `pocket-id.db`, a stale SQLite file from before the move to Postgres that nothing reads.
+# The database is Postgres (still on Nomad), so this is 7 MB of files, not state that can diverge.
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: pocket-id-data }
+spec:
+  capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: pocket-id, name: pocket-id-data }
+  hostPath: { path: /clusterdata/pocket-id, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: pocket-id-data, namespace: pocket-id }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: pocket-id-data
+  resources: { requests: { storage: 1Gi } }

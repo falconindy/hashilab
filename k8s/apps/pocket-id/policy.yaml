@@ -1,0 +1,37 @@
+# Network policy for pocket-id (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
+# denied by the namespace's `lab.home/network-policy: baseline` label:
+#
+#   in:  nothing yet. The cutover commit adds the public edge (platform/ingress-public) on the
+#        app's port, exactly that pod and port (E3), together with the edge's matching egress
+#        rule; until then the pod is unreachable, which is right for a unit at replicas 0.
+#   out: (1) the hub bridge's ports on the nodes, for Postgres: that rule is not here, it is the
+#            `allow-egress-hub-bridge` policy the hub-bridge base ships (see kustomization.yaml);
+#        (2) the internet on 443 only, for what pocket-id fetches itself: the GeoLite city
+#            database (MaxMind) for sign-in locations, and, on the first start of a new major
+#            version, its upgrade tool from GitHub. Only PUBLIC addresses: the excluded ranges
+#            are the private, link-local and carrier-grade ones, so a compromised pod cannot
+#            reach the LAN, the nodes, the cluster or other pods through this rule.
+#
+# If the instance sends mail (SMTP is configured in its own settings, in the database, not in the
+# job), that is a port this policy does not open; add it when the first mail is refused.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+spec:
+  endpointSelector:
+    matchLabels:
+      app: pocket-id
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }

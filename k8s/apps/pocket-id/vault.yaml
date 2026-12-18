@@ -1,0 +1,56 @@
+# pocket-id's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>, which is the secret the
+# Nomad job already reads (kv/default/pocket-id: encryption_key, postgres_password,
+# maxmind_license_key), so nothing changes in Vault or tofu.
+#
+# One Secret comes out of it, three environment variables. DB_CONNECTION_STRING must be the
+# `postgres://` URL form (pocket-id infers the provider from the scheme; a libpq key=value string
+# is read as a SQLite file path), and it reaches the database through the hub-forwarder sidecar
+# on the pod's own loopback, as TeslaMate does; `sslmode=disable` is for that loopback leg, the
+# forwarder speaks TLS to the bridge. The password goes in unescaped, as in the Nomad job.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: pocket-id
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: pocket-id
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/pocket-id
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: pocket-id
+    transformation:
+      # Only the three environment variables below: not the raw Vault response, and not the source
+      # keys either (the operator copies those across by default).
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        ENCRYPTION_KEY:
+          text: '{{ get .Secrets "encryption_key" }}'
+        MAXMIND_LICENSE_KEY:
+          text: '{{ get .Secrets "maxmind_license_key" }}'
+        DB_CONNECTION_STRING:
+          text: 'postgres://pocketid:{{ get .Secrets "postgres_password" }}@localhost:5432/pocketid?sslmode=disable'
