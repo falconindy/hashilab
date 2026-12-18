@@ -524,6 +524,53 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
+      # CloudNativePG database instances (K3S_MIGRATION.md, Phase 3.5 and 5): every pod that carries
+      # a `cnpg.io/cluster` label and serves its exporter on the `metrics` port (9187, plain HTTP),
+      # in any namespace, so the next cluster (the shared `postgres`, Phase 7) is picked up without a
+      # change here. The cluster's own policy has to admit Prometheus on 9187 (apps/immich/policy.yaml
+      # is the example). `cluster` is the label the CloudNativePG dashboard and rules group by; the
+      # exporter also sets it on a few series, which keeps its own value as exported_cluster.
+      - job_name: k3s-cnpg
+        metrics_path: /metrics
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster, __meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: .+;metrics
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: drop
+            regex: Pending|Succeeded|Failed
+          - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+            target_label: cluster
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
+      # The CloudNativePG operator (cnpg-system): reconcile and webhook counters, which the dashboard's
+      # operator selector reads. Its policy admits Prometheus on 8080 (platform/cloudnative-pg).
+      - job_name: k3s-cnpg-operator
+        metrics_path: /metrics
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: { names: [cnpg-system] }
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: cloudnative-pg;metrics
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: drop
+            regex: Pending|Succeeded|Failed
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
       # The public edge as a client reaches it: a TLS handshake to its Service on 8443 with the real name
       # as SNI (it refuses a handshake with none). It answers "is it listening and presenting a
       # certificate" and gives the certificate's expiry (probe_ssl_earliest_cert_expiry), which the
@@ -1064,6 +1111,129 @@ data:
 
       # k3s (K3S_MIGRATION.md, item 0.6). Written against the k3s-* scrape
       # jobs; TargetDown above already covers any single target going dark.
+      # CloudNativePG databases (apps/immich/database.yaml: three instances, one per node, a quorum of
+      # one synchronous standby). The first alert is the one that matters most: with
+      # `dataDurability: required` a primary that has lost every synchronous standby refuses every
+      # commit, so the application is down while Postgres is "up". A hung exporter is TargetDown's job.
+      # The standby-count threshold assumes three instances; a cluster with fewer needs its own.
+      # Not alerted, because the data is not here: backup age. The plugin-driven backups leave the
+      # in-tree `cnpg_collector_last_available_backup_timestamp` at 0 and the Cluster's
+      # lastSuccessfulBackup empty, so WAL archiving (below) is what is watched.
+      - name: cnpg
+        rules:
+          - alert: CNPGSyncStandbysLost
+            expr: cnpg_collector_sync_replicas{value="observed"} < ignoring(value) cnpg_collector_sync_replicas{value="min"}
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.cluster }} has fewer synchronous standbys than it requires: commits are blocked"
+              description: "The primary {{ $labels.pod }} sees fewer streaming standbys than the synchronous quorum needs, and with dataDurability required it refuses every write until one returns. Check `kubectl -n {{ $labels.namespace }} get pods -l cnpg.io/cluster={{ $labels.cluster }} -o wide` for a pod that is not Ready or Pending (a drained node, or an image pull)."
+
+          - alert: CNPGStandbysBelowTarget
+            expr: cnpg_pg_replication_streaming_replicas < 2 and on(namespace, pod) cnpg_pg_replication_in_recovery == 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.cluster }} has {{ $value }} streaming standby(s), not 2"
+              description: "The primary has had fewer than two standbys for 10 minutes. Expected while a node is drained for maintenance; otherwise an instance is down or catching up, and the next failure costs the cluster its quorum."
+
+          - alert: CNPGInstanceDown
+            expr: cnpg_collector_up == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Postgres is not answering its exporter on {{ $labels.pod }} ({{ $labels.namespace }}/{{ $labels.cluster }})"
+              description: "The instance manager is up but cannot query Postgres. Look at `kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c postgres`."
+
+          - alert: CNPGReplicationLagHigh
+            expr: max by (namespace, cluster, pod) (cnpg_pg_replication_lag) > 5
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.pod }} is {{ $value | humanizeDuration }} behind its primary ({{ $labels.namespace }}/{{ $labels.cluster }})"
+              description: "Replication lag has been over 5 seconds for 5 minutes: a busy or slow standby, or a network problem. With synchronous commit a lagging quorum standby also slows every write."
+
+          - alert: CNPGReplicationLagCritical
+            expr: max by (namespace, cluster, pod) (cnpg_pg_replication_lag) > 60
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.pod }} is {{ $value | humanizeDuration }} behind its primary ({{ $labels.namespace }}/{{ $labels.cluster }})"
+              description: "Replication lag has been over a minute for 5 minutes; a failover now would lose that much, and a synchronous standby this far behind stalls commits."
+
+          # Archiving fails when the last failure is newer than the last success (the failure time is -1
+          # when there has been none). Without the WAL archive there is no point-in-time recovery, and the
+          # unarchived segments pile up on the volume.
+          - alert: CNPGWALArchivingFailing
+            expr: cnpg_pg_stat_archiver_last_failed_time > cnpg_pg_stat_archiver_last_archived_time
+            for: 10m
+            labels:
+              severity: critical
+            annotations:
+              summary: "WAL archiving is failing on {{ $labels.pod }} ({{ $labels.namespace }}/{{ $labels.cluster }})"
+              description: "The last archive attempt failed and none has succeeded since, for 10 minutes. Check the object store (RustFS) and the barman-cloud sidecar: `kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c plugin-barman-cloud`."
+
+          - alert: CNPGWALArchiveBacklog
+            expr: cnpg_collector_pg_wal_archive_status{value="ready"} > 30
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value }} WAL segments waiting to be archived on {{ $labels.pod }}"
+              description: "More than 30 segments (about 500 MB) have been waiting for 15 minutes: archiving is slow or stuck, and they stay on the volume until it catches up."
+
+          - alert: CNPGInstancesOnSameNode
+            expr: count by (namespace, cluster, node) (kube_pod_info * on(namespace, pod) group_left(cluster) cnpg_collector_up) > 1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value }} instances of {{ $labels.namespace }}/{{ $labels.cluster }} are on node {{ $labels.node }}"
+              description: "A single node failing would take more than one instance. The required anti-affinity should prevent this; look at what was rescheduled."
+
+          - alert: CNPGVolumeLow
+            expr: (kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes) < 0.20 and on(namespace, persistentvolumeclaim) label_replace(cnpg_collector_up, "persistentvolumeclaim", "$1", "pod", "(.*)")
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has {{ $value | humanizePercentage }} free"
+              description: "A database volume (data and WAL share it) has been under 20% free for 15 minutes. The claim is expandable (`local-lvm`): raise the Cluster's storage size."
+
+          - alert: CNPGVolumeCritical
+            expr: (kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes) < 0.10 and on(namespace, persistentvolumeclaim) label_replace(cnpg_collector_up, "persistentvolumeclaim", "$1", "pod", "(.*)")
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has {{ $value | humanizePercentage }} free"
+              description: "A database volume is under 10% free: Postgres stops when it fills, and a stuck WAL archive is the usual cause. Expand it or fix the archive first."
+
+          - alert: CNPGFenced
+            expr: cnpg_collector_fencing_on == 1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.pod }} ({{ $labels.namespace }}/{{ $labels.cluster }}) is fenced"
+              description: "The instance has been fenced (Postgres stopped by annotation) for 5 minutes. Expected during a manual restore; otherwise remove the `cnpg.io/fencedInstances` annotation."
+
+          # The operator performs failover and every Cluster change, so a database keeps serving
+          # without it but cannot heal.
+          - alert: CNPGOperatorDown
+            expr: (sum(up{job="k3s-cnpg-operator"}) or vector(0)) < 1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "The CloudNativePG operator is not answering"
+              description: "No operator pod has been scraped for 5 minutes. The databases keep running, but nothing will fail one over or apply a change until it is back (`kubectl -n cnpg-system get pods`)."
+
       - name: k3s
         rules:
           # Prometheus discovers k3s through the API servers and scrapes
