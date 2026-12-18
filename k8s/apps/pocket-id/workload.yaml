@@ -63,6 +63,9 @@ spec:
               containerPort: 1411
           securityContext:
             allowPrivilegeEscalation: false
+            # Rehearsed read-only: startup only reads /app/data, and what it writes (the GeoLite
+            # download, the upgrade tool) goes to the cache; /tmp is the usual scratch.
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           env:
@@ -84,6 +87,7 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /app/data }
             - { name: cache, mountPath: /cache }
+            - { name: tmp, mountPath: /tmp }
           # Liveness and startup use /livez, which answers as soon as the process runs, also during a
           # long database migration; /healthz (readiness) answers once it serves requests and fails
           # while it shuts down. Neither checks the database, so a hub-bridge instance restarting
@@ -142,6 +146,8 @@ spec:
           persistentVolumeClaim: { claimName: pocket-id-data }
         - name: cache
           emptyDir: { sizeLimit: 300Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
         - name: hub-forwarder
           configMap:
             name: hub-forwarder
