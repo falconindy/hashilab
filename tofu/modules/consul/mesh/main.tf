@@ -75,7 +75,6 @@ locals {
     "postgres" = [
       { name = "hub-bridge", action = "allow" },
       { name = "homeassistant", action = "allow" },
-      { name = "pocket-id", action = "allow" },
     ]
     "zwave-ws" = [
       { name = "homeassistant", action = "allow" },

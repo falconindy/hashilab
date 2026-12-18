@@ -1,13 +1,13 @@
-# pocket-id (an OIDC provider with passkeys) on Kubernetes: a port of jobs/pocket-id.hcl
-# (K3S_MIGRATION.md, Phase 5). It is the OIDC login for Vault, Nomad and kubectl, so while it is
+# pocket-id (an OIDC provider with passkeys) on Kubernetes: a port of the Nomad job
+# (jobs/pocket-id.hcl, now deleted; in git history) (K3S_MIGRATION.md, Phase 5). It is the OIDC login for Vault, Nomad and kubectl, so while it is
 # down nobody can mint an SSH cert: the break-glass access of Phase 4.6 is the safety net for the
 # window, and the handoff is done with a freshly minted cert and token in hand.
 #
-# Committed at `replicas: 0` (built dark): the Nomad job is the running one. ONE instance, ever,
-# as under Nomad: stop the old before starting the new. The handoff is
+# ONE instance, ever, as under Nomad: it was committed at `replicas: 0` until its handoff, which
+# stopped the old before starting the new:
 #   bin/nas-snapshot create pre-pocket-id
 #   bin/k8s-handoff to-k3s pocket-id pocket-id/pocket-id --snapshot
-# and, as with every handoff, the edge router and the policy rules go in the cutover commit.
+# and the edge router and the policy rules went in the cutover commit.
 #
 # Mirrors the Nomad job: the same image, user 1000:1000 (the data directory on the share belongs
 # to it, and its `keys` directory is mode 700), the same environment, 256 MB of memory. Two

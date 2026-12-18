@@ -206,8 +206,7 @@ job "traefik" {
               # public one through the public edge on k3s (k8s/platform/ingress-public), which
               # sends the request here with the public Host kept (K3S_MIGRATION.md, E7). The
               # public name only matters for a service that is public under its own name
-              # (homeassistant); pocket-id is public as id.falconindy.com and says so in
-              # its own tags. Nothing resolves these names to this Traefik from outside: the
+              # (homeassistant). Nothing resolves these names to this Traefik from outside: the
               # public DNS names point at the router, and internal-only still applies.
               defaultRule: Host(`{{ .Name }}.service.home`) || Host(`{{ .Name }}.i.falconindy.com`) || Host(`{{ .Name }}.falconindy.com`)
 

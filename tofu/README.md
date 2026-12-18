@@ -435,7 +435,7 @@ tofu import 'module.consul_nomad_wi.consul_acl_role.nomad_tasks' \
 # proxy-defaults/global is created by tofu (nothing to import). The service
 # intentions were applied out of band, so import each by its destination name
 # (the map keys in modules/consul/mesh/main.tf — mirror them here):
-for d in '*' go2rtc homeassistant mosquitto nut pocket-id postgres zwave-ws; do
+for d in '*' go2rtc homeassistant mosquitto nut postgres zwave-ws; do
   tofu import "module.consul_mesh.consul_config_entry_service_intentions.this[\"$d\"]" "$d"
 done
 ```
