@@ -37,7 +37,7 @@ metadata:
   name: homeassistant-mcp
   namespace: homeassistant-mcp
 spec:
-  replicas: 0
+  replicas: 1
   # One writer of the state directory: stop the old pod before starting the new one.
   strategy:
     type: Recreate
