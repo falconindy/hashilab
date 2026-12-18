@@ -50,7 +50,7 @@ metadata:
   name: homeassistant
   namespace: homeassistant
 spec:
-  replicas: 0
+  replicas: 1
   # One writer of the config directory and one owner of the devices: stop the old before the new.
   strategy:
     type: Recreate
