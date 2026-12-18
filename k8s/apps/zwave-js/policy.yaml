@@ -1,0 +1,33 @@
+# Network policy for zwave-js (K3S_MIGRATION.md, item 0.11). Everything not allowed here is denied
+# by the namespace's `lab.home/network-policy: baseline` label:
+#
+#   in:  (1) Home Assistant on 3000, the Z-Wave JS server. Home Assistant runs on the host network
+#            (apps/homeassistant: it needs the nodes' multicast, which a pod network does not
+#            get), so it reaches this pod as the node itself, not as a labelled pod: the `host`
+#            entity for its own node and `remote-node` for another. That admits any process on a
+#            node, which is as much trust as the nodes already have, and no pod.
+#        (2) the k3s Traefik on 8091, the UI (its route, added at the cutover).
+#   out: nothing. The stick is a device, the store is a volume, and MQTT is disabled in its
+#        settings. (The UI's own "check for updates" and firmware downloads would need the
+#        internet on 443; add it if the UI asks for it.)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: zwave-js
+  namespace: zwave-js
+spec:
+  endpointSelector:
+    matchLabels:
+      app: zwave-js
+  ingress:
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "3000", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "8091", protocol: TCP }

@@ -1,0 +1,24 @@
+# zwave-js's store on the NAS share (k8s/README.md, "Storage"): the same directory the Nomad job
+# mounts, so the handoff moves no data. 19 MB: the controller's network cache (node and value
+# databases), the app's settings (the S0 and S2 network keys among them: this directory is as
+# sensitive as the network), the device-config database and logs. It is chowned to 1000:1000
+# before the handoff (see workload.yaml).
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: zwave-js-store }
+spec:
+  capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: zwave-js, name: zwave-js-store }
+  hostPath: { path: /clusterdata/zwave-js, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: zwave-js-store, namespace: zwave-js }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: zwave-js-store
+  resources: { requests: { storage: 1Gi } }

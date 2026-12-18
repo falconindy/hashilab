@@ -1,0 +1,44 @@
+# zwave-js's secret, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>, which is the secret the
+# Nomad job already reads (kv/default/zwave-js: session_secret), so nothing changes in Vault or
+# tofu.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: zwave-js
+  namespace: zwave-js
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: zwave-js
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: zwave-js
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: zwave-js
+  namespace: zwave-js
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/zwave-js
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: zwave-js
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        SESSION_SECRET:
+          text: '{{ get .Secrets "session_secret" }}'
