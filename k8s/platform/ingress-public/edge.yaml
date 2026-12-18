@@ -68,10 +68,6 @@ data:
             browserXssFilter: true
             stsIncludeSubdomains: true
             stsSeconds: 315360000
-            # The internal Nomad Traefik, which this edge reaches while the apps are on Nomad (E7),
-            # stamps every response with the serving node's hostname. Never send that to the internet.
-            customResponseHeaders:
-              X-Backend-Name: ""
     tls:
       options:
         default:
@@ -92,20 +88,16 @@ data:
   # The public routes (E3): one router per public host, and anything unlisted answers 404. Adding
   # a public name is one reviewed commit to this file.
   #
-  # While an app still runs on Nomad (none does now: Home Assistant, the last, moved 2026-12-18; the
-  # hop stays until it has soaked, so that rolling back is this file's one `service:` line) its route
-  # goes to the Nomad Traefik over TLS, with the
-  # public Host kept: it routes by Host through the mesh as it always has (jobs/traefik.hcl answers
-  # `<service>.falconindy.com`). The hop
-  # verifies that Traefik's *.service.home certificate against the home CA (the file next to this
-  # one, from the home-ca ConfigMap) and always presents `traefik.service.home` as the TLS server
-  # name, as the front door does (platform/front-door). When an app moves to k3s, only its
-  # router's `service` changes, to the pod, and the Nomad hop for it disappears (and with it the
-  # egress rule for port 443 in policy.yaml, once the last one is gone).
+  # Every route goes straight to the app's pod (its Service, plain HTTP inside the cluster), with the
+  # public Host passed through. There is no hop to the Nomad Traefik any more (Home Assistant, the last
+  # app on it, moved 2026-12-18; the hop and its certificate check were deleted the same week, in git
+  # history). A public name for an app that is still on Nomad would need that hop back: a service to
+  # https://traefik.service.home, a serversTransport verifying its certificate against the home CA, and
+  # the egress rule for port 443 on the nodes in policy.yaml.
   #
   # The edge sets X-Forwarded-For itself from the real client address (it trusts no header from the
-  # client), and the Nomad Traefik trusts the k3s nodes and pods for it (jobs/traefik.hcl), so the
-  # apps see the real client: Home Assistant's `ip_ban` and trusted networks depend on that.
+  # client), and the apps trust this pod's address for it, so they see the real client: Home
+  # Assistant's `ip_ban` and trusted networks depend on that.
   #
   # THE GEO FILTER (E5) is the `geofence` middleware below: a forwardAuth call to the geofence
   # service (platform/geofence), which refuses a client outside the US (and reports, without
@@ -169,17 +161,6 @@ data:
             passHostHeader: true
             servers:
               - url: http://immich.immich.svc:2283
-        nomad-traefik:
-          loadBalancer:
-            passHostHeader: true
-            serversTransport: nomad-traefik
-            servers:
-              - url: https://traefik.service.home
-      serversTransports:
-        nomad-traefik:
-          rootCAs:
-            - /etc/traefik/dynamic/home-ca.pem
-          serverName: traefik.service.home
       middlewares:
         per-client-rate:
           rateLimit:
@@ -321,9 +302,6 @@ spec:
           projected:
             sources:
               - configMap: { name: routes }
-              - configMap:
-                  name: home-ca
-                  items: [{ key: home.pem, path: home-ca.pem }]
               - secret: { name: falconindy-public }
         - name: tmp
           emptyDir: { sizeLimit: 16Mi }

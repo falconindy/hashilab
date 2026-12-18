@@ -461,19 +461,18 @@ if [ "$do_edge" -eq 1 ]; then
     done
   fi
 
-  echo "  egress from the edge (DNS and the hop to the Nomad Traefik on :443, nothing else):"
-  if k -n "$edge" exec edge -c curl -- timeout 8 nslookup traefik.service.home >/dev/null 2>&1; then
-    printf '  PASS  %-9s %s\n' resolved "traefik.service.home resolves through the cluster resolver"
+  echo "  egress from the edge (DNS and its backend pods, nothing else):"
+  if k -n "$edge" exec edge -c curl -- timeout 8 nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
+    printf '  PASS  %-9s %s\n' resolved "the cluster resolver answers"
     pass=$((pass + 1))
   else
-    printf '  FAIL  %s\n' "traefik.service.home does not resolve from the edge pod (the hop would fail)"
+    printf '  FAIL  %s\n' "the cluster resolver does not answer from the edge pod"
     fail=$((fail + 1))
   fi
-  # As the real hop does: connect to (and present the TLS name of) traefik.service.home, but send
-  # another name as the Host. A request whose Host IS traefik.service.home hangs on every second
-  # attempt on the live Nomad Traefik (a quirk of its own router, nothing to do with this policy),
-  # which would make this check flap. An unknown host is answered 404 at once.
-  expect reached "the hop: traefik.service.home:443 (the Nomad Traefik)" "$edge" edge -H "Host: netpol-check.service.home" https://traefik.service.home/
+  # The hop to the Nomad Traefik was deleted when the last app left Nomad, so the nodes' port 443
+  # is closed to the edge. Same request the old reached-check sent: an unknown Host, so a node that
+  # does answer would answer 404 at once instead of hanging.
+  expect blocked "the old hop: traefik.service.home:443 (the Nomad Traefik)" "$edge" edge -H "Host: netpol-check.service.home" https://traefik.service.home/
   expect blocked "a pod in another namespace" "$edge" edge "http://$server_ip/"
   expect blocked "a pod in an exempt namespace" "$edge" edge "http://$stranger_ip/"
   expect blocked "the Kubernetes API (service address)" "$edge" edge https://10.43.0.1/
