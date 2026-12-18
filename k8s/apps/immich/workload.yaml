@@ -103,7 +103,12 @@ spec:
             timeoutSeconds: 2
             failureThreshold: 6
           resources:
-            requests: { cpu: 1500m, memory: 2Gi }
+            # CPU requests are a scheduling reservation and a share under contention, not a cap
+            # (no CPU limit: uploads burst this container to several cores, which is wanted). They
+            # were the Nomad job's allocations (1500m, 1000m, 100m = 2,600m on a 4-core node, 68% of
+            # nomad0 for a pod using ~12m idle), which left no room for a database replica there.
+            # Revisit from a measured p90 during a large upload.
+            requests: { cpu: 500m, memory: 2Gi }
             limits: { memory: 3Gi } # the job's memory_max
           volumeMounts:
             - { name: library, mountPath: /data }
@@ -120,7 +125,7 @@ spec:
             - { name: MACHINE_LEARNING_WORKERS, value: "1" }
             - { name: MACHINE_LEARNING_MODEL_TTL, value: "300" }
           resources:
-            requests: { cpu: 1000m, memory: 2Gi }
+            requests: { cpu: 500m, memory: 2Gi }
             limits:
               memory: 3Gi
               gpu.intel.com/i915: 1
@@ -148,7 +153,7 @@ spec:
           env:
             - { name: TZ, value: America/New_York }
           resources:
-            requests: { cpu: 100m, memory: 256Mi }
+            requests: { cpu: 50m, memory: 256Mi }
             limits: { memory: 256Mi }
           volumeMounts:
             - { name: redis-data, mountPath: /redis-data }
