@@ -92,7 +92,8 @@ data:
   # The public routes (E3): one router per public host, and anything unlisted answers 404. Adding
   # a public name is one reviewed commit to this file.
   #
-  # While an app still runs on Nomad (E7: Home Assistant; immich and pocket-id have moved) its route
+  # While an app still runs on Nomad (none does now: Home Assistant, the last, moved 2026-12-18; the
+  # hop stays until it has soaked, so that rolling back is this file's one `service:` line) its route
   # goes to the Nomad Traefik over TLS, with the
   # public Host kept: it routes by Host through the mesh as it always has (jobs/traefik.hcl answers
   # `<service>.falconindy.com`). The hop
@@ -129,7 +130,7 @@ data:
           rule: Host(`homeassistant.falconindy.com`)
           entryPoints: [websecure]
           middlewares: [per-client-rate, per-client-inflight, geofence]
-          service: nomad-traefik
+          service: homeassistant
           tls: {}
         immich:
           rule: Host(`immich.falconindy.com`)
@@ -144,6 +145,15 @@ data:
           service: pocket-id
           tls: {}
       services:
+        # Home Assistant runs on k3s: its Service, plain HTTP inside the cluster (policy.yaml admits
+        # exactly that pod and port, and the pod's own policy admits this one), the public Host
+        # passed through. Home Assistant trusts this pod's address (the pod CIDR) for
+        # X-Forwarded-For, so its `ip_ban` and trusted networks see the real client.
+        homeassistant:
+          loadBalancer:
+            passHostHeader: true
+            servers:
+              - url: http://homeassistant.homeassistant.svc:8123
         # pocket-id runs on k3s, reached the same way as immich below: its Service, plain HTTP inside the
         # cluster, the public Host passed through (its APP_URL is this name).
         pocket-id:

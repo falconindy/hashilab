@@ -1,0 +1,21 @@
+# Route for the Z-Wave JS UI on the internal Traefik: the old name (zwave-js.service.home) and the
+# LAN name (zwave-js.i.falconindy.com, the front door's pass-through to the Nomad job until the
+# handoff). Port 8091 is the UI; the WebSocket server on 3000 is not routed (Home Assistant
+# reaches it by its own pod, through its forwarder).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: zwave-js
+  namespace: zwave-js
+  annotations:
+    lab.home/dashboard: "true"
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`zwave-js.service.home`) || Host(`zwave-js.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: zwave-js
+          port: 8091
+  tls: {}

@@ -1,10 +1,10 @@
 # Network policy for homeassistant (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
 # denied by the namespace's `lab.home/network-policy: baseline` label (which leaves only DNS):
 #
-#   in:  (1) the k3s Traefik on 8123, its route (added at the cutover);
-#        (2) homeassistant-mcp on 8123.
-#        The public edge's rule goes in at the cutover, with its route, as immich's and
-#        pocket-id's did.
+#   in:  (1) the k3s Traefik on 8123 (route.yaml);
+#        (2) homeassistant-mcp on 8123;
+#        (3) the public edge's pod on 8123 (homeassistant.falconindy.com), as immich's and
+#        pocket-id's policies admit it.
 #   out: (1) the hub bridge's ports on the nodes, for MQTT, Postgres and go2rtc: not here, it is the
 #            `allow-egress-hub-bridge` policy the hub-bridge base ships;
 #        (2) zwave-js on 3000 and nut on 3493, the pods the forwarder's `ha-extra.cfg` reaches;
@@ -38,6 +38,10 @@ spec:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": homeassistant-mcp
             "k8s:app": homeassistant-mcp
+        # The public edge's pod (homeassistant.falconindy.com; platform/ingress-public).
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": ingress-public
+            "k8s:app": ingress-public
       toPorts:
         - ports:
             - { port: "8123", protocol: TCP }
