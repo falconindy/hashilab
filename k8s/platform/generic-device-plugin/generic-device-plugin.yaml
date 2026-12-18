@@ -9,10 +9,19 @@
 #       lab.home/rtl-sdr: 1
 #
 # The Intel GPU gets the same treatment from platform/intel-gpu-plugin; this one is for devices
-# no vendor ships a plugin for. It exposes ONE device here: the RTL-SDR dongle (Realtek
-# RTL2838, USB 0bda:2838) that rtl_433 reads. It is selected by USB vendor and product, not by
-# its /dev/bus/usb/<bus>/<device> number, so it survives being re-plugged into a new port, and
+# no vendor ships a plugin for. It exposes three devices, each present on one node:
+#   lab.home/rtl-sdr      the RTL-SDR dongle (Realtek RTL2838, USB 0bda:2838) on nomad0, which
+#                         rtl_433 reads;
+#   lab.home/zwave-stick  the Zooz 800 Z-Wave stick on nomad1 (K3S_MIGRATION.md, Phase 6), which
+#                         zwave-js reads, handed over as /dev/zwave;
+#   lab.home/ups          the APC UPS's USB port on nomad2, which nut reads.
+# The radio and the UPS are selected by USB vendor and product, not by their
+# /dev/bus/usb/<bus>/<device> number, so they survive being re-plugged into a new port, and
 # nothing else on the host's USB bus (the Intel Bluetooth adapter, the hubs) reaches the pod.
+# The stick is a serial device (CDC-ACM), so it is selected by its by-id path, which names the
+# stick's own serial number and so stays the same across ports and reboots, where /dev/ttyACM0
+# is whatever enumerated first. Its node is root:dialout 660 and containerd keeps the host's
+# ownership, so the pod needs the `dialout` group (gid 20 on these hosts) as a supplemental one.
 # The old jobs/rtl433.hcl (since deleted), by contrast, handed its container the whole /dev/bus/usb tree.
 #
 # Why not the lighter routes: a hostPath mount of the device node does not work (the container's
@@ -26,20 +35,24 @@
 #     upstream's), but it needs two hostPath mounts (/dev and the kubelet's device-plugin socket
 #     directory), which no lower level allows. bin/k8s-lint allows hostPath in a namespace
 #     labelled this way and nowhere else.
-#   - it runs only on nomad0, the node with the dongle, instead of on every node.
+#   - it runs on every node, each advertising only the devices that are present on it, so a pod
+#     that asks for one lands on the node that has it, and moving a device to another node
+#     needs no change here. Upstream's DaemonSet is the same.
 #   - the image is pinned to a build and its digest. Upstream publishes per-commit tags
 #     (no version tags), so this is the build of 2026-11-23, not `latest`.
 #   - the resource lives under lab.home, not upstream's default devic.es.
 #   - no `lab.home/network-policy` label: the plugin talks to the kubelet over a unix socket and
 #     needs no network (its :8080 metrics port is unused).
 #
-# If the dongle moves to another node, change the nodeSelector. If it is unplugged, the node
-# advertises no `lab.home/rtl-sdr` and the rtl433 pod stays Pending (it asks for one).
+# If a device is unplugged, its node advertises none of it and the pod that asks for one stays
+# Pending: rtl433 for the radio, zwave-js for the stick, nut for the UPS.
 #
 # Apply, then check nomad0 advertises the resource:
 #   kubectl apply -f k8s/platform/generic-device-plugin/generic-device-plugin.yaml
 #   kubectl -n device-plugin rollout status ds/generic-device-plugin
 #   kubectl describe node nomad0 | grep lab.home/rtl-sdr
+#   kubectl describe node nomad1 | grep lab.home/zwave-stick
+#   kubectl describe node nomad2 | grep lab.home/ups
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -73,9 +86,6 @@ spec:
         app: generic-device-plugin
     spec:
       automountServiceAccountToken: false
-      # The node with the dongle.
-      nodeSelector:
-        kubernetes.io/hostname: nomad0
       containers:
         - name: generic-device-plugin
           image: squat/generic-device-plugin:0ae0011@sha256:6fd8023741b24c0302a97153605ff77f4d55535a4b5a8b0c8502b208e8310525
@@ -90,6 +100,22 @@ spec:
                 - usb:
                     - vendor: "0bda"
                       product: "2838"
+            # One slot: the stick has one owner at a time.
+            - --device
+            - |
+              name: zwave-stick
+              groups:
+                - paths:
+                    - path: /dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_533D004242-if00
+                      mountPath: /dev/zwave
+            # The UPS speaks USB HID to the one nut driver.
+            - --device
+            - |
+              name: ups
+              groups:
+                - usb:
+                    - vendor: "051d"
+                      product: "0003"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

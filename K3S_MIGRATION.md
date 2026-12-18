@@ -616,6 +616,8 @@ Stateless: no volumes, secrets from `kv/default/maramon`, depends on `mosquitto`
 
 ### Home Assistant (the last move in Phase 6)
 
+**Prepared 2026-12-18:** the loopback ports 3000 (Z-Wave) and 3493 (NUT) are not behind the bridge, because `zwave-js` and `nut` move to k3s in the same window; they are plain-TCP listeners to those two Services, in `platform/hub-bridge/ha-extra.cfg`, which only Home Assistant's forwarder loads (`haproxy -f forwarder.cfg -f ha-extra.cfg`), so the config entries need no edits. The generic device plugin now runs on every node and advertises `lab.home/zwave-stick` (nomad1; the stick's by-id path, as `/dev/zwave`, needing the `dialout` group) and `lab.home/ups` (nomad2; USB 051d:0003). The UPS's node is `root:root 664` and `nut` runs as root today, so its namespace will need Pod Security `baseline`, not `restricted`.
+
 **Rehearse first.** Clone the config directory and a database dump into an isolated namespace with default-deny network policy (no LAN, no hubs). Start Home Assistant there to prove the image, config, database migration and integrations load, **without ever touching real devices or the production database**.
 
 **The window**, with `zwave-js`, `nut` and `homeassistant-mcp` as one clique:

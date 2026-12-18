@@ -18,3 +18,4 @@ configMapGenerator:
     files:
       - haproxy.cfg=forwarder.cfg
       - home.pem=home-ca.pem
+      - ha-extra.cfg=ha-extra.cfg
