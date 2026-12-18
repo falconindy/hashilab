@@ -47,7 +47,7 @@ metadata:
   name: nut
   namespace: nut
 spec:
-  replicas: 0
+  replicas: 1
   # One driver on the UPS, ever: stop the old pod before starting the new one.
   strategy:
     type: Recreate
