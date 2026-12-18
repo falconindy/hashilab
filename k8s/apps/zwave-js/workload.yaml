@@ -47,7 +47,7 @@ metadata:
   name: zwave-js
   namespace: zwave-js
 spec:
-  replicas: 0
+  replicas: 1
   # One holder of the stick, ever: stop the old pod before starting the new one.
   strategy:
     type: Recreate
