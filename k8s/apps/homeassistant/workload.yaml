@@ -1,4 +1,4 @@
-# Home Assistant on Kubernetes: a port of jobs/homeassistant.hcl (K3S_MIGRATION.md, Phase 6, the
+# Home Assistant on Kubernetes: a port of jobs/homeassistant.hcl (since deleted; K3S_MIGRATION.md, Phase 6, the
 # last move, and the one the family notices). Committed at `replicas: 0`; it moves in ONE window
 # with zwave-js, nut and homeassistant-mcp (section 6 of the plan), after a rehearsal:
 #   bin/nas-snapshot create pre-homeassistant     (and a Home Assistant backup)

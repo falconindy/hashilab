@@ -1,5 +1,5 @@
 # homeassistant-mcp (ha-mcp: an MCP server that exposes Home Assistant to AI agents) on Kubernetes:
-# a port of jobs/homeassistant-mcp.hcl (K3S_MIGRATION.md, Phase 6, the Home Assistant clique).
+# a port of jobs/homeassistant-mcp.hcl (since deleted; K3S_MIGRATION.md, Phase 6, the Home Assistant clique).
 #
 # Committed at `replicas: 0`; it moves in the Home Assistant window, last, with Home Assistant,
 # zwave-js and nut (K3S_MIGRATION.md, section 6), because it is useless without Home Assistant

@@ -1,5 +1,5 @@
 # maramon (the baby monitor: a go2rtc camera stream, Huckleberry's feeding and sleep log, and
-# the nursery's rtl_433 temperature) on Kubernetes: a port of jobs/maramon.hcl
+# the nursery's rtl_433 temperature) on Kubernetes: a port of jobs/maramon.hcl (since deleted)
 # (K3S_MIGRATION.md, Phase 6, the first move). One of the two services the family must always
 # have, so it is flipped, not stopped: it keeps no state, and it only SUBSCRIBES to MQTT with a
 # random client id and reads Huckleberry on demand, so this copy runs beside the Nomad one for

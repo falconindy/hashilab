@@ -1,5 +1,5 @@
 # zwave-js (zwave-js-ui: the Z-Wave controller and its WebSocket server for Home Assistant) on
-# Kubernetes: a port of jobs/zwave-js.hcl (K3S_MIGRATION.md, Phase 6, the Home Assistant clique).
+# Kubernetes: a port of jobs/zwave-js.hcl (since deleted; K3S_MIGRATION.md, Phase 6, the Home Assistant clique).
 #
 # Committed at `replicas: 0`, and the handoff is the same fenced move as the other single-owner
 # services: only ONE process may hold the Z-Wave stick, so the Nomad job is stopped and verified

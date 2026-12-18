@@ -2,8 +2,7 @@
 # Besides silencing the 404 noise described below, this sets
 # envoy_prometheus_bind_addr so every sidecar exposes its metrics on 9102
 # without each job repeating that in its own proxy.config block. Jobs that run
-# a second sidecar on a non-default port (zwave-js) still set their own
-# override locally.
+# a second sidecar on a non-default port still set their own override locally.
 #
 # The entry's mere existence also matters: the Connect/Envoy bootstrap path
 # fetches GET /v1/config/proxy-defaults/global on every sidecar setup, and with
@@ -58,26 +57,12 @@ locals {
       # hub-bridge: the transitional TLS front door for k3s pods (item 0.5); it is
       # a plain mesh consumer of each hub, so nothing about the hubs changes.
       { name = "hub-bridge", action = "allow" },
-      { name = "homeassistant", action = "allow" },
-      { name = "maramon", action = "allow" },
-    ]
-    "homeassistant" = [
-      { name = "homeassistant-mcp", action = "allow" },
     ]
     "mosquitto" = [
       { name = "hub-bridge", action = "allow" },
-      { name = "homeassistant", action = "allow" },
-      { name = "maramon", action = "allow" },
-    ]
-    "nut" = [
-      { name = "homeassistant", action = "allow" },
     ]
     "postgres" = [
       { name = "hub-bridge", action = "allow" },
-      { name = "homeassistant", action = "allow" },
-    ]
-    "zwave-ws" = [
-      { name = "homeassistant", action = "allow" },
     ]
   }
 }

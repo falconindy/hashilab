@@ -1,5 +1,5 @@
 # nut (Network UPS Tools: the driver for the APC UPS on nomad2's USB port, and the upsd server Home
-# Assistant's `nut` integration reads) on Kubernetes: a port of jobs/nut.hcl (K3S_MIGRATION.md,
+# Assistant's `nut` integration reads) on Kubernetes: a port of jobs/nut.hcl (since deleted; K3S_MIGRATION.md,
 # Phase 6, the Home Assistant clique).
 #
 # Committed at `replicas: 0`; the handoff is the same fenced move as the other single-owner
