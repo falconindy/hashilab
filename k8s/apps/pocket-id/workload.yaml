@@ -32,7 +32,7 @@ metadata:
   name: pocket-id
   namespace: pocket-id
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
     rollingUpdate: null
