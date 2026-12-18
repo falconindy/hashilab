@@ -1,0 +1,132 @@
+# nut (Network UPS Tools: the driver for the APC UPS on nomad2's USB port, and the upsd server Home
+# Assistant's `nut` integration reads) on Kubernetes: a port of jobs/nut.hcl (K3S_MIGRATION.md,
+# Phase 6, the Home Assistant clique).
+#
+# Committed at `replicas: 0`; the handoff is the same fenced move as the other single-owner
+# services, because ONE driver may hold the UPS's USB interface (a second one would take it from
+# the first), and it happens in the Home Assistant window, with Home Assistant, zwave-js and
+# homeassistant-mcp (K3S_MIGRATION.md, section 6):
+#   bin/k8s-handoff to-k3s nut nut/nut
+#
+# THE UPS. The APC (USB 051d:0003) is advertised on nomad2 (platform/generic-device-plugin) as
+# `lab.home/ups`; asking for one below is all the pod does: the scheduler puts it on nomad2 and the
+# kubelet hands it that one device node (jobs/nut.hcl gave its container the whole /dev/bus/usb
+# tree, the Bluetooth adapter included). The node is root:root 664, so the driver runs as root,
+# which is also how the image is built: its entrypoint writes /etc/nut from the environment,
+# starts the driver as root (`upsdrvctl -u root`), and drops `upsd` and `upsmon` to the `nut`
+# user. That is why the namespace is Pod Security `baseline` and not `restricted` (root is the
+# only thing that rules out), with every capability dropped but the four the entrypoint uses.
+#
+# NOT YET VERIFIED, and only verifiable in the window: that the driver claims the real UPS through
+# the single device node. Everything else was exercised in a scratch namespace on 2026-12-18 with
+# the image's `dummy-ups` driver standing in for the hardware, because starting the real driver
+# next to the Nomad one would take the UPS away from it.
+#
+# The password. API_PASSWORD only secures the container's own upsmon to upsd link; Home Assistant's
+# stored login (`usbmon`, a user upsd does not have) is never checked, because NUT serves
+# read-only monitoring to anyone. It was a literal in the Nomad job; it is Vault's now
+# (vault.yaml), and Home Assistant's entry needs no change.
+#
+# Stateless, so there is no volume. Mirrors the Nomad job otherwise: the same image, one replica.
+# It is stricter: a read-only root filesystem (the generated config goes to memory-backed volumes).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nut
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
+    lab.home/network-policy: baseline
+    # The image's entrypoint and the USB node need root; baseline allows that.
+    pod-security.kubernetes.io/enforce: baseline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nut
+  namespace: nut
+spec:
+  replicas: 0
+  # One driver on the UPS, ever: stop the old pod before starting the new one.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: nut
+  template:
+    metadata:
+      labels:
+        app: nut
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nut
+          image: instantlinux/nut-upsd:2.8.3-r2@sha256:555bbb58bfc537f1ece883a26a4099a27d1089bdcd8e4b28af118006a836f036
+          # API_PASSWORD, from Vault (vault.yaml).
+          envFrom:
+            - secretRef: { name: nut }
+          ports:
+            - { name: nut, containerPort: 3493 }
+          readinessProbe:
+            tcpSocket: { port: nut }
+            periodSeconds: 10
+          # Restart when the driver is gone or its data has gone stale (the UPS unplugged or
+          # wedged). The image's own HEALTHCHECK, which Kubernetes does not run, catches only the
+          # second: a dead driver reads "Driver not connected", not "stale", so this asks for the
+          # status itself and fails on an error or on stale data.
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'o=$(upsc $NAME@localhost:3493 ups.status 2>&1); case "$o" in ""|Error*|*stale*) exit 1;; esac'
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+              # The UPS. An extended resource is requested by its limit.
+              lab.home/ups: 1
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              # The entrypoint's chgrp and chown (CHOWN), the daemons dropping to the `nut` user
+              # (SETUID, SETGID), and root writing into the `nut`-owned, mode 2750 run directory
+              # the entrypoint makes (DAC_OVERRIDE; without it the entrypoint stops at the pid
+              # file, found in the scratch run).
+              add: ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE"]
+          volumeMounts:
+            # /etc/nut is generated at start (and holds the password): memory, not the node's disk.
+            - { name: etc-nut, mountPath: /etc/nut }
+            - { name: run, mountPath: /run }
+      volumes:
+        - name: etc-nut
+          emptyDir: { medium: Memory, sizeLimit: 4Mi }
+        - name: run
+          emptyDir: { medium: Memory, sizeLimit: 4Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nut
+  namespace: nut
+spec:
+  selector:
+    app: nut
+  ports:
+    # What Home Assistant's `nut` entry connects to (localhost:3493, through its forwarder).
+    - { name: nut, port: 3493, targetPort: nut }
