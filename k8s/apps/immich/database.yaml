@@ -4,12 +4,11 @@
 #
 # THREE instances, one per node: the data is on each node's own disk, so the database layer is what
 # makes any node free to drain or lose (the app pod and the NFS-backed library follow wherever they
-# are scheduled; the database cannot). The Nomad job ran one database task on NFS and rescheduled in
-# about 30 s; one local-disk instance could not match that, three can. Replication is asynchronous
-# for now: the next commit makes it quorum-synchronous (one standby of two, the shape the Phase 3.5
-# spikes proved for the shared cluster), which must only be turned on once the replicas are
-# streaming, because with `dataDurability: required` and no standby every write blocks (measured:
-# about four minutes while the first replica pulled the image and seeded).
+# are scheduled; the database cannot). Replication is quorum-synchronous with one standby
+# (`synchronous` below, the shape the Phase 3.5 spikes proved for the shared cluster), so with all
+# three up a committed write is on two nodes before it is acknowledged, and with one node down (a
+# drain, a reboot) writes carry on with the other standby. The Nomad job ran one database task on
+# NFS and rescheduled in about 30 s; one local-disk instance could not match that, three can.
 # Maintenance, one node at a time: if it holds the primary, switch over first (the primary's
 # PodDisruptionBudget refuses its eviction on purpose), then drain.
 #
@@ -70,6 +69,15 @@ spec:
     # vchord must be preloaded or immich refuses to start ("vchord must be loaded via
     # shared_preload_libraries").
     shared_preload_libraries: ["vchord.so"]
+    # Quorum synchronous replication of one standby out of two: any one of them acknowledging is
+    # enough, so a single node down does not stall writes, and `required` means a commit is never
+    # acknowledged from the primary alone. Two nodes down stalls writes, which is also the case where
+    # etcd and Consul lose quorum. (The `synchronous` stanza, not the legacy minSyncReplicas, which
+    # CloudNativePG removes in 1.33.)
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
     # The image's postgresql.ssd.conf (DB_STORAGE_TYPE=SSD), minus what CloudNativePG sets itself.
     # It differs from the HDD template the Nomad job used in exactly two settings, the last two
     # here: the volume is a local SSD (`rotational=0` on all three nodes), not NFS.
