@@ -57,7 +57,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: ghcr.io/immich-app/immich-server:v3.4.3
+          image: ghcr.io/immich-app/immich-server:v4.0.0
           ports:
             - name: http
               containerPort: 2283
@@ -112,8 +112,12 @@ spec:
             limits: { memory: 3Gi } # the job's memory_max
           volumeMounts:
             - { name: library, mountPath: /data }
+            # v4's cache directory (reverse-geocoding data first): re-downloadable, so it is
+            # pod-local disk, not the NAS share, and not a local-lvm claim that would pin the
+            # pod to one node. It survives container restarts, not a reschedule.
+            - { name: server-cache, mountPath: /cache }
         - name: machine-learning
-          image: ghcr.io/immich-app/immich-machine-learning:v3.4.3-openvino
+          image: ghcr.io/immich-app/immich-machine-learning:v4.0.0-openvino
           ports:
             - { name: ml, containerPort: 3003 }
           securityContext:
@@ -162,6 +166,8 @@ spec:
           persistentVolumeClaim: { claimName: immich-library }
         - name: model-cache
           persistentVolumeClaim: { claimName: immich-model-cache }
+        - name: server-cache
+          emptyDir: { sizeLimit: 1Gi }
         - name: redis-data
           emptyDir: { sizeLimit: 512Mi }
 ---
