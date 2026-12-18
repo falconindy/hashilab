@@ -88,7 +88,7 @@ spec:
               }
       containers:
         - name: server
-          image: docker-registry.service.home:5000/maramon@sha256:5bfa3a6907063180eee9d6b55bf5b360f8151d76ddc4732276c0055b651f1cf9 # :latest on 2026-12-18
+          image: docker-registry.service.home:5000/maramon@sha256:187391b3b83caf5eecde79c55f9aa1afa6da93cf634db11fbbfec2d1db550741 # :latest on 2026-12-18
           env:
             - { name: PORT, value: "8484" }
             - { name: TZ, value: America/New_York }
