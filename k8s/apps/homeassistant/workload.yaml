@@ -17,13 +17,10 @@
 # every node.
 #
 # THE HUBS. Postgres (the recorder) is the CloudNativePG cluster, `postgres-rw.postgres.svc.cluster.local`,
-# in the `recorder: db_url` on the share, repointed by hand (the forwarder's `localhost:5432`
-# listener and its bridge policy stay only so the Nomad Postgres is a revert away, until the
-# bridge is retired). MQTT is on k3s: the entry's
+# in the `recorder: db_url` (the `postgres_db_url` secret on the share). MQTT is on k3s: the entry's
 # broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy URL is `go2rtc.go2rtc.svc`
 # (both set by hand in the UI, since entries live on the share). Z-Wave (3000) and NUT (3493) go
-# straight to the Services of zwave-js and nut, which are on k3s (`ha-extra.cfg`, the second
-# `-f` below).
+# straight to the Services of zwave-js and nut, which are on k3s (`forwarder.cfg`).
 #
 # The proxy settings Home Assistant needs are already in its own storage (.storage/http:
 # use_x_forwarded_for, trusted_proxies 10.42.0.0/16 and the node addresses), so Traefik, the edge
@@ -40,8 +37,7 @@ kind: Namespace
 metadata:
   name: homeassistant
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs
-    # (plus the hub-bridge base's own policy for the bridge ports).
+    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
     lab.home/network-policy: baseline
     # Home Assistant's image starts as root (s6-overlay), which `restricted` forbids.
     pod-security.kubernetes.io/enforce: baseline
@@ -75,24 +71,22 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        # The forwarder (k8s/platform/hub-bridge/forwarder-sidecar.yaml) as a NATIVE sidecar: the
-        # kubelet starts Home Assistant only once every loopback listener answers, so no
-        # integration's first dial is refused. `-f` twice: the bridge's hub (Postgres), then Z-Wave and
-        # NUT. Roll the pod when either file changes; a ConfigMap edit alone is not picked up.
-        - name: hub-forwarder
+        # The forwarder (forwarder.cfg) as a NATIVE sidecar: the kubelet starts Home Assistant only
+        # once every loopback listener answers, so no integration's first dial is refused. It carries
+        # Z-Wave and NUT. The ConfigMap name carries a content hash, so a change to forwarder.cfg
+        # rolls the pod. (Renovate does not track this image: its manager reads only jobs/*.hcl.)
+        - name: forwarder
           restartPolicy: Always
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          image: haproxy:3.5.0-alpine
           args:
             - -f
-            - /usr/local/etc/haproxy/haproxy.cfg
-            - -f
-            - /usr/local/etc/haproxy/ha-extra.cfg
+            - /usr/local/etc/haproxy/forwarder.cfg
           startupProbe:
             exec:
               command:
                 - sh
                 - -c
-                - for p in 5432 3000 3493; do nc -z 127.0.0.1 $p || exit 1; done
+                - for p in 3000 3493; do nc -z 127.0.0.1 $p || exit 1; done
             periodSeconds: 1
             timeoutSeconds: 3
             failureThreshold: 30
@@ -106,11 +100,10 @@ spec:
             capabilities: { drop: ["ALL"] }
           volumeMounts:
             - {
-                name: hub-forwarder,
+                name: forwarder,
                 mountPath: /usr/local/etc/haproxy,
                 readOnly: true,
               }
-            - { name: ca, mountPath: /etc/hub-bridge, readOnly: true }
       containers:
         - name: homeassistant
           image: homeassistant/home-assistant:2026.12.2
@@ -155,16 +148,8 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim: { claimName: homeassistant-config }
-        - name: hub-forwarder
-          configMap:
-            name: hub-forwarder
-            items:
-              - { key: haproxy.cfg, path: haproxy.cfg }
-              - { key: ha-extra.cfg, path: ha-extra.cfg }
-        - name: ca
-          configMap:
-            name: hub-forwarder
-            items: [{ key: home.pem, path: home.pem }]
+        - name: forwarder
+          configMap: { name: ha-forwarder }
 ---
 apiVersion: v1
 kind: Service

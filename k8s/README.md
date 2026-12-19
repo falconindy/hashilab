@@ -17,8 +17,7 @@ replaces a Nomad job:
   the namespace carries the baseline label) and `route.yaml` (the Traefik route).
   Add `pvc`/`secret` files beside them only if the app needs them.
 - `platform/<name>/` is everything the cluster runs for itself: charts (`helmchart.yaml`),
-  the network policy baseline, RBAC, observability, Headlamp, the
-  hub bridge. These live in namespaces the baseline leaves alone, and nothing hands
+  the network policy baseline, RBAC, observability, Headlamp. These live in namespaces the baseline leaves alone, and nothing hands
   them off. A unit with one manifest names the file after the unit.
 
 A `HelmChart` object lives in `kube-system` wherever its directory is, so the
@@ -181,28 +180,6 @@ spec:
 Pods reach `vault.service.home` because `platform/coredns-custom/coredns-custom.yaml` forwards the `home`
 and `consul` zones to the LAN resolvers.
 
-## Reaching the hubs while they are still on Nomad
-
-A pod cannot use the Consul mesh, so it reaches `mosquitto` and `postgres`
-(still on Nomad until Phase 7) through the transitional `hub-bridge` job
-(`jobs/hub-bridge.hcl`): a TLS front door on `hub-bridge.service.home`. Each such
-pod carries a small **forwarder** container that listens on the pod's loopback ports
-the app already uses (`5432`) and speaks verified TLS to the bridge,
-so the app's config does not change.
-
-1. Add `../hub-bridge` to the consumer's kustomization `resources:` (with its own
-   `namespace:`): that creates the `hub-forwarder` ConfigMap (config and home CA).
-2. Add the container and volumes from `hub-bridge/forwarder-sidecar.yaml` to the
-   pod spec, and roll the pod whenever `forwarder.cfg` changes.
-3. Keep the loopback addresses in the app's config. Do not point it at
-   `hub-bridge.service.home` directly: the bridge speaks TLS on non-standard ports,
-   and the forwarder is what handles that.
-
-Only k3s sources may connect to the bridge: the pod CIDR and the three nodes' own
-addresses, since a pod on another node arrives masqueraded as its node (enforced inside
-HAProxy: bridge-mode job ports bypass the host firewall). The hubs still authenticate for
-themselves (mosquitto users and ACLs, postgres passwords).
-
 ## Consul is frozen
 
 Consul retires after Nomad (K3S_MIGRATION.md, decision 14 and Phase 9b). Until then everything that
@@ -211,11 +188,10 @@ know what you are not extending:
 
 - the **`dns/flip/<name>` keys** in Consul's KV store, which point a name at the k3s Traefik;
 - **DNS**: `.service.home` and `.consul` names reach pods through CoreDNS, which forwards them to
-  the LAN resolvers, which ask Consul (`vault.service.home`, and `hub-bridge.service.home` for the
-  forwarder sidecar);
+  the LAN resolvers, which ask Consul (`vault.service.home`);
 - **Prometheus** (on k3s since Phase 4), which finds the Nomad-side targets (the nodes, Vault, Traefik,
   CoreDNS, the sidecars) through the Consul catalog, anonymously, with `datacenter: global`;
-- **tofu**: the hub bridge's intentions (`tofu/modules/consul/`).
+- **tofu**: the mesh's default intentions (`tofu/modules/consul/`).
 
 The rules, from now on:
 
@@ -224,14 +200,13 @@ The rules, from now on:
    the service's IngressRoute (next section), and a `.service.home` name is a `dns/flip/<name>` key.
    `bin/k8s-lint` fails on any manifest that carries it (the catalog sync was removed in Phase 4).
 3. **No new consumer of Consul DNS.** Address a service on k3s as `<service>.<namespace>.svc`.
-   The one sanctioned user is the hub-bridge forwarder (`hub-bridge.service.home`), which ends with
-   Phase 7.
+   There is no sanctioned user left.
 4. **No new Prometheus job that discovers through Consul** for a k3s target: use Kubernetes pod
    discovery like the other `k3s-*` jobs (`omada-exporter` moved to it in Phase 4).
 5. **No new keys in Consul's KV store.** The flip list is the only use.
 
 Each existing use leaves when the thing that reads it moves (the dashboard's feed in Phase 4, the
-flips with the Nomad Traefik, the hub-bridge names with Phase 7); Phase 9b removes what is left.
+flips with the Nomad Traefik); Phase 9b removes what is left.
 
 ## Showing a k3s service on the dashboard
 
@@ -336,8 +311,7 @@ ingress:
 ingress: [{ fromEndpoints: [{}] }]
 egress: [{ toEndpoints: [{}] }]
 
-# Egress to a Nomad service through its Traefik (nodes, port 443), or to the hubs
-# through the bridge (the hub-bridge base ships this policy):
+# Egress to a Nomad service through its Traefik (nodes, port 443):
 egress:
   - toEntities: [host, remote-node]
     toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]

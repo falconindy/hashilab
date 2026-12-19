@@ -2,7 +2,7 @@
 # by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  (1) Home Assistant's pod on 3000, the Z-Wave JS server: exactly that pod and port. Its
-#            forwarder's `ha-extra.cfg` carries Home Assistant's `localhost:3000` here.
+#            forwarder (`forwarder.cfg` in homeassistant) carries Home Assistant's `localhost:3000` here.
 #        (2) the k3s Traefik on 8091, the UI (its route, added at the cutover).
 #   out: nothing. The stick is a device, the store is a volume, and MQTT is disabled in its
 #        settings. (The UI's own "check for updates" and firmware downloads would need the

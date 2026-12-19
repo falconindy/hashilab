@@ -30,8 +30,8 @@
 #       would generate now, so a new app directory cannot be left without a unit.
 #   --  Every `home-ca.pem` under k8s/ is byte-identical. It is the public home root CA, and
 #       a kustomize base can only read files inside its own directory, so each base that
-#       ships it (platform/hub-bridge, platform/home-ca) carries a copy; this keeps the
-#       copies from drifting apart when the CA is ever renewed. The same goes for every
+#       ships it carries a copy (today only platform/home-ca; the check also covers a
+#       future one); this keeps the copies from drifting apart when the CA is ever renewed. The same goes for every
 #       ConfigMap named `home-ca` that carries the certificate inline (the platform
 #       components that are applied as single files): its certificate must match.
 #   --  The Consul freeze (K3S_MIGRATION.md, G3 and decision 14): no NEW manifest may carry the

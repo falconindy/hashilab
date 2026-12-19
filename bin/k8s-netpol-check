@@ -296,7 +296,7 @@ fi
 
 # --- phase 2: the allow patterns ---------------------------------------------------
 echo
-echo "AFTER THE ALLOW PATTERNS (named-peer ingress, same namespace, hub-bridge egress, scrape):"
+echo "AFTER THE ALLOW PATTERNS (named-peer ingress, same namespace, scrape):"
 k apply -f - >/dev/null <<EOF
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -318,17 +318,6 @@ spec:
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
-metadata: { name: allow-egress-hub-bridge, namespace: $in }
-spec:
-  endpointSelector: { matchLabels: { app: client } }
-  egress:
-    - toEntities: [host, remote-node]
-      toPorts:
-        - ports:
-            - { port: "15432", protocol: TCP }
----
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
 metadata: { name: allow-scrape, namespace: $in }
 spec:
   endpointSelector: { matchLabels: { app: server } }
@@ -341,9 +330,6 @@ sleep 8
 expect reached "ingress from the named peer" "$out" peer "http://$server_ip/"
 expect blocked "ingress from another pod in the same peer namespace (label precision)" "$out" stranger "http://$server_ip/"
 expect reached "same-namespace pod (allow-same-namespace)" "$in" client "http://$server_ip/"
-for n in "${nodes[@]}"; do
-  expect reached "bridge port 15432 on $n" "$in" client "https://$n:15432/"
-done
 expect blocked "a node's other ports (the Nomad API, :4646)" "$in" client "https://${nodes[0]}:4646/"
 expect blocked "ssh on a node (:22)" "$in" client "http://${nodes[0]}:22/"
 expect blocked "the LAN (the router)" "$in" client http://10.0.1.1/
