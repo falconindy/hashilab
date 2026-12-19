@@ -44,6 +44,12 @@ spec:
   type: kv-v2
   path: default/rtl433
   refreshAfter: 60s
+  # rtl_433 reads its config once, at start, so a changed secret (the broker's password, or its
+  # host) needs a new pod: the operator restarts the Deployment when the Secret changes. The
+  # Recreate strategy stops the old pod first, so one process still holds the radio.
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: rtl433
   destination:
     create: true
     name: rtl433
