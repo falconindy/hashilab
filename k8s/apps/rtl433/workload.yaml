@@ -1,7 +1,10 @@
 # rtl433 (decodes 433 MHz sensor transmissions from an RTL-SDR dongle and publishes them to
 # MQTT, where Home Assistant and maramon read them) on Kubernetes: a port of jobs/rtl433.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 3). It consumes the hub bridge's MQTT leg: Mosquitto is still on
-# Nomad, and the pod reaches it through the forwarder sidecar, so the config says `localhost`.
+# (K3S_MIGRATION.md, Phase 3). It publishes to Mosquitto on k3s directly (`mosquitto.mosquitto.svc`,
+# in the config vault.yaml renders). Until the mosquitto cutover it went through a hub-bridge
+# forwarder sidecar, started first as a native sidecar so the first dial was never refused; with
+# the broker a Service there is nothing to wait for, and the image's dead-broker detection covers
+# a broker that restarts.
 #
 # The Deployment is committed at `replicas: 1` because it is running and git states what
 # runs. Until its handoff it was committed at 0: one process may hold the radio, and one MQTT
@@ -36,7 +39,7 @@ metadata:
   name: rtl433
   labels:
     # Default-deny baseline (k8s/platform/network-policy). The only thing it may do is reach
-    # the bridge's MQTT port, which is the hub-bridge base's policy; it accepts no traffic.
+    # mosquitto's MQTT port (policy.yaml); it accepts no traffic.
     lab.home/network-policy: baseline
     # Pod Security: both containers run non-root, drop everything and set a seccomp profile,
     # so the namespace meets the strictest level. The radio arrives as a device, not a hostPath.
@@ -70,50 +73,6 @@ spec:
         supplementalGroups: [46]
         seccompProfile:
           type: RuntimeDefault
-      initContainers:
-        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on the
-        # pod's loopback (1883 for MQTT) and speaks TLS to the bridge. Roll the pod when
-        # forwarder.cfg changes; a ConfigMap edit alone is not picked up.
-        #
-        # It is a NATIVE sidecar (an init container with `restartPolicy: Always`) and not a
-        # second entry in `containers`, for ordering: the kubelet does not start `server` until
-        # this one's startup probe passes, so the forwarder is listening before rtl_433 first
-        # dials it. Without that the first dial can be refused (seen 2026-12-11, with two
-        # ordinary containers: "MQTT connect error: Connection refused" at startup). rtl_433
-        # does reconnect by itself, since readings reached Home Assistant within minutes, but
-        # every transmission before it does is lost, and how long that takes is not known.
-        # The ordering removes the gap instead of relying on the retry.
-        - name: hub-forwarder
-          restartPolicy: Always
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
-          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
-          # The listener is on the pod's loopback, which the kubelet's own network probe cannot
-          # reach (it dials the pod address), so ask from inside: the image's busybox `nc`.
-          startupProbe:
-            exec:
-              command: ["sh", "-c", "nc -z 127.0.0.1 1883"]
-            periodSeconds: 1
-            timeoutSeconds: 2
-            failureThreshold: 30
-          resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            runAsUser: 99 # the image's `haproxy` user
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - {
-                name: hub-forwarder,
-                mountPath: /usr/local/etc/haproxy,
-                readOnly: true,
-              }
-            - {
-                name: hub-forwarder-ca,
-                mountPath: /etc/hub-bridge,
-                readOnly: true,
-              }
       containers:
         - name: server
           image: docker-registry.service.home:5000/rtl_433@sha256:70d9d9fcdcdb7427cdaec65d26a665be9158e76103ff0543babcdb3003839c5f # 25.12-mqttfix
@@ -156,11 +115,3 @@ spec:
             defaultMode: 0444
         - name: tmp
           emptyDir: { medium: Memory, sizeLimit: 8Mi }
-        - name: hub-forwarder
-          configMap:
-            name: hub-forwarder
-            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
-        - name: hub-forwarder-ca
-          configMap:
-            name: hub-forwarder
-            items: [{ key: home.pem, path: home.pem }]

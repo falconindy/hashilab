@@ -6,8 +6,8 @@
 # in tofu. The namespace is named after the job for that reason.
 #
 # Unlike the other apps, the secret IS the config file: the MQTT password is part of the one
-# `output` line. It is the Nomad template's line with one change, the broker: the forwarder on
-# the pod's loopback answers `localhost`, where Nomad's mesh answered mosquitto.virtual.home.
+# `output` line. It is the Nomad template's line with one change, the broker: the Service
+# `mosquitto.mosquitto.svc`, where Nomad's mesh answered mosquitto.virtual.home.
 # (The password has no comma, space, quote or hash, which would break this option syntax;
 # checked before this was written.)
 apiVersion: v1
@@ -50,4 +50,4 @@ spec:
       templates:
         rtl_433.conf:
           text: |
-            output mqtt://localhost,user=rtl_433,pass={{ get .Secrets "mqtt_password" }},events=rtl_433[/model][/id]
+            output mqtt://mosquitto.mosquitto.svc,user=rtl_433,pass={{ get .Secrets "mqtt_password" }},events=rtl_433[/model][/id]

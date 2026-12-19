@@ -1,10 +1,8 @@
 # mqtt-explorer (a web MQTT client) on Kubernetes: a port of jobs/mqtt-explorer.hcl (since deleted)
 # (K3S_MIGRATION.md, Phase 3). The first consumer of the hub bridge, so it is where the
-# bridge and its network policy get exercised: Mosquitto is still on Nomad, and the pod
-# reaches it through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they
-# are still on Nomad"). The kustomization in this directory pulls in the hub-bridge base,
-# which supplies the `hub-forwarder` ConfigMap and the policy that lets this namespace's
-# pods reach the bridge ports.
+# bridge and its network policy got exercised. Mosquitto is on k3s now and the pod reaches it
+# directly (`mosquitto.mosquitto.svc:1883`, policy.yaml); until the mosquitto cutover it went
+# through a hub-bridge forwarder sidecar.
 #
 # The Deployment is committed at `replicas: 1` because it is running and git states what
 # runs. Until its handoff it was committed at 0: its settings (including the saved broker
@@ -17,11 +15,10 @@
 # Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability
 # dropped and no privilege escalation, /clusterdata/mqtt-explorer at /mqtt-explorer/config.
 #
-# SAVED CONNECTIONS. The app's settings.json addresses the broker as
-# `mosquitto.virtual.home:80`, the Consul mesh's virtual address, which does not exist
-# from a pod. The forwarder listens on the pod's own loopback, so every connection must
-# become host `localhost`, port `1883` (plain MQTT; the forwarder does the TLS). Edit
-# them with the app stopped, because it rewrites the file when it runs.
+# SAVED CONNECTIONS. The app's settings.json keeps the broker's address: the saved connections
+# say host `localhost`, port `1883` (the forwarder's loopback listener, which this pod no longer
+# has). Each must become host `mosquitto.mosquitto.svc`, port `1883`, plain MQTT, by hand, in the
+# app's own UI (edit the connection and save; nothing here can change a file on the share).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -95,43 +92,9 @@ spec:
               memory: 128Mi
           volumeMounts:
             - { name: config, mountPath: /mqtt-explorer/config }
-        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on
-        # the pod's loopback (1883 for MQTT) and speaks TLS to the bridge, so the app's
-        # saved `localhost:1883` connections just work. Roll the pod when forwarder.cfg
-        # changes; a ConfigMap edit alone is not picked up.
-        - name: hub-forwarder
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
-          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
-          resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            runAsUser: 99 # the image's `haproxy` user
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - {
-                name: hub-forwarder,
-                mountPath: /usr/local/etc/haproxy,
-                readOnly: true,
-              }
-            - {
-                name: hub-forwarder-ca,
-                mountPath: /etc/hub-bridge,
-                readOnly: true,
-              }
       volumes:
         - name: config
           persistentVolumeClaim: { claimName: mqtt-explorer-config }
-        - name: hub-forwarder
-          configMap:
-            name: hub-forwarder
-            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
-        - name: hub-forwarder-ca
-          configMap:
-            name: hub-forwarder
-            items: [{ key: home.pem, path: home.pem }]
 ---
 # The directory on the NAS share, declared by an administrator and bound to this one
 # claim (`claimRef`), so no other namespace can claim it and no pod needs a hostPath

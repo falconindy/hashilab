@@ -12,10 +12,10 @@
 # is rebuilt in place (`latest`), so the pod pins the DIGEST: a rebuild changes nothing until
 # the digest here is changed, which is a commit.
 #
-# THE HUBS. Mosquitto and go2rtc are still on Nomad, and the pod reaches them through the
-# forwarder, which answers on the pod's loopback. maramon's settings are therefore `localhost`:
-# MQTT_HOST below. go2rtc is on k3s and is reached directly, not through the forwarder: the
-# STREAM_URL below is its Service.
+# THE HUBS. Mosquitto and go2rtc are on k3s and reached directly, as Services: MQTT_HOST and
+# STREAM_URL below. (Until the mosquitto cutover the pod had a hub-bridge forwarder sidecar for
+# MQTT, listening on its loopback; it has none now, which is also why it has no startup ordering
+# to keep: the client reconnects by itself.)
 #
 # Mirrors the Nomad job otherwise: one replica (one pod, as on Nomad), every capability
 # dropped, the same user. It is stricter: a read-only root filesystem.
@@ -51,48 +51,14 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
-      initContainers:
-        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml, as a NATIVE sidecar
-        # (see apps/rtl433/workload.yaml): the kubelet starts `server` only once both loopback
-        # listener (MQTT) answers, so the first dial is never refused. Roll the pod
-        # when forwarder.cfg changes; a ConfigMap edit alone is not picked up.
-        - name: hub-forwarder
-          restartPolicy: Always
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
-          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
-          startupProbe:
-            exec:
-              command: ["sh", "-c", "nc -z 127.0.0.1 1883"]
-            periodSeconds: 1
-            timeoutSeconds: 2
-            failureThreshold: 30
-          resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            runAsUser: 99 # the image's `haproxy` user
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - {
-                name: hub-forwarder,
-                mountPath: /usr/local/etc/haproxy,
-                readOnly: true,
-              }
-            - {
-                name: hub-forwarder-ca,
-                mountPath: /etc/hub-bridge,
-                readOnly: true,
-              }
       containers:
         - name: server
           image: docker-registry.service.home:5000/maramon@sha256:187391b3b83caf5eecde79c55f9aa1afa6da93cf634db11fbbfec2d1db550741 # :latest on 2026-12-18
           env:
             - { name: PORT, value: "8484" }
             - { name: TZ, value: America/New_York }
-            # The forwarder's loopback listener; jobs/maramon.hcl said mosquitto.virtual.home.
-            - { name: MQTT_HOST, value: localhost }
+            # jobs/maramon.hcl said mosquitto.virtual.home.
+            - { name: MQTT_HOST, value: mosquitto.mosquitto.svc }
             - { name: MQTT_USERNAME, value: rtl_433 }
             # Python and the Huckleberry client write under $HOME and __pycache__; the root
             # filesystem is read-only, so both go to the scratch volume.
@@ -142,14 +108,6 @@ spec:
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
-        - name: hub-forwarder
-          configMap:
-            name: hub-forwarder
-            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
-        - name: hub-forwarder-ca
-          configMap:
-            name: hub-forwarder
-            items: [{ key: home.pem, path: home.pem }]
 ---
 apiVersion: v1
 kind: Service

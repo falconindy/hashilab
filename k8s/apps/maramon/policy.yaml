@@ -2,8 +2,7 @@
 # denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the k3s Traefik, on the app's port (its route, route.yaml).
-#   out: (1) the hub bridge's ports on the nodes, for MQTT: that rule is not here, it is the
-#            `allow-egress-hub-bridge` policy the hub-bridge base ships (see kustomization.yaml);
+#   out: (1) mosquitto's pod on 1883 (it only subscribes);
 #        (2) go2rtc's pod on 1984 (the stream's signalling, relayed server-side);
 #        (3) the internet on 443 only, for Huckleberry (Google's identity and Firestore APIs).
 #            Only PUBLIC addresses: the excluded ranges are the private, link-local and
@@ -27,6 +26,13 @@ spec:
         - ports:
             - { port: "8484", protocol: TCP }
   egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": mosquitto
+            "k8s:app": mosquitto
+      toPorts:
+        - ports:
+            - { port: "1883", protocol: TCP }
     - toEndpoints:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": go2rtc

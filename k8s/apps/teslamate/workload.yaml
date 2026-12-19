@@ -1,8 +1,8 @@
 # teslamate (a datalogger for a Tesla) on Kubernetes: a port of jobs/teslamate.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 3). It is the first consumer of BOTH hub-bridge legs that carry
-# real data: the database (Postgres) and MQTT. Both are still on Nomad, and the pod reaches
-# them through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they are
-# still on Nomad"), so DATABASE_HOST and MQTT_HOST are `localhost`.
+# (K3S_MIGRATION.md, Phase 3). It was the first consumer of BOTH hub-bridge legs that carry
+# real data: the database (Postgres) and MQTT. Postgres is still on Nomad, and the pod reaches it
+# through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they are still on
+# Nomad"), so DATABASE_HOST is `localhost`; MQTT is on k3s and dialled directly (MQTT_HOST).
 #
 # The Deployment is committed at `replicas: 1` because it is running and git states what
 # runs. Until its handoff it was committed at 0, and that one mattered: TeslaMate must run as
@@ -71,12 +71,12 @@ spec:
               drop: ["ALL"]
           env:
             - { name: PORT, value: "8080" }
-            # The hubs, through the forwarder on the pod's own loopback (and see
-            # forwarder.cfg for why that works for `localhost`).
+            # Postgres, through the forwarder on the pod's own loopback (and see forwarder.cfg
+            # for why that works for `localhost`); MQTT is the broker's Service.
             - { name: DATABASE_HOST, value: localhost }
             - { name: DATABASE_USER, value: teslamate }
             - { name: DATABASE_NAME, value: teslamate }
-            - { name: MQTT_HOST, value: localhost }
+            - { name: MQTT_HOST, value: mosquitto.mosquitto.svc }
             - { name: MQTT_USERNAME, value: teslamate }
             - { name: MQTT_HOME_ASSISTANT_DISCOVERY, value: "true" }
             - {

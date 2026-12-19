@@ -16,9 +16,11 @@
 # a move that must change nothing: it needs a privileged namespace and a host firewall rule on
 # every node.
 #
-# THE HUBS. Nothing in Home Assistant's config changes: its entries say `localhost`, and the
-# forwarder answers there. MQTT and Postgres (the recorder) go through the bridge to the hubs
-# still on Nomad (`forwarder.cfg`); Z-Wave (3000), NUT (3493) and go2rtc (1984) go straight to
+# THE HUBS. Its entries say `localhost`, and the forwarder answers there. Postgres (the recorder)
+# goes through the bridge to the hub still on Nomad (`forwarder.cfg`). MQTT is on k3s: the entry's
+# broker is repointed BY HAND (Settings, Devices & services, MQTT, Reconfigure) to
+# `mosquitto.mosquitto.svc`, port 1883; the forwarder's `localhost:1883` listener is dead weight
+# until a later commit removes it with the probe's check on it. Z-Wave (3000), NUT (3493) and go2rtc (1984) go straight to
 # the Services of zwave-js, nut and go2rtc, which are on k3s (`ha-extra.cfg`, the second `-f`
 # below).
 #

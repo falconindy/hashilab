@@ -2,11 +2,9 @@
 # here is denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the k3s Traefik, on the web UI's port.
-#   out: the hub bridge's ports on the nodes, and nothing else. That rule is not here:
-#        it is the `allow-egress-hub-bridge` policy the hub-bridge base ships (see
-#        kustomization.yaml). It is the only way out, which is the point: the app holds
-#        broker credentials and is a general MQTT client, so it must not be able to
-#        reach anything but the hubs.
+#   out: mosquitto's pod on 1883, and nothing else. That is the point: the app holds broker
+#        credentials and is a general MQTT client, so it must not be able to reach anything
+#        but the broker.
 #
 # Apply this BEFORE the namespace is labelled, so there is never a moment where the
 # baseline denies what has not been allowed yet. `kubectl apply -k k8s/apps/mqtt-explorer`
@@ -29,3 +27,11 @@ spec:
       toPorts:
         - ports:
             - { port: "4000", protocol: TCP }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": mosquitto
+            "k8s:app": mosquitto
+      toPorts:
+        - ports:
+            - { port: "1883", protocol: TCP }

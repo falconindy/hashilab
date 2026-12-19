@@ -2,9 +2,10 @@
 # is denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the k3s Traefik, on the web UI's port.
-#   out: (1) the hub bridge's ports on the nodes, for Postgres and MQTT: that rule is not
-#            here, it is the `allow-egress-hub-bridge` policy the hub-bridge base ships
-#            (see kustomization.yaml);
+#   out: (1) the hub bridge's port on the nodes, for Postgres: that rule is not here, it is
+#            the `allow-egress-hub-bridge` policy the hub-bridge base ships (see
+#            kustomization.yaml);
+#        (1b) mosquitto's pod on 1883;
 #        (2) the internet on 443 only, for what TeslaMate exists to do: the Tesla API
 #            (auth, owner API and the streaming endpoint) and the OpenStreetMap geocoder.
 #            Only PUBLIC addresses: the excluded ranges are the private, link-local and
@@ -33,6 +34,13 @@ spec:
         - ports:
             - { port: "8080", protocol: TCP }
   egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": mosquitto
+            "k8s:app": mosquitto
+      toPorts:
+        - ports:
+            - { port: "1883", protocol: TCP }
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
