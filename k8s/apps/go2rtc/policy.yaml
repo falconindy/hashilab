@@ -2,8 +2,7 @@
 # by the namespace's `lab.home/network-policy: baseline` label (which leaves only DNS):
 #
 #   in:  (1) the k3s Traefik on 1984 (the web UI's route, added by the cutover commit);
-#        (2) Home Assistant and maramon on 1984 (the API) and Home Assistant on 8554 (its generic
-#            camera reads the RTSP restream);
+#        (2) Home Assistant and maramon on 1984 (the API); nothing reads the RTSP restream;
 #        (3) the trusted LANs (10.0.1.0/24 and 10.0.100.0/24, as the `internal-only` middleware;
 #            deliberately not 10.0.20.0/24, the local-only device VLAN) and the nodes, on 8555:
 #            WebRTC viewers on Wi-Fi, and over Tailscale, whose subnet router is a node. The
@@ -37,13 +36,6 @@ spec:
       toPorts:
         - ports:
             - { port: "1984", protocol: TCP }
-    - fromEndpoints:
-        - matchLabels:
-            "k8s:io.kubernetes.pod.namespace": homeassistant
-            "k8s:app": homeassistant
-      toPorts:
-        - ports:
-            - { port: "8554", protocol: TCP }
     - fromCIDRSet:
         - cidr: 10.0.1.0/24
         - cidr: 10.0.100.0/24

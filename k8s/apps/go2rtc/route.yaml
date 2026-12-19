@@ -4,9 +4,7 @@
 # name needs no flip (static wildcard and the front door).
 #
 # Only that host. The Nomad job's Traefik tag also gave it `go2rtc.service.home`, which nothing
-# uses (Home Assistant and maramon reach the API as pods), and flipping that name would send
-# Home Assistant's RTSP camera (`rtsp://go2rtc.service.home:8554`) to Traefik, which does not
-# speak RTSP. The name keeps answering from Consul while the Nomad job runs.
+# uses (Home Assistant and maramon reach the API as pods).
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

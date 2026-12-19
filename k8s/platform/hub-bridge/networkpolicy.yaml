@@ -22,4 +22,3 @@ spec:
         - ports:
             - { port: "18883", protocol: TCP } # mosquitto
             - { port: "15432", protocol: TCP } # postgres
-            - { port: "11984", protocol: TCP } # go2rtc

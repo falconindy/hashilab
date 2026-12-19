@@ -133,7 +133,7 @@ resource "vault_pki_secret_backend_role" "registry" {
 
 # ── hub-bridge role ──────────────────────────────────────────────────────────
 # The transitional hub-bridge job (K3S_MIGRATION.md, item 0.5) terminates TLS for
-# the mosquitto/postgres/go2rtc hubs on its own static ports, so k3s pods can reach
+# the mosquitto/postgres hubs on its own static ports, so k3s pods can reach
 # them without joining the Consul mesh, and issues its cert via pkiCert (Nomad WI
 # role `hub-bridge`). One exact name: this role can't sign anything else. Same
 # lifetime reasoning as `traefik` above.

@@ -183,11 +183,11 @@ and `consul` zones to the LAN resolvers.
 
 ## Reaching the hubs while they are still on Nomad
 
-A pod cannot use the Consul mesh, so it reaches `mosquitto`, `postgres` and
-`go2rtc` (still on Nomad until Phase 7) through the transitional `hub-bridge` job
+A pod cannot use the Consul mesh, so it reaches `mosquitto` and `postgres`
+(still on Nomad until Phase 7) through the transitional `hub-bridge` job
 (`jobs/hub-bridge.hcl`): a TLS front door on `hub-bridge.service.home`. Each such
 pod carries a small **forwarder** container that listens on the pod's loopback ports
-the app already uses (`1883`, `5432`, `1984`) and speaks verified TLS to the bridge,
+the app already uses (`1883`, `5432`) and speaks verified TLS to the bridge,
 so the app's config does not change.
 
 1. Add `../hub-bridge` to the consumer's kustomization `resources:` (with its own

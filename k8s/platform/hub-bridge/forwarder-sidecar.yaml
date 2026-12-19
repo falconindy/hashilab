@@ -5,7 +5,7 @@
 # kustomization in the same namespace.
 #
 # It shares the pod's network namespace, so it listens on the pod's loopback
-# (1883, 5432, 1984): the app keeps its `localhost:<port>` config unchanged. Only the
+# (1883, 5432): the app keeps its `localhost:<port>` config unchanged. Only the
 # hubs the app uses need to be reachable, so a consumer that needs only MQTT could
 # trim forwarder.cfg; the unused listeners are harmless.
 #

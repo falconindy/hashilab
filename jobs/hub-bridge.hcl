@@ -9,7 +9,7 @@ job "hub-bridge" {
   }
 
   ui {
-    description = "Transitional TLS front door that lets k3s pods reach the mosquitto, postgres and go2rtc hubs without joining the Consul mesh"
+    description = "Transitional TLS front door that lets k3s pods reach the mosquitto and postgres hubs without joining the Consul mesh"
     link {
       label = "Upstream"
       url   = "https://www.haproxy.org"
@@ -26,7 +26,7 @@ job "hub-bridge" {
   # removing its intentions and Vault/Nomad roles (tofu).
   #
   # A pod on k3s cannot use the Consul mesh, so it cannot reach a hub directly.
-  # This job is an ordinary mesh CONSUMER of mosquitto, postgres and go2rtc (the
+  # This job is an ordinary mesh CONSUMER of mosquitto and postgres (the
   # intentions are in tofu), so nothing about the hubs or their existing consumers
   # changes, and the Home Assistant and maramon jobs are not touched. It re-exposes
   # each hub as a TLS listener on a static host port; a small forwarder next to the
@@ -35,7 +35,6 @@ job "hub-bridge" {
   #
   #   hub-bridge.service.home:18883  ->  mosquitto  (MQTT)
   #   hub-bridge.service.home:15432  ->  postgres   (PostgreSQL)
-  #   hub-bridge.service.home:11984  ->  go2rtc     (HTTP API)
   #
   # The hubs authenticate for themselves (mosquitto: password file and ACLs,
   # postgres: passwords), so this layer is transport security plus an allow-list.
@@ -77,7 +76,6 @@ job "hub-bridge" {
 
       port "mqtt" { static = 18883 }
       port "postgres" { static = 15432 }
-      port "go2rtc" { static = 11984 }
 
       port "envoy_metrics" { to = 9102 }
     }
@@ -154,11 +152,6 @@ job "hub-bridge" {
             tcp-request connection reject unless { src 10.42.0.0/16 10.0.100.100 10.0.100.101 10.0.100.102 }
             default_backend be_postgres
 
-          frontend fe_go2rtc
-            bind :11984 ssl crt /secrets/tls.pem
-            tcp-request connection reject unless { src 10.42.0.0/16 10.0.100.100 10.0.100.101 10.0.100.102 }
-            default_backend be_go2rtc
-
           # Liveness for Consul (the service check below), so an instance that is
           # down drops out of the hub-bridge.service.home answer. Loopback only; the
           # sidecar exposes just this one path.
@@ -173,9 +166,6 @@ job "hub-bridge" {
 
           backend be_postgres
             server hub 127.0.0.1:5432
-
-          backend be_go2rtc
-            server hub 127.0.0.1:1984
         EOF
         destination = "local/haproxy.cfg"
         change_mode = "restart"
@@ -208,11 +198,6 @@ job "hub-bridge" {
             upstreams {
               destination_name = "postgres"
               local_bind_port  = 5432
-            }
-
-            upstreams {
-              destination_name = "go2rtc"
-              local_bind_port  = 1984
             }
           }
         }
