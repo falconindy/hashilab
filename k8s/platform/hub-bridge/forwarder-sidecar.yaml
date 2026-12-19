@@ -5,7 +5,7 @@
 # kustomization in the same namespace.
 #
 # It shares the pod's network namespace, so it listens on the pod's loopback
-# (1883, 5432): the app keeps its `localhost:<port>` config unchanged. Only the
+# (5432): the app keeps its `localhost:<port>` config unchanged. Only the
 # hubs the app uses need to be reachable, so a consumer that needs only MQTT could
 # trim forwarder.cfg; the unused listeners are harmless.
 #
@@ -22,7 +22,7 @@
 #     - name: hub-forwarder
 #       restartPolicy: Always
 #       startupProbe:
-#         exec: { command: ["sh", "-c", "nc -z 127.0.0.1 1883"] }
+#         exec: { command: ["sh", "-c", "nc -z 127.0.0.1 5432"] }
 #         periodSeconds: 1
 #         failureThreshold: 30
 #       # ...the same image, args, resources, securityContext and volumeMounts as below

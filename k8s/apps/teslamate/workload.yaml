@@ -116,7 +116,7 @@ spec:
             limits:
               memory: 1Gi
         # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on
-        # the pod's loopback (1883 for MQTT, 5432 for Postgres) and speaks TLS to the
+        # the pod's loopback (5432 for Postgres) and speaks TLS to the
         # bridge. Roll the pod when forwarder.cfg changes; a ConfigMap edit alone is not
         # picked up.
         - name: hub-forwarder

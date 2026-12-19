@@ -116,7 +116,7 @@ spec:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 256Mi } # the job's memory
         # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on the
-        # pod's loopback (5432 for Postgres; it also opens 1883 and 1984, unused here) and speaks
+        # pod's loopback (5432 for Postgres) and speaks
         # TLS to the bridge. Roll the pod when forwarder.cfg changes; a ConfigMap edit alone is
         # not picked up.
         - name: hub-forwarder

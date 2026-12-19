@@ -18,11 +18,10 @@
 #
 # THE HUBS. Its entries say `localhost`, and the forwarder answers there. Postgres (the recorder)
 # goes through the bridge to the hub still on Nomad (`forwarder.cfg`). MQTT is on k3s: the entry's
-# broker is repointed BY HAND (Settings, Devices & services, MQTT, Reconfigure) to
-# `mosquitto.mosquitto.svc`, port 1883; the forwarder's `localhost:1883` listener is dead weight
-# until a later commit removes it with the probe's check on it. Z-Wave (3000), NUT (3493) and go2rtc (1984) go straight to
-# the Services of zwave-js, nut and go2rtc, which are on k3s (`ha-extra.cfg`, the second `-f`
-# below).
+# broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy URL is `go2rtc.go2rtc.svc`
+# (both set by hand in the UI, since entries live on the share). Z-Wave (3000) and NUT (3493) go
+# straight to the Services of zwave-js and nut, which are on k3s (`ha-extra.cfg`, the second
+# `-f` below).
 #
 # The proxy settings Home Assistant needs are already in its own storage (.storage/http:
 # use_x_forwarded_for, trusted_proxies 10.42.0.0/16 and the node addresses), so Traefik, the edge
@@ -97,7 +96,7 @@ spec:
             - { name: bundle, mountPath: /bundle }
         # The forwarder (k8s/platform/hub-bridge/forwarder-sidecar.yaml) as a NATIVE sidecar: the
         # kubelet starts Home Assistant only once every loopback listener answers, so no
-        # integration's first dial is refused. `-f` twice: the three bridge hubs, then Z-Wave and
+        # integration's first dial is refused. `-f` twice: the bridge's hub (Postgres), then Z-Wave and
         # NUT. Roll the pod when either file changes; a ConfigMap edit alone is not picked up.
         - name: hub-forwarder
           restartPolicy: Always
@@ -112,7 +111,7 @@ spec:
               command:
                 - sh
                 - -c
-                - for p in 1883 5432 1984 3000 3493; do nc -z 127.0.0.1 $p || exit 1; done
+                - for p in 5432 3000 3493; do nc -z 127.0.0.1 $p || exit 1; done
             periodSeconds: 1
             timeoutSeconds: 3
             failureThreshold: 30
