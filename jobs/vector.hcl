@@ -40,7 +40,7 @@ job "vector" {
       driver = "docker"
 
       config {
-        image = "timberio/vector:0.63.0-debian"
+        image = "timberio/vector:0.64.0-debian"
         args  = ["--config-yaml", "/etc/vector/vector.yml"]
 
         volumes = [
