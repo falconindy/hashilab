@@ -1,8 +1,9 @@
 # teslamate (a datalogger for a Tesla) on Kubernetes: a port of jobs/teslamate.hcl (since deleted)
 # (K3S_MIGRATION.md, Phase 3). It was the first consumer of BOTH hub-bridge legs that carry
-# real data: the database (Postgres) and MQTT. Postgres is still on Nomad, and the pod reaches it
-# through the forwarder sidecar (k8s/README.md, "Reaching the hubs while they are still on
-# Nomad"), so DATABASE_HOST is `localhost`; MQTT is on k3s and dialled directly (MQTT_HOST).
+# real data: the database (Postgres) and MQTT. Both are on k3s now and dialled directly:
+# DATABASE_HOST is the CloudNativePG cluster's read-write Service and MQTT_HOST the broker's. (The
+# database connection is not encrypted, as it was not between the pod and its forwarder:
+# TeslaMate documents a DATABASE_SSL option, which this image's version was not checked for.)
 #
 # The Deployment is committed at `replicas: 1` because it is running and git states what
 # runs. Until its handoff it was committed at 0, and that one mattered: TeslaMate must run as
@@ -24,7 +25,7 @@ metadata:
   name: teslamate
   labels:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # policy.yaml (plus the hub-bridge base's own policy for the bridge ports).
+    # policy.yaml.
     lab.home/network-policy: baseline
     # Pod Security: both containers run non-root, drop everything and set a seccomp
     # profile, so the namespace meets the strictest level.
@@ -71,9 +72,11 @@ spec:
               drop: ["ALL"]
           env:
             - { name: PORT, value: "8080" }
-            # Postgres, through the forwarder on the pod's own loopback (and see forwarder.cfg
-            # for why that works for `localhost`); MQTT is the broker's Service.
-            - { name: DATABASE_HOST, value: localhost }
+            # The CloudNativePG cluster's read-write Service, and the broker's Service.
+            - {
+                name: DATABASE_HOST,
+                value: postgres-rw.postgres.svc.cluster.local,
+              }
             - { name: DATABASE_USER, value: teslamate }
             - { name: DATABASE_NAME, value: teslamate }
             - { name: MQTT_HOST, value: mosquitto.mosquitto.svc }
@@ -115,41 +118,6 @@ spec:
               memory: 1Gi
             limits:
               memory: 1Gi
-        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on
-        # the pod's loopback (5432 for Postgres) and speaks TLS to the
-        # bridge. Roll the pod when forwarder.cfg changes; a ConfigMap edit alone is not
-        # picked up.
-        - name: hub-forwarder
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
-          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
-          resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            runAsUser: 99 # the image's `haproxy` user
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - {
-                name: hub-forwarder,
-                mountPath: /usr/local/etc/haproxy,
-                readOnly: true,
-              }
-            - {
-                name: hub-forwarder-ca,
-                mountPath: /etc/hub-bridge,
-                readOnly: true,
-              }
-      volumes:
-        - name: hub-forwarder
-          configMap:
-            name: hub-forwarder
-            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
-        - name: hub-forwarder-ca
-          configMap:
-            name: hub-forwarder
-            items: [{ key: home.pem, path: home.pem }]
 ---
 apiVersion: v1
 kind: Service

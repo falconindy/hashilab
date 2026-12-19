@@ -1,7 +1,5 @@
-# teslamate as a kustomize unit (K3S_MIGRATION.md, Phase 3), because it consumes the
-# hub-bridge base (the `hub-forwarder` ConfigMap and the policy that lets its pods reach the
-# bridge ports). This is what Flux applies for the unit; `kubectl kustomize
-# k8s/apps/teslamate` renders it.
+# teslamate as a kustomize unit (K3S_MIGRATION.md, Phase 3). This is what Flux applies for the
+# unit; `kubectl kustomize k8s/apps/teslamate` renders it.
 #
 # Every file in this directory is listed, because Flux applies only what a kustomization
 # lists (bin/k8s-lint fails on one that is missing). route.yaml answers to the .service.home
@@ -11,7 +9,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: teslamate
 resources:
-  - ../../platform/hub-bridge
   - workload.yaml
   - vault.yaml
   - policy.yaml

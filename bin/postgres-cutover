@@ -1,0 +1,200 @@
+#!/bin/bash
+#
+# postgres-cutover — copy the Nomad Postgres's application databases into the CloudNativePG
+# cluster (K3S_MIGRATION.md, Phase 7, hub 3). The data is restored, not remounted (decision 15):
+# each database is `pg_dump -Fc`'d on the Nomad side and streamed straight into `pg_restore -C`
+# on the new primary, with no file in between, ONE restore at a time and a pause between them
+# (the restore at full speed stalled etcd for two minutes in spike 4).
+#
+# What it does NOT do, on purpose: it never writes to the Nomad Postgres, never stops anything,
+# never drops anything and never edits a manifest. Stopping the writers first (the fence), the NAS
+# snapshot, the push that repoints the consumers, and the Nomad job are yours; see the runbook in
+# K3S_MIGRATION.md, Phase 7. It refuses to copy while an application session is active on the
+# source, which is the fence's own check, but a writer that connects AFTER the dump is only found
+# by `verify` (exact row counts, which must match).
+#
+# Usage:
+#   bin/postgres-cutover check               read-only: both ends, and whether a copy can start
+#   bin/postgres-cutover copy [--force]      globals, then each database; ends with `verify`
+#   bin/postgres-cutover verify              exact per-table row counts, roles and extensions
+#
+# Needs: `nomad` with a token that may `alloc exec` (NOMAD_TOKEN), and `kubectl` on the k3s
+# cluster. The source runs as the container's own `postgres` over its socket (the official image
+# trusts local connections); the target as the cluster's `postgres` over the pod's socket
+# (`enableSuperuserAccess` is off, so there is no password to know).
+# Env:
+#   PG_CUTOVER_DBS      databases to move (default: homeassistant teslamate pocketid). The
+#                       `postgres` maintenance database is not worth moving, and `grafana` has none.
+#   PG_CUTOVER_PAUSE    seconds between databases (default 20)
+#   PG_SRC_EXEC         how to run a command beside the source Postgres (default: nomad alloc exec
+#                       -job -task server -t=false -i=false postgres)
+#   KUBECTL             default "kubectl"
+#   PG_NAMESPACE        default "postgres" (the cluster is named the same)
+set -euo pipefail
+
+dbs=${PG_CUTOVER_DBS:-homeassistant teslamate pocketid}
+pause=${PG_CUTOVER_PAUSE:-20}
+ns=${PG_NAMESPACE:-postgres}
+read -ra kc <<<"${KUBECTL:-kubectl}"
+read -ra src <<<"${PG_SRC_EXEC:-nomad alloc exec -job -task server -t=false -i=false postgres}"
+
+die() {
+  echo "FATAL: $*" >&2
+  exit 1
+}
+
+primary=""
+get_primary() {
+  primary=$("${kc[@]}" -n "$ns" get cluster "$ns" -o jsonpath='{.status.currentPrimary}')
+  [[ -n $primary ]] || die "the cluster $ns/$ns has no current primary"
+}
+
+# Run a command beside the source / on the target's primary.
+s() { "${src[@]}" "$@"; }
+t() { "${kc[@]}" -n "$ns" exec -i "$primary" -c postgres -- "$@"; }
+
+# SQL helpers: tuples only, unaligned, no psqlrc. $1 is the database, $2 the statement.
+ssql() { s psql -U postgres -X -A -t -d "$1" -c "$2" </dev/null; }
+tsql() { t psql -U postgres -X -A -t -d "$1" -c "$2" </dev/null; }
+
+# One line per base table, "schema.table count": exact counts, via query_to_xml (psql cannot run a
+# count per table in one statement otherwise).
+counts_sql="select table_schema||'.'||table_name||' '||(xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_type='BASE TABLE' and table_schema not in ('pg_catalog','information_schema') order by 1"
+ext_sql="select extname||' '||extversion from pg_extension order by 1"
+# Roles that belong to the applications: everything but the system ones and the superuser.
+roles_sql="select rolname from pg_roles where rolname !~ '^pg_' and rolname <> 'postgres' order by 1"
+
+preflight() {
+  # Prints what it finds; returns non-zero if a copy must not start.
+  local bad=0 db n
+  get_primary
+  echo "source:"
+  ssql postgres "select 'PostgreSQL '||current_setting('server_version')" | sed 's/^/  /' || die "cannot run a command beside the source (nomad alloc exec: token, job name?)"
+  echo "target: $ns/$primary"
+  tsql postgres "select 'PostgreSQL '||current_setting('server_version')" | sed 's/^/  /'
+  tsql postgres "select '  replica '||application_name||' '||sync_state from pg_stat_replication order by 1"
+
+  for db in $dbs; do
+    n=$(ssql postgres "select count(*) from pg_database where datname='$db'")
+    if [[ $n != 1 ]]; then
+      echo "  PROBLEM: the source has no database '$db'"
+      bad=1
+      continue
+    fi
+    echo "  source $db: $(ssql postgres "select pg_size_pretty(pg_database_size('$db'))")"
+    n=$(tsql postgres "select count(*) from pg_database where datname='$db'")
+    if [[ $n != 0 ]]; then
+      echo "  PROBLEM: the target already has a database '$db' (a copy only fills an empty cluster)"
+      bad=1
+    fi
+  done
+
+  local r
+  for r in $(ssql postgres "$roles_sql"); do
+    n=$(tsql postgres "select count(*) from pg_roles where rolname='$r'")
+    if [[ $n != 0 ]]; then
+      echo "  PROBLEM: the target already has the role '$r'"
+      bad=1
+    fi
+  done
+
+  echo "source sessions on these databases (the fence):"
+  local list
+  list=$(echo "$dbs" | tr ' ' ',')
+  ssql postgres "select '  '||coalesce(datname,'?')||' '||coalesce(usename,'?')||' '||coalesce(state,'?')||' x'||count(*) from pg_stat_activity where datname = any(string_to_array('$list',',')) and pid <> pg_backend_pid() group by datname, usename, state order by 1" || true
+  n=$(ssql postgres "select count(*) from pg_stat_activity where datname = any(string_to_array('$list',',')) and pid <> pg_backend_pid() and (state = 'active' or state like 'idle in transaction%')")
+  if [[ $n != 0 ]]; then
+    echo "  PROBLEM: $n session(s) are working on the source right now: the writers are not fenced"
+    bad=1
+  fi
+  return $bad
+}
+
+cmd_check() {
+  if preflight; then
+    echo "OK: a copy can start."
+  else
+    die "a copy must not start (see PROBLEM above)"
+  fi
+}
+
+cmd_verify() {
+  get_primary
+  local db bad=0 a b
+  for db in $dbs; do
+    a=$(ssql "$db" "$counts_sql") || die "cannot read the source's $db"
+    b=$(tsql "$db" "$counts_sql") || die "cannot read the target's $db"
+    if [[ $a == "$b" ]]; then
+      echo "  $db: $(echo "$a" | wc -l) tables, every row count equal"
+    else
+      echo "  $db: DIFFERENT row counts (source < , target >):"
+      diff <(echo "$a") <(echo "$b") | sed 's/^/    /' || true
+      bad=1
+    fi
+    a=$(ssql "$db" "$ext_sql")
+    b=$(tsql "$db" "$ext_sql")
+    if [[ $a != "$b" ]]; then
+      echo "  $db: DIFFERENT extensions (source < , target >):"
+      diff <(echo "$a") <(echo "$b") | sed 's/^/    /' || true
+      bad=1
+    fi
+  done
+  a=$(ssql postgres "$roles_sql")
+  b=$(tsql postgres "$roles_sql" | grep -v -x -E 'app|streaming_replica|cnpg_pooler_pgbouncer|cnpg_metrics_exporter' || true)
+  if [[ $a == "$b" ]]; then
+    echo "  roles: the same $(echo "$a" | wc -l) on both sides"
+  else
+    echo "  roles DIFFER (source <, target >):"
+    diff <(echo "$a") <(echo "$b") | sed 's/^/    /' || true
+    bad=1
+  fi
+  ((bad == 0)) || die "verify FAILED: do not repoint anything"
+  echo "OK: verify passed (this is only an equality check if the source was quiet)."
+}
+
+cmd_copy() {
+  local force=0 db first=1
+  [[ ${1:-} == --force ]] && force=1
+  if ! preflight; then
+    ((force)) || die "a copy must not start (see PROBLEM above)"
+    echo "WARNING: --force given, going on anyway" >&2
+  fi
+  echo
+  echo "Reminder: the NAS snapshot (bin/nas-snapshot create pre-postgres) comes BEFORE this."
+  echo "Watch etcd while it runs: etcd_disk_wal_fsync_duration_seconds on the nodes."
+  echo
+
+  echo "== roles (the globals, without the source's own superuser lines)"
+  s pg_dumpall -U postgres --globals-only |
+    grep -v -E '^(CREATE|ALTER) ROLE postgres( |;)' |
+    t psql -U postgres -X -q -v ON_ERROR_STOP=1 -d postgres >/dev/null ||
+    die "the roles did not apply; nothing else was done. Fix the cause, drop whatever it created ($(ssql postgres "$roles_sql" | tr '\n' ' ')) and run again"
+
+  for db in $dbs; do
+    ((first)) || sleep "$pause"
+    first=0
+    echo "== $db"
+    local t0=$SECONDS
+    s pg_dump -U postgres -Fc "$db" |
+      t pg_restore -U postgres -C -d postgres --exit-on-error ||
+      die "$db FAILED part-way: the target's '$db' may be partial. Drop it on the target ($(printf 'DROP DATABASE %s' "$db")) and run again; the source was only read"
+    tsql "$db" "analyze" >/dev/null
+    echo "   restored in $((SECONDS - t0)) s"
+  done
+
+  echo "== verify"
+  cmd_verify
+}
+
+case ${1:-} in
+check) cmd_check ;;
+copy)
+  shift
+  cmd_copy "$@"
+  ;;
+verify) cmd_verify ;;
+*)
+  sed -n '/^# Usage:/,/^# Needs:/p' "$0" | sed 's/^# \{0,1\}//' | head -n -1 >&2
+  exit 2
+  ;;
+esac

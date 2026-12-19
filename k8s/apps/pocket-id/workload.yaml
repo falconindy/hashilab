@@ -12,16 +12,15 @@
 # Mirrors the Nomad job: the same image, user 1000:1000 (the data directory on the share belongs
 # to it, and its `keys` directory is mode 700), the same environment, 256 MB of memory. Two
 # differences that matter: pocket-id listens on all interfaces (the job bound 127.0.0.1 behind its
-# Connect sidecar, which does not exist here), and its database is reached through the
-# hub-forwarder sidecar on the pod's loopback (still the Postgres on Nomad until Phase 7).
+# Connect sidecar, which does not exist here), and its database is the CloudNativePG
+# cluster's read-write Service (it was the Nomad Postgres, through a forwarder sidecar, until Phase 7).
 # The state is in Postgres (11 MB) plus the signing key and uploads on the share.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: pocket-id
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in policy.yaml
-    # (plus the hub-bridge base's own policy for the bridge ports).
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in policy.yaml.
     lab.home/network-policy: baseline
     # Pod Security: both containers run non-root, drop everything and set a seccomp profile.
     pod-security.kubernetes.io/enforce: restricted
@@ -90,7 +89,7 @@ spec:
             - { name: tmp, mountPath: /tmp }
           # Liveness and startup use /livez, which answers as soon as the process runs, also during a
           # long database migration; /healthz (readiness) answers once it serves requests and fails
-          # while it shuts down. Neither checks the database, so a hub-bridge instance restarting
+          # while it shuts down. Neither checks the database, so a database failover
           # cannot make the kubelet restart this pod (upstream's chart splits them the same way).
           startupProbe:
             httpGet:
@@ -115,32 +114,6 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 256Mi } # the job's memory
-        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on the
-        # pod's loopback (5432 for Postgres) and speaks
-        # TLS to the bridge. Roll the pod when forwarder.cfg changes; a ConfigMap edit alone is
-        # not picked up.
-        - name: hub-forwarder
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
-          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
-          resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            runAsUser: 99 # the image's `haproxy` user
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - {
-                name: hub-forwarder,
-                mountPath: /usr/local/etc/haproxy,
-                readOnly: true,
-              }
-            - {
-                name: hub-forwarder-ca,
-                mountPath: /etc/hub-bridge,
-                readOnly: true,
-              }
       volumes:
         - name: data
           persistentVolumeClaim: { claimName: pocket-id-data }
@@ -148,14 +121,6 @@ spec:
           emptyDir: { sizeLimit: 300Mi }
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
-        - name: hub-forwarder
-          configMap:
-            name: hub-forwarder
-            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
-        - name: hub-forwarder-ca
-          configMap:
-            name: hub-forwarder
-            items: [{ key: home.pem, path: home.pem }]
 ---
 apiVersion: v1
 kind: Service

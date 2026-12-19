@@ -16,8 +16,10 @@
 # a move that must change nothing: it needs a privileged namespace and a host firewall rule on
 # every node.
 #
-# THE HUBS. Its entries say `localhost`, and the forwarder answers there. Postgres (the recorder)
-# goes through the bridge to the hub still on Nomad (`forwarder.cfg`). MQTT is on k3s: the entry's
+# THE HUBS. Postgres (the recorder) is the CloudNativePG cluster, `postgres-rw.postgres.svc.cluster.local`,
+# in the `recorder: db_url` on the share, repointed by hand (the forwarder's `localhost:5432`
+# listener and its bridge policy stay only so the Nomad Postgres is a revert away, until the
+# bridge is retired). MQTT is on k3s: the entry's
 # broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy URL is `go2rtc.go2rtc.svc`
 # (both set by hand in the UI, since entries live on the share). Z-Wave (3000) and NUT (3493) go
 # straight to the Services of zwave-js and nut, which are on k3s (`ha-extra.cfg`, the second
@@ -73,27 +75,6 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        # The CA bundle jobs/homeassistant.hcl mounted from the host: the system roots plus the
-        # home CA, so Home Assistant trusts both the internet and *.service.home. Built here from
-        # the image's own roots and the CA the forwarder already carries.
-        - name: ca-bundle
-          image: homeassistant/home-assistant:2026.12.2
-          command:
-            [
-              "sh",
-              "-c",
-              "cat /etc/ssl/certs/ca-certificates.crt /ca/home.pem > /bundle/ca-certificates.crt",
-            ]
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-            seccompProfile: { type: RuntimeDefault }
-          resources:
-            requests: { cpu: 10m, memory: 32Mi }
-            limits: { memory: 64Mi }
-          volumeMounts:
-            - { name: ca, mountPath: /ca, readOnly: true }
-            - { name: bundle, mountPath: /bundle }
         # The forwarder (k8s/platform/hub-bridge/forwarder-sidecar.yaml) as a NATIVE sidecar: the
         # kubelet starts Home Assistant only once every loopback listener answers, so no
         # integration's first dial is refused. `-f` twice: the bridge's hub (Postgres), then Z-Wave and
@@ -135,10 +116,6 @@ spec:
           image: homeassistant/home-assistant:2026.12.2
           env:
             - { name: TZ, value: America/New_York }
-            - {
-                name: REQUESTS_CA_BUNDLE,
-                value: /etc/ssl/certs/ca-certificates.crt,
-              }
             - { name: S6_SERVICES_GRACETIME, value: "30000" }
           ports:
             - { name: http, containerPort: 8123 }
@@ -175,17 +152,9 @@ spec:
                 ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"]
           volumeMounts:
             - { name: config, mountPath: /config }
-            - {
-                name: bundle,
-                mountPath: /etc/ssl/certs/ca-certificates.crt,
-                subPath: ca-certificates.crt,
-                readOnly: true,
-              }
       volumes:
         - name: config
           persistentVolumeClaim: { claimName: homeassistant-config }
-        - name: bundle
-          emptyDir: { sizeLimit: 2Mi }
         - name: hub-forwarder
           configMap:
             name: hub-forwarder

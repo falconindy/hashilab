@@ -5,9 +5,9 @@
 #
 # One Secret comes out of it, three environment variables. DB_CONNECTION_STRING must be the
 # `postgres://` URL form (pocket-id infers the provider from the scheme; a libpq key=value string
-# is read as a SQLite file path), and it reaches the database through the hub-forwarder sidecar
-# on the pod's own loopback, as TeslaMate does; `sslmode=disable` is for that loopback leg, the
-# forwarder speaks TLS to the bridge. The password goes in unescaped, as in the Nomad job.
+# is read as a SQLite file path), and it reaches the database at the CloudNativePG cluster's
+# read-write Service; `sslmode=require` encrypts the connection (the server's certificate is the
+# cluster's own, which is not verified). The password goes in unescaped, as in the Nomad job.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -53,4 +53,4 @@ spec:
         MAXMIND_LICENSE_KEY:
           text: '{{ get .Secrets "maxmind_license_key" }}'
         DB_CONNECTION_STRING:
-          text: 'postgres://pocketid:{{ get .Secrets "postgres_password" }}@localhost:5432/pocketid?sslmode=disable'
+          text: 'postgres://pocketid:{{ get .Secrets "postgres_password" }}@postgres-rw.postgres.svc.cluster.local:5432/pocketid?sslmode=require'

@@ -39,10 +39,9 @@ data:
         uid: victorialogs
         access: proxy
         url: http://victorialogs.observability.svc:9428
-      # TeslaMate's database, read-only, through the hub-bridge forwarder on the pod's own
-      # loopback (it was `postgres.virtual.home:80` on the Consul mesh). Phase 7 repoints it at
-      # `postgres-rw`. TeslaMate's own dashboards refer to it as {"type": "grafana-postgresql-datasource",
-      # "uid": "TeslaMate"}, so that is its uid (it was a generated one, and the references only worked
+      # TeslaMate's database, read-only, at the CloudNativePG cluster's read-write Service (it was
+      # `postgres.virtual.home:80` on the Consul mesh, then the hub-bridge forwarder). TeslaMate's own
+      # dashboards refer to it as {"type": "grafana-postgresql-datasource", "uid": "TeslaMate"}, so that is its uid (it was a generated one, and the references only worked
       # through Grafana's fallback to the name); the settings are the old row's.
       # The password is a NEW one (the old exists only encrypted inside grafana.db), from
       # Vault through the Vault Secrets Operator (vault.yaml).
@@ -50,11 +49,11 @@ data:
         type: grafana-postgresql-datasource
         uid: TeslaMate
         access: proxy
-        url: localhost:5432
+        url: postgres-rw.postgres.svc.cluster.local:5432
         user: teslamate-readonly
         jsonData:
           database: teslamate
-          sslmode: disable
+          sslmode: require
           postgresVersion: 1500
           maxOpenConns: 100
           maxIdleConns: 100

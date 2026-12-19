@@ -21,8 +21,8 @@
 #
 # What changed from the Nomad job:
 #   - no Consul Connect sidecar: Prometheus and VictoriaLogs are reached by their in-cluster Service
-#     addresses (config.yaml; the network policy allows exactly those two) and Postgres through the
-#     hub-bridge forwarder on the pod's own loopback, as TeslaMate does.
+#     addresses (config.yaml; the network policy allows exactly those two) and Postgres, for the
+#     TeslaMate datasource, at the CloudNativePG cluster's Service.
 #   - no home CA anywhere: everything Grafana verifies over TLS (pocket-id, the plugin download) has a
 #     publicly trusted certificate, and the in-cluster datasources are plain HTTP.
 #   - GF_SECURITY_ALLOW_EMBEDDING is dropped (decided 2026-12-13: nothing needs Grafana framed).
@@ -33,8 +33,7 @@ kind: Namespace
 metadata:
   name: grafana
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what Grafana may do is in policy.yaml
-    # (plus the hub-bridge base's own policy for the bridge ports).
+    # Default-deny baseline (k8s/platform/network-policy); what Grafana may do is in policy.yaml.
     lab.home/network-policy: baseline
     # Pod Security: every container runs non-root, drops everything and sets a seccomp profile.
     pod-security.kubernetes.io/enforce: restricted
@@ -190,31 +189,6 @@ spec:
                 subPath: dashboards.yml,
                 readOnly: true,
               }
-        # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml: it listens on the pod's
-        # loopback (5432 for Postgres) and speaks TLS to the bridge, so the TeslaMate datasource is
-        # `localhost:5432`. Roll the pod when forwarder.cfg changes.
-        - name: hub-forwarder
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
-          args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
-          resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            runAsUser: 99 # the image's `haproxy` user
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - {
-                name: hub-forwarder,
-                mountPath: /usr/local/etc/haproxy,
-                readOnly: true,
-              }
-            - {
-                name: hub-forwarder-ca,
-                mountPath: /etc/hub-bridge,
-                readOnly: true,
-              }
       volumes:
         - name: data
           persistentVolumeClaim: { claimName: grafana-data }
@@ -222,14 +196,6 @@ spec:
           emptyDir: {}
         - name: provisioning
           configMap: { name: grafana-provisioning }
-        - name: hub-forwarder
-          configMap:
-            name: hub-forwarder
-            items: [{ key: haproxy.cfg, path: haproxy.cfg }]
-        - name: hub-forwarder-ca
-          configMap:
-            name: hub-forwarder
-            items: [{ key: home.pem, path: home.pem }]
 ---
 apiVersion: v1
 kind: Service

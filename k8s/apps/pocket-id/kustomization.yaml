@@ -1,6 +1,4 @@
-# pocket-id as a kustomize unit (K3S_MIGRATION.md, Phase 5), because it consumes the hub-bridge
-# base (the `hub-forwarder` ConfigMap and the policy that lets its pods reach the bridge ports:
-# its database is still the Postgres on Nomad until Phase 7). Every file here is listed, because
+# pocket-id as a kustomize unit (K3S_MIGRATION.md, Phase 5). Every file here is listed, because
 # Flux applies only what a kustomization lists (bin/k8s-lint fails on one that is missing).
 #
 # There is no route.yaml on purpose: the Nomad job answered only the public name,
@@ -11,7 +9,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: pocket-id
 resources:
-  - ../../platform/hub-bridge
   - workload.yaml
   - storage.yaml
   - vault.yaml
