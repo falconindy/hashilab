@@ -678,6 +678,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
   patches:
     - target:

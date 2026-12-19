@@ -1,17 +1,17 @@
 # go2rtc (camera streaming: RTSP restream, WebRTC, the HTTP API Home Assistant and maramon read) on
 # Kubernetes: a port of jobs/go2rtc.hcl (K3S_MIGRATION.md, Phase 7, hub 1).
 #
-# BUILT DARK, committed at `replicas: 0`. The Nomad job keeps serving, and the hub bridge keeps
-# reaching it through the mesh, until the cutover. go2rtc holds no state, so the move is not a
-# fenced handoff: start this beside the Nomad copy to rehearse (the cameras accept several RTSP
-# clients), then flip the consumers and stop the Nomad job. The cutover commit is separate and
-# does the rest:
-#   - adds route.yaml for go2rtc.service.home / go2rtc.i.falconindy.com, in the SAME commit that
-#     deletes platform/front-door/routes/go2rtc.yaml (bin/k8s-lint fails on two routes per host);
-#   - repoints the consumers (Home Assistant and maramon: `go2rtc.go2rtc.svc:1984`, and Home
-#     Assistant's camera `go2rtc_service_home`, which reads rtsp://go2rtc.service.home:8554, becomes
-#     rtsp://go2rtc.go2rtc.svc:8554/nursery) and gives them egress rules for it, and drops the
-#     8554-on-the-nodes rule from Home Assistant's policy;
+# CUTOVER (prepared 2026-12-19; K3S_MIGRATION.md, Phase 7). go2rtc holds no state, so the move is
+# not a fenced handoff: this runs BESIDE the Nomad copy (the cameras accept several RTSP clients)
+# until the Nomad job is stopped. The cutover commit:
+#   - runs one replica, and adds route.yaml for go2rtc.i.falconindy.com in the SAME commit that
+#     deletes platform/front-door/routes/go2rtc.yaml;
+#   - points maramon at `go2rtc.go2rtc.svc:1984` and Home Assistant's `localhost:1984` (its
+#     forwarder, `ha-extra.cfg`) at the same Service, with the egress rules for both;
+#   - leaves Home Assistant's RTSP camera (`go2rtc_service_home`, rtsp://go2rtc.service.home:8554)
+#     alone: it is a config entry on the share, to be repointed by hand to
+#     rtsp://go2rtc.go2rtc.svc:8554/nursery. Home Assistant's policy admits both until the Nomad
+#     job is stopped; the follow-up commit then drops the node-port rule.
 #
 # THE NETWORK. The Nomad job published RTSP (8554) and WebRTC (8555) as static host ports on
 # whichever node it ran, which in a pod needs hostPort or hostNetwork, and Pod Security forbids both
@@ -58,7 +58,7 @@ metadata:
   name: go2rtc
   namespace: go2rtc
 spec:
-  replicas: 0
+  replicas: 1
   # One instance: it owns the WebRTC address, and the old pod must be gone before the new one.
   strategy:
     type: Recreate

@@ -14,7 +14,8 @@
 #
 # THE HUBS. Mosquitto and go2rtc are still on Nomad, and the pod reaches them through the
 # forwarder, which answers on the pod's loopback. maramon's settings are therefore `localhost`:
-# MQTT_HOST below, and the go2rtc host inside STREAM_URL, so the two can run at once.
+# MQTT_HOST below. go2rtc is on k3s and is reached directly, not through the forwarder: the
+# STREAM_URL below is its Service.
 #
 # Mirrors the Nomad job otherwise: one replica (one pod, as on Nomad), every capability
 # dropped, the same user. It is stricter: a read-only root filesystem.
@@ -53,7 +54,7 @@ spec:
       initContainers:
         # The forwarder from k8s/platform/hub-bridge/forwarder-sidecar.yaml, as a NATIVE sidecar
         # (see apps/rtl433/workload.yaml): the kubelet starts `server` only once both loopback
-        # listeners (MQTT and go2rtc) answer, so the first dial is never refused. Roll the pod
+        # listener (MQTT) answers, so the first dial is never refused. Roll the pod
         # when forwarder.cfg changes; a ConfigMap edit alone is not picked up.
         - name: hub-forwarder
           restartPolicy: Always
@@ -61,8 +62,7 @@ spec:
           args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
           startupProbe:
             exec:
-              command:
-                ["sh", "-c", "nc -z 127.0.0.1 1883 && nc -z 127.0.0.1 1984"]
+              command: ["sh", "-c", "nc -z 127.0.0.1 1883"]
             periodSeconds: 1
             timeoutSeconds: 2
             failureThreshold: 30
@@ -100,7 +100,7 @@ spec:
             - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
             - {
                 name: STREAM_URL,
-                value: "http://localhost:1984/stream.html?src=nursery",
+                value: "http://go2rtc.go2rtc.svc:1984/stream.html?src=nursery",
               }
           # HUCKLEBERRY_EMAIL, HUCKLEBERRY_PASSWORD, MQTT_PASSWORD and STREAM_URL, from Vault
           # (vault.yaml).

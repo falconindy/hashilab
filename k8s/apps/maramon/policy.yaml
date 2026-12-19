@@ -2,10 +2,10 @@
 # denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the k3s Traefik, on the app's port (its route, route.yaml).
-#   out: (1) the hub bridge's ports on the nodes, for MQTT and go2rtc: that rule is not here, it
-#            is the `allow-egress-hub-bridge` policy the hub-bridge base ships (see
-#            kustomization.yaml);
-#        (2) the internet on 443 only, for Huckleberry (Google's identity and Firestore APIs).
+#   out: (1) the hub bridge's ports on the nodes, for MQTT: that rule is not here, it is the
+#            `allow-egress-hub-bridge` policy the hub-bridge base ships (see kustomization.yaml);
+#        (2) go2rtc's pod on 1984 (the stream's signalling, relayed server-side);
+#        (3) the internet on 443 only, for Huckleberry (Google's identity and Firestore APIs).
 #            Only PUBLIC addresses: the excluded ranges are the private, link-local and
 #            carrier-grade ones, so a compromised pod cannot reach the LAN, the nodes, the
 #            cluster or other pods through this rule.
@@ -27,6 +27,13 @@ spec:
         - ports:
             - { port: "8484", protocol: TCP }
   egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": go2rtc
+            "k8s:app": go2rtc
+      toPorts:
+        - ports:
+            - { port: "1984", protocol: TCP }
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
