@@ -14,8 +14,7 @@
 #
 # THE HUBS. Mosquitto and go2rtc are still on Nomad, and the pod reaches them through the
 # forwarder, which answers on the pod's loopback. maramon's settings are therefore `localhost`:
-# MQTT_HOST below, and the go2rtc host inside STREAM_URL, which vault.yaml rewrites from the
-# secret the Nomad copy still reads (go2rtc.virtual.home) so the two can run at once.
+# MQTT_HOST below, and the go2rtc host inside STREAM_URL, so the two can run at once.
 #
 # Mirrors the Nomad job otherwise: one replica (one pod, as on Nomad), every capability
 # dropped, the same user. It is stricter: a read-only root filesystem.
@@ -99,6 +98,10 @@ spec:
             # filesystem is read-only, so both go to the scratch volume.
             - { name: HOME, value: /tmp }
             - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+            - {
+                name: STREAM_URL,
+                value: "http://localhost:1984/stream.html?src=nursery",
+              }
           # HUCKLEBERRY_EMAIL, HUCKLEBERRY_PASSWORD, MQTT_PASSWORD and STREAM_URL, from Vault
           # (vault.yaml).
           envFrom:
