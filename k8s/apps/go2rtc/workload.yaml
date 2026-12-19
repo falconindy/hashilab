@@ -21,10 +21,10 @@
 #   - WebRTC media goes from a browser straight to go2rtc (maramon's player is WebRTC-only on
 #     purpose), so the address in go2rtc's answer has to be one a phone can reach. That is the
 #     nodes: the NodePort Service `go2rtc-webrtc` listens on 30555 (TCP and UDP) on every node and
-#     maps to the pod's 8555, and vault.yaml advertises all three nodes as candidates on that port.
-#     `externalTrafficPolicy: Local` means only the node the pod is on answers (the browser's
-#     connectivity checks drop the other two), which is where the Nomad job's static port was, and
-#     it keeps the client's own address for the policy.
+#     maps to the pod's 8555, and go2rtc advertises the node the pod is on (HOST_IP, below) on that
+#     port, where the Nomad job advertised its node and static port. `externalTrafficPolicy: Local`
+#     keeps the client's own address for the policy, and a pod that moves to another node
+#     advertises that node when it starts.
 # The advertised port (30555) is not the listen port (8555); the browser only ever uses the first.
 #
 # THE GPU. As jellyfin and immich: the device plugin hands /dev/dri to the pod for `gpu.intel.com/i915`,
@@ -79,6 +79,11 @@ spec:
           image: alexxit/go2rtc:1.10.0@sha256:1908d097d1747e52abc5d17b337869d8bc7c3929938b7d26606550b23287752f
           env:
             - { name: TZ, value: America/New_York }
+            # The node this pod is on: the one address go2rtc advertises for WebRTC (the config
+            # in vault.yaml says `${HOST_IP}:30555`, which go2rtc expands from its environment).
+            - name: HOST_IP
+              valueFrom:
+                fieldRef: { fieldPath: status.hostIP }
           ports:
             - { name: api, containerPort: 1984 }
             - { name: rtsp, containerPort: 8554 }

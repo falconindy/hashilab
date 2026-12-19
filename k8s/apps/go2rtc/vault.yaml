@@ -6,9 +6,10 @@
 # changes in tofu.
 #
 # The secret IS the config file, as for rtl433: the cameras' credentials are inside the stream
-# URLs. It is the Nomad template with one change, the WebRTC candidates: the three nodes on the
-# NodePort of the `go2rtc-webrtc` Service (workload.yaml), where the job advertised its own node's
-# address and the static port. Only the node that hosts the pod answers; the browser discards the rest.
+# URLs. It is the Nomad template with one change, the WebRTC candidate: the pod's own node on the
+# NodePort of the `go2rtc-webrtc` Service (workload.yaml), where the job advertised its node's
+# address and the static port. `${HOST_IP}` is go2rtc's own expansion of an environment variable
+# (the downward API sets it), not this operator's, which passes it through untouched.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -75,9 +76,7 @@ spec:
               ice_servers: []
 
               candidates:
-                - 10.0.100.100:30555
-                - 10.0.100.101:30555
-                - 10.0.100.102:30555
+                - ${HOST_IP}:30555
 
               filters:
                 networks: [udp4]
