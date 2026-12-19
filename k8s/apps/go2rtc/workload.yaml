@@ -9,27 +9,33 @@
 #   - adds route.yaml for go2rtc.service.home / go2rtc.i.falconindy.com, in the SAME commit that
 #     deletes platform/front-door/routes/go2rtc.yaml (bin/k8s-lint fails on two routes per host);
 #   - repoints the consumers (Home Assistant and maramon: `go2rtc.go2rtc.svc:1984`, and Home
-#     Assistant's camera `go2rtc_service_home`, which reads rtsp://go2rtc.service.home:8554) and
-#     gives them egress rules for it, and drops the 8554-on-the-nodes rule from Home Assistant's
-#     policy;
-#   - repoints the name `go2rtc.service.home` for RTSP at the address below (DNS, not Traefik:
-#     Consul answers it with the Nomad node today).
+#     Assistant's camera `go2rtc_service_home`, which reads rtsp://go2rtc.service.home:8554, becomes
+#     rtsp://go2rtc.go2rtc.svc:8554/nursery) and gives them egress rules for it, and drops the
+#     8554-on-the-nodes rule from Home Assistant's policy;
 #
 # THE NETWORK. The Nomad job published RTSP (8554) and WebRTC (8555) as static host ports on
 # whichever node it ran, which in a pod needs hostPort or hostNetwork, and Pod Security forbids both
-# below `privileged`. Instead the Service `go2rtc-lan` takes a MetalLB address, 10.0.100.202
-# (platform/metallb/pool.yaml), with `externalTrafficPolicy: Local`, so the address follows the pod
-# and a client's real address reaches it (the policy admits only the trusted LANs). That address is
-# also the one WebRTC advertises as its single candidate (go2rtc.yaml in vault.yaml), as the node's
-# address was. The HTTP API (1984) stays on the ClusterIP Service `go2rtc`.
+# below `privileged`. Nothing needs a new address either:
+#   - RTSP and the HTTP API are the ClusterIP Service `go2rtc` (1984, 8554). Their only consumers,
+#     Home Assistant and maramon, are pods;
+#   - WebRTC media goes from a browser straight to go2rtc (maramon's player is WebRTC-only on
+#     purpose), so the address in go2rtc's answer has to be one a phone can reach. That is the
+#     nodes: the NodePort Service `go2rtc-webrtc` listens on 30555 (TCP and UDP) on every node and
+#     maps to the pod's 8555, and vault.yaml advertises all three nodes as candidates on that port.
+#     `externalTrafficPolicy: Local` means only the node the pod is on answers (the browser's
+#     connectivity checks drop the other two), which is where the Nomad job's static port was, and
+#     it keeps the client's own address for the policy.
+# The advertised port (30555) is not the listen port (8555); the browser only ever uses the first.
 #
 # THE GPU. As jellyfin and immich: the device plugin hands /dev/dri to the pod for `gpu.intel.com/i915`,
 # no hostPath and no supplementalGroups, and the scheduler puts the pod on a node that has one (all
 # three do), which is what the job's `has_quicksync` constraint did.
 #
 # NOT YET VERIFIED, only verifiable once it runs: the read-only root filesystem (go2rtc and the
-# ffmpeg it starts may want another writable path than /tmp, which is an emptyDir here), and the
-# RTSP and WebRTC paths through the MetalLB address. The Nomad job ran with a writable root.
+# ffmpeg it starts may want another writable path than /tmp, which is an emptyDir here), and WebRTC
+# through the NodePort (that go2rtc 1.10.0 advertises a port other than its listen port, that UDP
+# on a NodePort is not stopped by the node firewall as TCP on Traefik's is not, and that the
+# policy sees the client's real address). The Nomad job ran with a writable root.
 #
 # The image is the Nomad job's (1.10.0), pinned by digest.
 apiVersion: v1
@@ -115,7 +121,8 @@ spec:
         - name: tmp
           emptyDir: { medium: Memory, sizeLimit: 64Mi }
 ---
-# The HTTP API and web UI: Home Assistant's and maramon's reads, and Traefik's route.
+# The HTTP API and web UI (Home Assistant's and maramon's reads, and Traefik's route), and the RTSP
+# restream (Home Assistant's generic camera). Pods only.
 apiVersion: v1
 kind: Service
 metadata:
@@ -126,24 +133,34 @@ spec:
     app: go2rtc
   ports:
     - { name: api, port: 1984, targetPort: api }
+    - { name: rtsp, port: 8554, targetPort: rtsp }
 ---
-# RTSP and WebRTC on the LAN, at a fixed address (see the header). TCP and UDP share a port number
-# on one Service, which MetalLB supports when the Service names its address.
+# WebRTC media, for browsers (see the header). One NodePort number for both protocols, which
+# Kubernetes allows. 30555 is in the default range (nothing in this repo changes it).
 apiVersion: v1
 kind: Service
 metadata:
-  name: go2rtc-lan
+  name: go2rtc-webrtc
   namespace: go2rtc
-  annotations:
-    metallb.io/loadBalancerIPs: 10.0.100.202
 spec:
-  type: LoadBalancer
-  # Keep the client's own address (the policy admits only the trusted LANs) and announce the
-  # address from the node the pod is on.
+  type: NodePort
+  # Keep the client's own address (the policy admits only the trusted LANs) and answer only on the
+  # node that has the pod.
   externalTrafficPolicy: Local
   selector:
     app: go2rtc
   ports:
-    - { name: rtsp, port: 8554, targetPort: rtsp, protocol: TCP }
-    - { name: webrtc-tcp, port: 8555, targetPort: webrtc-tcp, protocol: TCP }
-    - { name: webrtc-udp, port: 8555, targetPort: webrtc-udp, protocol: UDP }
+    - {
+        name: webrtc-tcp,
+        port: 8555,
+        targetPort: webrtc-tcp,
+        nodePort: 30555,
+        protocol: TCP,
+      }
+    - {
+        name: webrtc-udp,
+        port: 8555,
+        targetPort: webrtc-udp,
+        nodePort: 30555,
+        protocol: UDP,
+      }

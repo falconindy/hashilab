@@ -5,10 +5,11 @@
 #        (2) Home Assistant and maramon on 1984 (the API) and Home Assistant on 8554 (its generic
 #            camera reads the RTSP restream);
 #        (3) the trusted LANs (10.0.1.0/24 and 10.0.100.0/24, as the `internal-only` middleware;
-#            deliberately not 10.0.20.0/24, the local-only device VLAN) and the nodes, on 8554 and
-#            8555: RTSP and WebRTC viewers on Wi-Fi, and over Tailscale, whose subnet router is a
-#            node. The `go2rtc-lan` Service keeps the client's own address
-#            (`externalTrafficPolicy: Local`), so the source address is what is matched here.
+#            deliberately not 10.0.20.0/24, the local-only device VLAN) and the nodes, on 8555:
+#            WebRTC viewers on Wi-Fi, and over Tailscale, whose subnet router is a node. The
+#            `go2rtc-webrtc` NodePort keeps the client's own address
+#            (`externalTrafficPolicy: Local`), so the source address is what is matched here
+#            (not yet verified for a NodePort). Nothing but Home Assistant reads RTSP.
 #   out: the cameras, on the LAN and the device VLAN. Which ports is in the Vault secret, which
 #        this file does not read, so it is as wide as Home Assistant's: everything except the
 #        cluster's own addresses and the nodes. Narrow it to the cameras' RTSP ports once the
@@ -48,13 +49,11 @@ spec:
         - cidr: 10.0.100.0/24
       toPorts:
         - ports:
-            - { port: "8554", protocol: TCP }
             - { port: "8555", protocol: TCP }
             - { port: "8555", protocol: UDP }
     - fromEntities: [host, remote-node]
       toPorts:
         - ports:
-            - { port: "8554", protocol: TCP }
             - { port: "8555", protocol: TCP }
             - { port: "8555", protocol: UDP }
   egress:

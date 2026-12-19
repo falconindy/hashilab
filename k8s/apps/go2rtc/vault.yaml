@@ -6,8 +6,9 @@
 # changes in tofu.
 #
 # The secret IS the config file, as for rtl433: the cameras' credentials are inside the stream
-# URLs. It is the Nomad template with one change, the WebRTC candidate: the MetalLB address of the
-# `go2rtc-lan` Service (workload.yaml) where the job advertised its node's address.
+# URLs. It is the Nomad template with one change, the WebRTC candidates: the three nodes on the
+# NodePort of the `go2rtc-webrtc` Service (workload.yaml), where the job advertised its own node's
+# address and the static port. Only the node that hosts the pod answers; the browser discards the rest.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -66,7 +67,7 @@ spec:
             webrtc:
               listen: ":8555"
 
-              # LAN-only: viewers reach this address on Wi-Fi or over Tailscale (subnet
+              # LAN-only: viewers reach the nodes on Wi-Fi or over Tailscale (subnet
               # routes); nothing is published to the internet. Home Assistant's camera views
               # reach go2rtc through the Home Assistant Web Proxy integration (hass-web-proxy),
               # which relays them over HA's own connection. No STUN either: with a single fixed
@@ -74,7 +75,9 @@ spec:
               ice_servers: []
 
               candidates:
-                - 10.0.100.202:8555
+                - 10.0.100.100:30555
+                - 10.0.100.101:30555
+                - 10.0.100.102:30555
 
               filters:
                 networks: [udp4]
