@@ -1,6 +1,6 @@
 # rtl433 (decodes 433 MHz sensor transmissions from an RTL-SDR dongle and publishes them to
 # MQTT, where Home Assistant and maramon read them) on Kubernetes: a port of jobs/rtl433.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 3). It publishes to Mosquitto on k3s directly (`mosquitto.mosquitto.svc`,
+# (K3S_MIGRATION.md, Phase 3). It publishes to Mosquitto on k3s directly (`mosquitto.mosquitto.svc.cluster.local`,
 # in the config vault.yaml renders). Until the mosquitto cutover it went through a hub-bridge
 # forwarder sidecar, started first as a native sidecar so the first dial was never refused; with
 # the broker a Service there is nothing to wait for, and the image's dead-broker detection covers
