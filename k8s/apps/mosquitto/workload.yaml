@@ -39,7 +39,7 @@ metadata:
   name: mosquitto
   namespace: mosquitto
 spec:
-  replicas: 0
+  replicas: 1
   # One writer on the persistence database, ever: stop the old pod before starting the new one.
   strategy:
     type: Recreate
