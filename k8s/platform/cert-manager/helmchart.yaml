@@ -9,7 +9,7 @@ spec:
   repo: https://charts.jetstack.io
   chart: cert-manager
   # cert-manager 1.21 is tested on Kubernetes 1.33 to 1.36, which covers k3s here.
-  version: "v1.21.3"
+  version: "v1.22.0"
   targetNamespace: cert-manager
   createNamespace: true
   valuesContent: |-
