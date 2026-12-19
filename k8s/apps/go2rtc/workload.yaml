@@ -20,12 +20,14 @@
 #     Home Assistant and maramon, are pods;
 #   - WebRTC media goes from a browser straight to go2rtc (maramon's player is WebRTC-only on
 #     purpose), so the address in go2rtc's answer has to be one a phone can reach. That is the
-#     nodes: the NodePort Service `go2rtc-webrtc` listens on 30555 (TCP and UDP) on every node and
+#     nodes: the NodePort Service `go2rtc-webrtc` listens on 30555 (UDP) on every node and
 #     maps to the pod's 8555, and go2rtc advertises the node the pod is on (HOST_IP, below) on that
 #     port, where the Nomad job advertised its node and static port. `externalTrafficPolicy: Local`
 #     keeps the client's own address for the policy, and a pod that moves to another node
 #     advertises that node when it starts.
 # The advertised port (30555) is not the listen port (8555); the browser only ever uses the first.
+# UDP only: the config's `filters: networks: [udp4]` (carried over from the Nomad job) leaves go2rtc
+# with no TCP listener on 8555, though it still advertises a TCP candidate, which is refused.
 #
 # THE GPU. As jellyfin and immich: the device plugin hands /dev/dri to the pod for `gpu.intel.com/i915`,
 # no hostPath and no supplementalGroups, and the scheduler puts the pod on a node that has one (all
@@ -87,8 +89,7 @@ spec:
           ports:
             - { name: api, containerPort: 1984 }
             - { name: rtsp, containerPort: 8554 }
-            - { name: webrtc-tcp, containerPort: 8555, protocol: TCP }
-            - { name: webrtc-udp, containerPort: 8555, protocol: UDP }
+            - { name: webrtc, containerPort: 8555, protocol: UDP }
           readinessProbe:
             httpGet: { path: /, port: api }
             periodSeconds: 10
@@ -140,8 +141,8 @@ spec:
     - { name: api, port: 1984, targetPort: api }
     - { name: rtsp, port: 8554, targetPort: rtsp }
 ---
-# WebRTC media, for browsers (see the header). One NodePort number for both protocols, which
-# Kubernetes allows. 30555 is in the default range (nothing in this repo changes it).
+# WebRTC media, for browsers (see the header). 30555 is in the default NodePort range (nothing in
+# this repo changes it).
 apiVersion: v1
 kind: Service
 metadata:
@@ -156,16 +157,9 @@ spec:
     app: go2rtc
   ports:
     - {
-        name: webrtc-tcp,
+        name: webrtc,
         port: 8555,
-        targetPort: webrtc-tcp,
-        nodePort: 30555,
-        protocol: TCP,
-      }
-    - {
-        name: webrtc-udp,
-        port: 8555,
-        targetPort: webrtc-udp,
+        targetPort: webrtc,
         nodePort: 30555,
         protocol: UDP,
       }

@@ -49,12 +49,10 @@ spec:
         - cidr: 10.0.100.0/24
       toPorts:
         - ports:
-            - { port: "8555", protocol: TCP }
             - { port: "8555", protocol: UDP }
     - fromEntities: [host, remote-node]
       toPorts:
         - ports:
-            - { port: "8555", protocol: TCP }
             - { port: "8555", protocol: UDP }
   egress:
     - toCIDRSet:
