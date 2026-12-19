@@ -86,7 +86,7 @@ job "hub-bridge" {
       driver = "docker"
 
       config {
-        image = "haproxy:3.5.0-alpine"
+        image = "haproxy:3.5.1-alpine"
 
         cap_drop     = ["all"]
         security_opt = ["no-new-privileges=true"]
