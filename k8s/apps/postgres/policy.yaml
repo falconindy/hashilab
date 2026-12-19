@@ -1,0 +1,80 @@
+# Network policy for the shared database (K3S_MIGRATION.md, item 0.11; Phase 7). The namespace
+# carries `lab.home/network-policy: baseline`, so everything not allowed here is denied (which
+# leaves only DNS). CloudNativePG labels every instance `cnpg.io/cluster=postgres`.
+#
+#   in:  (1) the four consumers on 5432, each exactly its pod: teslamate, pocket-id, grafana and
+#            Home Assistant (the recorder). None of them is repointed yet: each one's own policy
+#            needs a matching egress rule first, which the cutover commit adds;
+#        (2) the other instances: streaming replication and base backups on 5432 and the status
+#            API on 8000;
+#        (3) the operator, on 5432 and 8000 (its own policy opens the other end);
+#        (4) Prometheus, on the exporter port 9187.
+#   out: the API server (the instance manager watches its own Cluster), the other instances, and
+#        the backup store on 9000 (the barman-cloud sidecar writes the WAL archive; RustFS's own
+#        policy admits any CloudNativePG cluster).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: postgres
+  namespace: postgres
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": teslamate
+            "k8s:app": teslamate
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": pocket-id
+            "k8s:app": pocket-id
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": grafana
+            "k8s:app": grafana
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant
+            "k8s:app": homeassistant
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:cnpg.io/cluster": postgres
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": cnpg-system
+            "k8s:app.kubernetes.io/name": cloudnative-pg
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9187", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:cnpg.io/cluster": postgres
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": rustfs
+      toPorts:
+        - ports:
+            - { port: "9000", protocol: TCP }
