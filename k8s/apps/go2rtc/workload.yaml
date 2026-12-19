@@ -1,0 +1,149 @@
+# go2rtc (camera streaming: RTSP restream, WebRTC, the HTTP API Home Assistant and maramon read) on
+# Kubernetes: a port of jobs/go2rtc.hcl (K3S_MIGRATION.md, Phase 7, hub 1).
+#
+# BUILT DARK, committed at `replicas: 0`. The Nomad job keeps serving, and the hub bridge keeps
+# reaching it through the mesh, until the cutover. go2rtc holds no state, so the move is not a
+# fenced handoff: start this beside the Nomad copy to rehearse (the cameras accept several RTSP
+# clients), then flip the consumers and stop the Nomad job. The cutover commit is separate and
+# does the rest:
+#   - adds route.yaml for go2rtc.service.home / go2rtc.i.falconindy.com, in the SAME commit that
+#     deletes platform/front-door/routes/go2rtc.yaml (bin/k8s-lint fails on two routes per host);
+#   - repoints the consumers (Home Assistant and maramon: `go2rtc.go2rtc.svc:1984`, and Home
+#     Assistant's camera `go2rtc_service_home`, which reads rtsp://go2rtc.service.home:8554) and
+#     gives them egress rules for it, and drops the 8554-on-the-nodes rule from Home Assistant's
+#     policy;
+#   - repoints the name `go2rtc.service.home` for RTSP at the address below (DNS, not Traefik:
+#     Consul answers it with the Nomad node today).
+#
+# THE NETWORK. The Nomad job published RTSP (8554) and WebRTC (8555) as static host ports on
+# whichever node it ran, which in a pod needs hostPort or hostNetwork, and Pod Security forbids both
+# below `privileged`. Instead the Service `go2rtc-lan` takes a MetalLB address, 10.0.100.202
+# (platform/metallb/pool.yaml), with `externalTrafficPolicy: Local`, so the address follows the pod
+# and a client's real address reaches it (the policy admits only the trusted LANs). That address is
+# also the one WebRTC advertises as its single candidate (go2rtc.yaml in vault.yaml), as the node's
+# address was. The HTTP API (1984) stays on the ClusterIP Service `go2rtc`.
+#
+# THE GPU. As jellyfin and immich: the device plugin hands /dev/dri to the pod for `gpu.intel.com/i915`,
+# no hostPath and no supplementalGroups, and the scheduler puts the pod on a node that has one (all
+# three do), which is what the job's `has_quicksync` constraint did.
+#
+# NOT YET VERIFIED, only verifiable once it runs: the read-only root filesystem (go2rtc and the
+# ffmpeg it starts may want another writable path than /tmp, which is an emptyDir here), and the
+# RTSP and WebRTC paths through the MetalLB address. The Nomad job ran with a writable root.
+#
+# The image is the Nomad job's (1.10.0), pinned by digest.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: go2rtc
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
+    lab.home/network-policy: baseline
+    # The image runs as root (as on Nomad, with every capability dropped); baseline allows that.
+    pod-security.kubernetes.io/enforce: baseline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go2rtc
+  namespace: go2rtc
+spec:
+  replicas: 0
+  # One instance: it owns the WebRTC address, and the old pod must be gone before the new one.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: go2rtc
+  template:
+    metadata:
+      labels:
+        app: go2rtc
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: go2rtc
+          image: alexxit/go2rtc:1.10.0@sha256:1908d097d1747e52abc5d17b337869d8bc7c3929938b7d26606550b23287752f
+          env:
+            - { name: TZ, value: America/New_York }
+          ports:
+            - { name: api, containerPort: 1984 }
+            - { name: rtsp, containerPort: 8554 }
+            - { name: webrtc-tcp, containerPort: 8555, protocol: TCP }
+            - { name: webrtc-udp, containerPort: 8555, protocol: UDP }
+          readinessProbe:
+            httpGet: { path: /, port: api }
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: { path: /, port: api }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 500m
+              memory: 256Mi
+            limits:
+              memory: 256Mi
+              gpu.intel.com/i915: 1
+          securityContext:
+            # Root with nothing but its own files, as on Nomad (`cap_drop = ["all"]`,
+            # no-new-privileges). The device plugin hands /dev/dri to the pod's own user.
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # The config is the secret (it carries the cameras' credentials): vault.yaml renders it.
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          secret:
+            secretName: go2rtc
+            items:
+              - { key: go2rtc.yaml, path: go2rtc.yaml }
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 64Mi }
+---
+# The HTTP API and web UI: Home Assistant's and maramon's reads, and Traefik's route.
+apiVersion: v1
+kind: Service
+metadata:
+  name: go2rtc
+  namespace: go2rtc
+spec:
+  selector:
+    app: go2rtc
+  ports:
+    - { name: api, port: 1984, targetPort: api }
+---
+# RTSP and WebRTC on the LAN, at a fixed address (see the header). TCP and UDP share a port number
+# on one Service, which MetalLB supports when the Service names its address.
+apiVersion: v1
+kind: Service
+metadata:
+  name: go2rtc-lan
+  namespace: go2rtc
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.100.202
+spec:
+  type: LoadBalancer
+  # Keep the client's own address (the policy admits only the trusted LANs) and announce the
+  # address from the node the pod is on.
+  externalTrafficPolicy: Local
+  selector:
+    app: go2rtc
+  ports:
+    - { name: rtsp, port: 8554, targetPort: rtsp, protocol: TCP }
+    - { name: webrtc-tcp, port: 8555, targetPort: webrtc-tcp, protocol: TCP }
+    - { name: webrtc-udp, port: 8555, targetPort: webrtc-udp, protocol: UDP }

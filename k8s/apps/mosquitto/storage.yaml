@@ -1,0 +1,23 @@
+# mosquitto's directory on the NAS share (k8s/README.md, "Storage"): the same one the Nomad job
+# mounts, so the handoff moves no data. `config` holds mosquitto.conf, the password file and the
+# ACL; `data` the persistence database (mosquitto.db). All owned by 1883:1883, the user the Nomad
+# job and this pod both run as. One volume, with a subPath for each mount.
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: mosquitto-data }
+spec:
+  capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: mosquitto, name: mosquitto-data }
+  hostPath: { path: /clusterdata/mosquitto, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: mosquitto-data, namespace: mosquitto }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: mosquitto-data
+  resources: { requests: { storage: 1Gi } }

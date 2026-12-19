@@ -1,0 +1,66 @@
+# Network policy for go2rtc (K3S_MIGRATION.md, item 0.11). Everything not allowed here is denied
+# by the namespace's `lab.home/network-policy: baseline` label (which leaves only DNS):
+#
+#   in:  (1) the k3s Traefik on 1984 (the web UI's route, added by the cutover commit);
+#        (2) Home Assistant and maramon on 1984 (the API) and Home Assistant on 8554 (its generic
+#            camera reads the RTSP restream);
+#        (3) the trusted LANs (10.0.1.0/24 and 10.0.100.0/24, as the `internal-only` middleware;
+#            deliberately not 10.0.20.0/24, the local-only device VLAN) and the nodes, on 8554 and
+#            8555: RTSP and WebRTC viewers on Wi-Fi, and over Tailscale, whose subnet router is a
+#            node. The `go2rtc-lan` Service keeps the client's own address
+#            (`externalTrafficPolicy: Local`), so the source address is what is matched here.
+#   out: the cameras, on the LAN and the device VLAN. Which ports is in the Vault secret, which
+#        this file does not read, so it is as wide as Home Assistant's: everything except the
+#        cluster's own addresses and the nodes. Narrow it to the cameras' RTSP ports once the
+#        window has shown them.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: go2rtc
+  namespace: go2rtc
+spec:
+  endpointSelector:
+    matchLabels:
+      app: go2rtc
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant
+            "k8s:app": homeassistant
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": maramon
+            "k8s:app": maramon
+      toPorts:
+        - ports:
+            - { port: "1984", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant
+            "k8s:app": homeassistant
+      toPorts:
+        - ports:
+            - { port: "8554", protocol: TCP }
+    - fromCIDRSet:
+        - cidr: 10.0.1.0/24
+        - cidr: 10.0.100.0/24
+      toPorts:
+        - ports:
+            - { port: "8554", protocol: TCP }
+            - { port: "8555", protocol: TCP }
+            - { port: "8555", protocol: UDP }
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "8554", protocol: TCP }
+            - { port: "8555", protocol: TCP }
+            - { port: "8555", protocol: UDP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.42.0.0/16
+            - 10.43.0.0/16
+            - 169.254.0.0/16

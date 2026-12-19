@@ -1,0 +1,40 @@
+# Network policy for mosquitto (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
+# denied by the namespace's `lab.home/network-policy: baseline` label (which leaves only DNS):
+#
+#   in:  the broker's five consumers, on 1883: Home Assistant, maramon, rtl433, teslamate and
+#        mqtt-explorer, each exactly its pod and that port. Passwords and ACLs (on the share) are
+#        the broker's own gate; this is who may try. Nothing on the LAN reaches it: under Nomad
+#        the broker was reachable only through the mesh, and that does not change.
+#   out: nothing. The broker only answers, and bridges to no other broker.
+#
+# Each consumer's own policy needs a matching egress rule to `mosquitto.mosquitto.svc` before it
+# is repointed (the cutover commit); until then they use the hub bridge and need nothing here.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mosquitto
+  namespace: mosquitto
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mosquitto
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant
+            "k8s:app": homeassistant
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": maramon
+            "k8s:app": maramon
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": rtl433
+            "k8s:app": rtl433
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": teslamate
+            "k8s:app": teslamate
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": mqtt-explorer
+            "k8s:app": mqtt-explorer
+      toPorts:
+        - ports:
+            - { port: "1883", protocol: TCP }

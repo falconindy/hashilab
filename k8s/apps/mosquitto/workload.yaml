@@ -1,0 +1,122 @@
+# mosquitto (the MQTT broker every home consumer talks to) on Kubernetes: a port of
+# jobs/mosquitto.hcl (K3S_MIGRATION.md, Phase 7, hub 2).
+#
+# BUILT DARK, committed at `replicas: 0`. The Nomad job keeps serving, and the hub bridge keeps
+# reaching it through the mesh, until the handoff. The handoff is the fenced move, since the broker's
+# state is one directory (the persistence database) that two writers would corrupt:
+#   bin/k8s-handoff to-k3s mosquitto mosquitto/mosquitto
+# and it is a few minutes in which every consumer (Home Assistant, maramon, rtl433, teslamate,
+# mqtt-explorer) is disconnected and reconnects on its own. The cutover commit then repoints each
+# consumer from its hub-bridge forwarder to `mosquitto.mosquitto.svc:1883`, with an egress rule for
+# it in each consumer's policy; this unit's policy already admits them.
+#
+# What carries over untouched, because it is the share's: mosquitto.conf, the password file and
+# the ACL (including the `probe` user the probes use), so every client keeps its credentials.
+# Nothing in this repo reads or renders them.
+#
+# Stricter than the job: Pod Security `restricted` (the job's user 1883 is not root, which is what
+# let it drop every capability), a read-only root filesystem (the only writes are the two
+# directories below), and a RuntimeDefault seccomp profile. The log directory the job mounted is
+# not: the config logs to stdout only, and the directory is empty.
+#
+# The job's Consul check ran `mosquitto_sub` against `$SYS/#` as the `probe` user; the probes
+# here run the same command (an exec, so no shell touches the `$`).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mosquitto
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mosquitto
+  namespace: mosquitto
+spec:
+  replicas: 0
+  # One writer on the persistence database, ever: stop the old pod before starting the new one.
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: mosquitto
+  template:
+    metadata:
+      labels:
+        app: mosquitto
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1883
+        runAsGroup: 1883
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mosquitto
+          image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+          ports:
+            - { name: mqtt, containerPort: 1883 }
+          readinessProbe:
+            exec:
+              command:
+                - /usr/bin/mosquitto_sub
+                - --host=localhost
+                - --port=1883
+                - --topic=$SYS/#
+                - --id=k8s_probe
+                - --username=probe
+                - --pw=probe
+                - -E
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            exec:
+              command:
+                - /usr/bin/mosquitto_sub
+                - --host=localhost
+                - --port=1883
+                - --topic=$SYS/#
+                - --id=k8s_probe
+                - --username=probe
+                - --pw=probe
+                - -E
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: data, mountPath: /mosquitto/config, subPath: config }
+            - { name: data, mountPath: /mosquitto/data, subPath: data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: mosquitto-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mosquitto
+  namespace: mosquitto
+spec:
+  selector:
+    app: mosquitto
+  ports:
+    - { name: mqtt, port: 1883, targetPort: mqtt }

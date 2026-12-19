@@ -1,0 +1,91 @@
+# go2rtc's configuration, from Vault (K3S_MIGRATION.md, Phase 7; k8s/README.md, "Secrets from
+# Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and the `template` that
+# rendered go2rtc.yaml: the pod's ServiceAccount logs in to the `jwt-k8s` method and may read
+# kv/default/<its namespace>, which is exactly the secret the Nomad job reads (kv/default/go2rtc:
+# nursery_connection, livingroom_connection, frontdoor_connection), so no secret moves and nothing
+# changes in tofu.
+#
+# The secret IS the config file, as for rtl433: the cameras' credentials are inside the stream
+# URLs. It is the Nomad template with one change, the WebRTC candidate: the MetalLB address of the
+# `go2rtc-lan` Service (workload.yaml) where the job advertised its node's address.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: go2rtc
+  namespace: go2rtc
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: go2rtc
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: go2rtc
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: go2rtc
+  namespace: go2rtc
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/go2rtc
+  refreshAfter: 60s
+  # The config is read once, at start, so a changed secret needs a new pod: the operator
+  # restarts the Deployment when the Secret changes.
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: go2rtc
+  destination:
+    create: true
+    name: go2rtc
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        go2rtc.yaml:
+          text: |
+            log:
+              level: info
+
+            api:
+              listen: ":1984"
+              origin: "*"
+
+            rtsp:
+              listen: ":8554"
+
+            webrtc:
+              listen: ":8555"
+
+              # LAN-only: viewers reach this address on Wi-Fi or over Tailscale (subnet
+              # routes); nothing is published to the internet. Home Assistant's camera views
+              # reach go2rtc through the Home Assistant Web Proxy integration (hass-web-proxy),
+              # which relays them over HA's own connection. No STUN either: with a single fixed
+              # candidate there is no per-session random UDP socket.
+              ice_servers: []
+
+              candidates:
+                - 10.0.100.202:8555
+
+              filters:
+                networks: [udp4]
+
+            streams:
+              nursery:
+                - rtsp://{{ get .Secrets "nursery_connection" }}/Preview_01_main
+                - ffmpeg:nursery#audio=opus#query=log_level=debug
+              livingroom:
+                - rtsp://{{ get .Secrets "livingroom_connection" }}/stream1
+                - ffmpeg:livingroom#audio=opus#query=log_level=debug
+              frontdoor:
+                - rtsp://{{ get .Secrets "frontdoor_connection" }}/Preview_01_main
+                - ffmpeg:frontdoor#audio=opus#query=log_level=debug
