@@ -77,7 +77,7 @@ spec:
         # rolls the pod. (Renovate does not track this image: its manager reads only jobs/*.hcl.)
         - name: forwarder
           restartPolicy: Always
-          image: haproxy:3.5.0-alpine
+          image: haproxy:3.5.1-alpine
           args:
             - -f
             - /usr/local/etc/haproxy/forwarder.cfg
