@@ -20,7 +20,8 @@
 # not: the config logs to stdout only, and the directory is empty.
 #
 # The job's Consul check ran `mosquitto_sub` against `$SYS/#` as the `probe` user; the probes
-# here run the same command (an exec, so no shell touches the `$`).
+# here run the same command (an exec, so no shell touches the `$`). Each option and its value are
+# separate arguments: `mosquitto_sub` rejects the `--host=localhost` form.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -68,12 +69,18 @@ spec:
             exec:
               command:
                 - /usr/bin/mosquitto_sub
-                - --host=localhost
-                - --port=1883
-                - --topic=$SYS/#
-                - --id=k8s_probe
-                - --username=probe
-                - --pw=probe
+                - --host
+                - localhost
+                - --port
+                - "1883"
+                - --topic
+                - $SYS/#
+                - --id
+                - k8s_probe
+                - --username
+                - probe
+                - --pw
+                - probe
                 - -E
             periodSeconds: 10
             timeoutSeconds: 2
@@ -81,12 +88,18 @@ spec:
             exec:
               command:
                 - /usr/bin/mosquitto_sub
-                - --host=localhost
-                - --port=1883
-                - --topic=$SYS/#
-                - --id=k8s_probe
-                - --username=probe
-                - --pw=probe
+                - --host
+                - localhost
+                - --port
+                - "1883"
+                - --topic
+                - $SYS/#
+                - --id
+                - k8s_probe
+                - --username
+                - probe
+                - --pw
+                - probe
                 - -E
             initialDelaySeconds: 10
             periodSeconds: 10
