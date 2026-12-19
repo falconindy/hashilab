@@ -85,7 +85,7 @@ spec:
         # The ordering removes the gap instead of relying on the retry.
         - name: hub-forwarder
           restartPolicy: Always
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          image: haproxy:3.5.1-alpine # the version jobs/hub-bridge.hcl runs
           args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
           # The listener is on the pod's loopback, which the kubelet's own network probe cannot
           # reach (it dials the pod address), so ask from inside: the image's busybox `nc`.

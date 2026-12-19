@@ -100,7 +100,7 @@ spec:
         # saved `localhost:1883` connections just work. Roll the pod when forwarder.cfg
         # changes; a ConfigMap edit alone is not picked up.
         - name: hub-forwarder
-          image: haproxy:3.5.0-alpine # the version jobs/hub-bridge.hcl runs
+          image: haproxy:3.5.1-alpine # the version jobs/hub-bridge.hcl runs
           args: ["-f", "/usr/local/etc/haproxy/haproxy.cfg"]
           resources:
             requests: { cpu: 10m, memory: 24Mi }
