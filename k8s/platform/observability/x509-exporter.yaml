@@ -148,7 +148,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: exporter
-          image: enix/x509-certificate-exporter:4.2.6
+          image: enix/x509-certificate-exporter:4.2.7
           args:
             - --watch-dir=/certs/trust
             - --listen-address=:9793
