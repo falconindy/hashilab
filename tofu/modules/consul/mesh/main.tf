@@ -53,12 +53,9 @@ locals {
       { name = "traefik", action = "allow" },
       { name = "*", action = "deny" },
     ]
-    "mosquitto" = [
+    "postgres" = [
       # hub-bridge: the transitional TLS front door for k3s pods (item 0.5); it is
       # a plain mesh consumer of each hub, so nothing about the hubs changes.
-      { name = "hub-bridge", action = "allow" },
-    ]
-    "postgres" = [
       { name = "hub-bridge", action = "allow" },
     ]
   }

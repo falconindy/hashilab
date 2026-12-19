@@ -4,7 +4,7 @@
 #
 # The bridge instances run on Nomad on the k3s nodes themselves, so the destination
 # is a node address, which Cilium classifies as `host` (this pod's own node) or
-# `remote-node` (another one). Only the three bridge ports are opened, not the nodes'
+# `remote-node` (another one). Only the bridge's port (Postgres) is opened, not the nodes'
 # other ports (the Nomad API, ssh, ...), which stay denied. Verified by
 # bin/k8s-netpol-check.
 #
@@ -20,5 +20,4 @@ spec:
     - toEntities: [host, remote-node]
       toPorts:
         - ports:
-            - { port: "18883", protocol: TCP } # mosquitto
             - { port: "15432", protocol: TCP } # postgres

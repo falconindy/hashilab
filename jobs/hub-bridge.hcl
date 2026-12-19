@@ -9,7 +9,7 @@ job "hub-bridge" {
   }
 
   ui {
-    description = "Transitional TLS front door that lets k3s pods reach the mosquitto and postgres hubs without joining the Consul mesh"
+    description = "Transitional TLS front door that lets k3s pods reach the postgres hub without joining the Consul mesh"
     link {
       label = "Upstream"
       url   = "https://www.haproxy.org"
@@ -26,18 +26,17 @@ job "hub-bridge" {
   # removing its intentions and Vault/Nomad roles (tofu).
   #
   # A pod on k3s cannot use the Consul mesh, so it cannot reach a hub directly.
-  # This job is an ordinary mesh CONSUMER of mosquitto and postgres (the
+  # This job is an ordinary mesh CONSUMER of postgres (the
   # intentions are in tofu), so nothing about the hubs or their existing consumers
   # changes, and the Home Assistant and maramon jobs are not touched. It re-exposes
   # each hub as a TLS listener on a static host port; a small forwarder next to the
   # pod (k8s/platform/hub-bridge) listens on the loopback port the app already uses and
   # speaks TLS to these ports, so apps keep their config unchanged.
   #
-  #   hub-bridge.service.home:18883  ->  mosquitto  (MQTT)
   #   hub-bridge.service.home:15432  ->  postgres   (PostgreSQL)
   #
-  # The hubs authenticate for themselves (mosquitto: password file and ACLs,
-  # postgres: passwords), so this layer is transport security plus an allow-list.
+  # The hub authenticates for itself (postgres: passwords), so this layer is transport
+  # security plus an allow-list.
   #
   # WHY THE ALLOW-LIST IS HERE and not in the host firewall: a bridge-mode job's
   # published ports are DNAT'd into the container and go through the forward hook,
@@ -74,7 +73,6 @@ job "hub-bridge" {
         servers = ["172.17.0.1"]
       }
 
-      port "mqtt" { static = 18883 }
       port "postgres" { static = 15432 }
 
       port "envoy_metrics" { to = 9102 }
@@ -132,7 +130,7 @@ job "hub-bridge" {
             option clitcpka
             option srvtcpka
             timeout connect 5s
-            # MQTT and database connections are long-lived; clients keep them alive.
+            # Database connections are long-lived; clients keep them alive.
             timeout client  24h
             timeout server  24h
 
@@ -142,11 +140,6 @@ job "hub-bridge" {
           # line in the defaults section. Frontends and backends are named apart
           # (fe_, be_) because HAProxy 3.3+ refuses a frontend and backend with the
           # same name.
-          frontend fe_mqtt
-            bind :18883 ssl crt /secrets/tls.pem
-            tcp-request connection reject unless { src 10.42.0.0/16 10.0.100.100 10.0.100.101 10.0.100.102 }
-            default_backend be_mosquitto
-
           frontend fe_postgres
             bind :15432 ssl crt /secrets/tls.pem
             tcp-request connection reject unless { src 10.42.0.0/16 10.0.100.100 10.0.100.101 10.0.100.102 }
@@ -161,9 +154,6 @@ job "hub-bridge" {
             monitor-uri /healthz
 
           # The Connect sidecar's local listeners (the upstreams below).
-          backend be_mosquitto
-            server hub 127.0.0.1:1883
-
           backend be_postgres
             server hub 127.0.0.1:5432
         EOF
@@ -190,11 +180,6 @@ job "hub-bridge" {
       connect {
         sidecar_service {
           proxy {
-            upstreams {
-              destination_name = "mosquitto"
-              local_bind_port  = 1883
-            }
-
             upstreams {
               destination_name = "postgres"
               local_bind_port  = 5432

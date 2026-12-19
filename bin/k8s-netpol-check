@@ -325,9 +325,7 @@ spec:
     - toEntities: [host, remote-node]
       toPorts:
         - ports:
-            - { port: "18883", protocol: TCP }
             - { port: "15432", protocol: TCP }
-            - { port: "11984", protocol: TCP }
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -344,10 +342,8 @@ expect reached "ingress from the named peer" "$out" peer "http://$server_ip/"
 expect blocked "ingress from another pod in the same peer namespace (label precision)" "$out" stranger "http://$server_ip/"
 expect reached "same-namespace pod (allow-same-namespace)" "$in" client "http://$server_ip/"
 for n in "${nodes[@]}"; do
-  expect reached "bridge port 18883 on $n" "$in" client "https://$n:18883/"
+  expect reached "bridge port 15432 on $n" "$in" client "https://$n:15432/"
 done
-expect reached "bridge port 15432" "$in" client "https://${nodes[0]}:15432/"
-expect reached "bridge port 11984" "$in" client "https://${nodes[0]}:11984/"
 expect blocked "a node's other ports (the Nomad API, :4646)" "$in" client "https://${nodes[0]}:4646/"
 expect blocked "ssh on a node (:22)" "$in" client "http://${nodes[0]}:22/"
 expect blocked "the LAN (the router)" "$in" client http://10.0.1.1/
