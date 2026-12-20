@@ -1,5 +1,5 @@
 # Network policy for the public edge (K3S_MIGRATION.md, Phase 4.5, item E4). The namespace carries
-# the default-deny baseline (edge.yaml), which already denies everything in both directions except
+# the default-deny baseline (workload.yaml), which already denies everything in both directions except
 # DNS to the cluster resolver. This adds the one thing the edge exists for and nothing else:
 #
 #   ingress: from outside the cluster (`world`: the internet through the router, and the LAN)

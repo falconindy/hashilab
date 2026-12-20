@@ -1,5 +1,5 @@
 # Network policy for the geo filter (K3S_MIGRATION.md, Phase 4.5, item E5). The namespace carries the
-# default-deny baseline (geofence.yaml), which denies everything in both directions except DNS.
+# default-deny baseline (workload.yaml), which denies everything in both directions except DNS.
 # This adds the two things the service is for and nothing else:
 #
 #   ingress: from the public edge's pods (namespace ingress-public, app ingress-public) on 8080, the

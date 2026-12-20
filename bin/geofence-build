@@ -4,10 +4,10 @@
 
 The tests run inside `docker build` (see geofence/Dockerfile), so an image that fails them is not
 built. The image is pushed to the private registry and referenced by DIGEST in
-k8s/platform/geofence/geofence.yaml (a tag is rebuilt in place; a digest is what runs).
+k8s/platform/geofence/workload.yaml (a tag is rebuilt in place; a digest is what runs).
 
     bin/geofence-build            build and push :latest and :<git short sha>, print the digest
-    bin/geofence-build --pin      also write the digest into k8s/platform/geofence/geofence.yaml
+    bin/geofence-build --pin      also write the digest into k8s/platform/geofence/workload.yaml
     bin/geofence-build --no-push  build and test only
 """
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "docker-registry.service.home:5000/geofence"
-MANIFEST = ROOT / "k8s/platform/geofence/geofence.yaml"
+MANIFEST = ROOT / "k8s/platform/geofence/workload.yaml"
 
 
 def run(*cmd, **kw):

@@ -12,13 +12,39 @@ replaces a Nomad job:
 - `apps/<name>/` has a Nomad job it replaces and moves over with `bin/k8s-handoff`.
   It lives in a `lab.home/network-policy: baseline` namespace and is committed at
   `replicas: 0` until its handoff, then at `replicas: 1` (git states what runs; see
-  "Stateful services"). Every app has the same files: `workload.yaml`
-  (Namespace, Deployment, Service), `policy.yaml` (its allow rules, applied BEFORE
-  the namespace carries the baseline label) and `route.yaml` (the Traefik route).
-  Add `pvc`/`secret` files beside them only if the app needs them.
+  "Stateful services").
 - `platform/<name>/` is everything the cluster runs for itself: charts (`helmchart.yaml`),
-  the network policy baseline, RBAC, observability, Headlamp. These live in namespaces the baseline leaves alone, and nothing hands
-  them off. A unit with one manifest names the file after the unit.
+  the network policy baseline, RBAC, observability, Headlamp. These live in namespaces the
+  baseline leaves alone, and nothing hands them off.
+
+**File names.** Lowercase, kebab-case, `.yaml`. A file is named for what is in it, not for
+the app, so the same name means the same thing in every directory:
+
+| File             | Holds                                                                                                                                  |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `workload.yaml`  | The Deployment, StatefulSet, DaemonSet or CronJob, with its Service and, if nothing else declares it, the Namespace and ServiceAccount |
+| `policy.yaml`    | The `CiliumNetworkPolicy` (applied BEFORE the namespace carries the baseline label)                                                    |
+| `route.yaml`     | The Traefik `IngressRoute`                                                                                                             |
+| `vault.yaml`     | The `VaultAuth` and `VaultStaticSecret`s that deliver the app's secrets                                                                |
+| `storage.yaml`   | The `PersistentVolume` and `PersistentVolumeClaim` pair                                                                                |
+| `config.yaml`    | A ConfigMap that is large enough not to sit inside `workload.yaml`                                                                     |
+| `namespace.yaml` | The Namespace, when the unit has no workload to put it beside                                                                          |
+
+Beyond those, name the file after what it holds (`database.yaml`, `rbac.yaml`,
+`certificate.yaml`, `helmchart.yaml`). Three more rules:
+
+- **One workload per directory is `workload.yaml`.** A directory with several workloads names
+  each file after its workload (`apps/media/` has `sonarr.yaml`, `radarr.yaml`, ...;
+  `platform/observability/` has `prometheus.yaml`, `vector.yaml`, ...), and the shared pieces
+  keep their role names.
+- **A platform unit with a single file names it after the unit** (`consul-snapshot.yaml`);
+  the moment it has a second file, that one becomes `workload.yaml`.
+- **Generated or upstream files keep their upstream names** (`flux/gotk-components.yaml`,
+  `flux/units.yaml`).
+
+`kustomization.yaml` is present only when a unit needs one (it generates a ConfigMap, uses a
+base such as `platform/home-ca`, or sets the namespace). Without one, Flux applies every file in the
+directory; with one, only what it lists, and `bin/k8s-lint` fails on a file it leaves out.
 
 A `HelmChart` object lives in `kube-system` wherever its directory is, so the
 namespace is never the key. Always `--dry-run=server` first. Files that need CRDs from

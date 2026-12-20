@@ -10,7 +10,7 @@
 # 2026-12-14. What staging showed before this was switched: the order, challenge and Secret work;
 # Traefik serves the certificate; and a re-issue reaches the edge about 5 seconds after
 # cert-manager writes the Secret, with the pod untouched (the Secret is projected into the routes'
-# directory; see edge.yaml). The admission policy in platform/cert-manager/certificate-policy.yaml
+# directory; see workload.yaml). The admission policy in platform/cert-manager/certificate-policy.yaml
 # was applied and refused the wrong names. The change was one line (issuerRef.name); cert-manager
 # re-issues into the same Secret and Traefik reloads it with no restart. To go back, change it back:
 # a staging certificate is served to nobody until the router forward moves (item E8).

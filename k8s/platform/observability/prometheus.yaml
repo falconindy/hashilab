@@ -1028,7 +1028,7 @@ data:
               severity: warning
             annotations:
               summary: "The public edge rejected its last configuration"
-              description: "The last reload of the routes ConfigMap (platform/ingress-public/edge.yaml) failed and no good one has followed: the edge is still serving the previous routes."
+              description: "The last reload of the routes ConfigMap (platform/ingress-public/workload.yaml) failed and no good one has followed: the edge is still serving the previous routes."
 
           # Per router, so one app failing is not hidden by the others. Only with some traffic, so a
           # single failed request at 3 a.m. does not page.
