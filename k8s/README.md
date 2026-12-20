@@ -23,7 +23,7 @@ the app, so the same name means the same thing in every directory:
 | File             | Holds                                                                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `workload.yaml`  | The Deployment, StatefulSet, DaemonSet or CronJob, with its Service and, if nothing else declares it, the Namespace and ServiceAccount |
-| `policy.yaml`    | The `CiliumNetworkPolicy` (applied BEFORE the namespace carries the baseline label)                                                    |
+| `policy.yaml`    | The `CiliumNetworkPolicy`                                                                                                              |
 | `route.yaml`     | The Traefik `IngressRoute`                                                                                                             |
 | `vault.yaml`     | The `VaultAuth` and `VaultStaticSecret`s that deliver the app's secrets                                                                |
 | `storage.yaml`   | The `PersistentVolume` and `PersistentVolumeClaim` pair                                                                                |

@@ -4,13 +4,11 @@
 # tofu/modules/vault/k8s-wi (the jwt-k8s auth method); apply that first or logins
 # fail.
 #
-# Before applying, create the CA Secret the shared connection verifies Vault with.
-# It is the public home CA chain, which every node already holds (the Secret must
-# carry it as `ca.crt`):
+# The CA Secret the shared connection verifies Vault with is created by hand, once, and is
+# not in git. It is the public home CA chain, which every node already holds (the Secret
+# must carry it as `ca.crt`):
 #   ssh nomad0.node.home 'k3s kubectl create namespace vault-secrets-operator-system'
 #   ssh nomad0.node.home 'k3s kubectl -n vault-secrets-operator-system create secret generic vault-home-ca --from-file=ca.crt=/etc/ssl/certs/home.pem'
-# Then:
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/vault-secrets-operator/helmchart.yaml
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

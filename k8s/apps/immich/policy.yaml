@@ -1,6 +1,6 @@
 # Network policy for immich (K3S_MIGRATION.md, Phase 5). The namespace carries
 # `lab.home/network-policy: baseline`, so everything not allowed here is denied (DNS is allowed by
-# the baseline). Applied BEFORE the namespace carries the baseline label.
+# the baseline).
 #
 # Two policies: the app pod, and the database pod (CloudNativePG labels instances
 # `cnpg.io/cluster=immich-db`). Each side names the other by exact labels and port.

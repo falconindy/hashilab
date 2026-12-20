@@ -11,10 +11,6 @@
 #   - one replica of each: they reconcile and serve gRPC, they are not in the data path, and a
 #     restart delays changes, not queries (k8s/README.md: redundancy follows Nomad).
 #   - the chart installs the CRDs as templates, so they upgrade with the chart.
-#
-# Apply (the namespace and policy first, then both charts):
-#   kubectl apply -f k8s/platform/cloudnative-pg/namespace.yaml -f k8s/platform/cloudnative-pg/policy.yaml
-#   kubectl apply -f k8s/platform/cloudnative-pg/helmchart.yaml
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

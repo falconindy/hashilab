@@ -5,9 +5,6 @@
 #   out: DNS; Prometheus (9090) and VictoriaLogs (9428) in the observability namespace, which are
 #        the datasources; and the internet on 443 only: pocket-id (id.falconindy.com, single sign-on)
 #        and the plugin download; and the database's pods on 5432 (the TeslaMate datasource).
-#
-# Apply this BEFORE the namespace is labelled; `kubectl apply -k` is safe only because the Deployment
-# is at replicas 0 (no pod exists to be denied in the gap).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

@@ -16,8 +16,6 @@
 # its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
 # Traefik hop, no TLS and no Consul DNS in the path. (Until its move in Phase 4 this shipped to
 # the Nomad copy over HTTPS through the Nomad Traefik.)
-#
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/observability/vector.yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:

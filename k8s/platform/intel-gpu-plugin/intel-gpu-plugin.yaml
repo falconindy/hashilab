@@ -24,10 +24,8 @@
 #   - no `lab.home/network-policy` label: the opt-out baseline denies it all, and the plugin
 #     talks to the kubelet over a unix socket and needs no network.
 #
-# Apply, then check each node advertises the resource (an unset NODE is a node with no GPU):
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/intel-gpu-plugin/intel-gpu-plugin.yaml
-#   ssh nomad0.node.home k3s kubectl -n gpu-plugin rollout status ds/intel-gpu-plugin
-#   ssh nomad0.node.home k3s kubectl describe node nomad0.node.home | grep gpu.intel.com
+# Check each node advertises the resource (an unset NODE is a node with no GPU):
+#   kubectl describe node nomad0.node.home | grep gpu.intel.com
 apiVersion: v1
 kind: Namespace
 metadata:

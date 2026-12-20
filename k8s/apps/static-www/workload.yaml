@@ -12,9 +12,6 @@
 # Deliberately not Services or Deployments: their lists carry every pod template (images, arguments,
 # environment, volumes), and the page needs none of it (a tile's workload is named by convention or by
 # an annotation, and its health comes from Prometheus).
-#
-# Apply (k3s has no kubeconfig on the controller yet, so pipe it to a server):
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/apps/static-www/workload.yaml
 apiVersion: v1
 kind: Namespace
 metadata:

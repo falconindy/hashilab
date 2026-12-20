@@ -6,8 +6,6 @@
 # Bound by GROUP, never by username or address, so who is an admin is managed in
 # pocket-id and no personal identifier lives in this repo. `ssh nomad0 k3s kubectl`
 # (the node's own admin kubeconfig) remains as the way in if pocket-id is down.
-#
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/rbac/oidc-admins.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:

@@ -47,9 +47,7 @@
 # If a device is unplugged, its node advertises none of it and the pod that asks for one stays
 # Pending: rtl433 for the radio, zwave-js for the stick, nut for the UPS.
 #
-# Apply, then check nomad0 advertises the resource:
-#   kubectl apply -f k8s/platform/generic-device-plugin/generic-device-plugin.yaml
-#   kubectl -n device-plugin rollout status ds/generic-device-plugin
+# Check each node advertises its resource:
 #   kubectl describe node nomad0 | grep lab.home/rtl-sdr
 #   kubectl describe node nomad1 | grep lab.home/zwave-stick
 #   kubectl describe node nomad2 | grep lab.home/ups

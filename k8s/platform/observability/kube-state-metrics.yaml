@@ -5,8 +5,6 @@
 #
 # Scraped by the Nomad Prometheus through pod discovery (port 8080), like every other
 # k3s target, so no Service or ServiceMonitor is needed.
-#
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/observability/kube-state-metrics.yaml
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

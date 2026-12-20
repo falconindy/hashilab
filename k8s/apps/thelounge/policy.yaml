@@ -6,10 +6,6 @@
 #        configures, so ANY port, but only to PUBLIC addresses. The excluded ranges are
 #        the private, link-local and carrier-grade ones, so a compromised client cannot
 #        reach the LAN, the nodes, the cluster or other pods through this rule.
-#
-# Apply this BEFORE the namespace is labelled, so there is never a moment where the
-# baseline denies what has not been allowed yet:
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/apps/thelounge/policy.yaml
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

@@ -18,8 +18,6 @@
 # The two names share one challenge record (`_acme-challenge.falconindy.com`). A wildcard never
 # matches the apex, so both are listed. cert-manager renews at two thirds of the lifetime.
 #
-#   ssh nomad0.node.home k3s kubectl -n ingress-public get certificate falconindy-public
-#   ssh nomad0.node.home k3s kubectl -n ingress-public get secret falconindy-public
 #   echo | openssl s_client -connect 10.0.100.201:8443 -servername falconindy.com 2>/dev/null \
 #     | openssl x509 -noout -issuer -subject -serial -enddate
 apiVersion: cert-manager.io/v1

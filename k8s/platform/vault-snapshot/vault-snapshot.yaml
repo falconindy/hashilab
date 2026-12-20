@@ -14,8 +14,7 @@
 # both exist. Retire the Nomad `vault` group once this has produced a good snapshot
 # on its own schedule.
 #
-# The tofu role must exist first. Apply, then run it once by hand to prove it:
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/vault-snapshot/vault-snapshot.yaml
+# The tofu role must exist first. To prove it, run it once by hand:
 #   ssh nomad0.node.home k3s kubectl -n vault-snapshot create job --from=cronjob/vault-snapshot manual-1
 #   ssh nomad0.node.home k3s kubectl -n vault-snapshot logs job/manual-1
 apiVersion: v1

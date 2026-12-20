@@ -17,8 +17,6 @@
 # Deluge's peer port (TCP 52520) is open to ONE peer: the public edge's pod (Phase 4.5, D2 and E8b),
 # whose TCP router carries the internet's inbound BitTorrent connections to it. Nothing else may
 # reach it, and nothing from the internet reaches it until the router forwards the port to the edge.
-#
-# Apply this BEFORE the Deployments start (nothing is allowed until it is).
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

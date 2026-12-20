@@ -7,8 +7,6 @@
 # They are forwarded to the same LAN resolvers DHCP hands to every client (the
 # Nomad CoreDNS on nomad0-2), so pods see exactly the names clients see, including
 # the per-service rewrites to Traefik. K3S_MIGRATION.md, Phase 0 item 0.4.
-#
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/coredns-custom/coredns-custom.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:

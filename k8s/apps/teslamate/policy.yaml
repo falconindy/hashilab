@@ -9,11 +9,6 @@
 #            Only PUBLIC addresses: the excluded ranges are the private, link-local and
 #            carrier-grade ones, so a compromised pod cannot reach the LAN, the nodes, the
 #            cluster or other pods through this rule.
-#
-# Apply this BEFORE the namespace is labelled, so there is never a moment where the
-# baseline denies what has not been allowed yet. `kubectl apply -k k8s/apps/teslamate`
-# creates everything in one go, which is safe here only because the Deployment is at
-# replicas 0 (no pod exists to be denied in the gap).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

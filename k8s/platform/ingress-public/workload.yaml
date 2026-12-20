@@ -31,7 +31,6 @@
 # certificate, mounted separately, reloads the same way is something staging has to prove before
 # production (K3S_MIGRATION.md, E2).
 #
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/ingress-public/workload.yaml
 #   curl --resolve x.falconindy.com:8443:10.0.100.201 -k https://x.falconindy.com:8443/   # a 404
 apiVersion: v1
 kind: Namespace

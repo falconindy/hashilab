@@ -20,8 +20,7 @@
 # Runs at 03:27, after the Vault one (03:12) and the Nomad job (02:42). Retire the Nomad
 # `consul` group once this has produced a good snapshot on its own schedule.
 #
-# The tofu role must exist first (tofu apply). Then apply, and run it once by hand:
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/consul-snapshot/consul-snapshot.yaml
+# The tofu role must exist first (tofu apply). To prove it, run it once by hand:
 #   ssh nomad0.node.home k3s kubectl -n consul-snapshot create job --from=cronjob/consul-snapshot manual-1
 #   ssh nomad0.node.home k3s kubectl -n consul-snapshot logs job/manual-1 -c snapshot
 apiVersion: v1

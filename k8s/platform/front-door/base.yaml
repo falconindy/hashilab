@@ -13,9 +13,6 @@
 #
 # Not here: the two Traefik dashboards (their routers have hard-coded hosts, so they keep
 # only their old names) and services already on k3s.
-#
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/front-door/base.yaml
-#   for f in k8s/platform/front-door/routes/*.yaml; do ssh nomad0.node.home k3s kubectl apply -f - < $f; done
 apiVersion: v1
 kind: Namespace
 metadata:

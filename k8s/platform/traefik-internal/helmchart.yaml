@@ -2,16 +2,6 @@
 # touches DNS or the existing proxy; it is reachable only on this node's
 # NodePorts (30080/30443) until we deliberately move a hostname over.
 #
-# Apply in this order (the chart ships the CRDs the other files need):
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/helmchart.yaml
-#   ssh nomad0.node.home k3s kubectl -n traefik rollout status deploy/traefik-internal
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/config.yaml
-#   (the tofu role k8s-traefik-certs must exist first; see certificate.yaml)
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/certificate.yaml
-#   ssh nomad0.node.home k3s kubectl -n traefik get secret service-home-wildcard
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/tls.yaml
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/apps/static-www/route.yaml
-#
 # Test without changing DNS. The certificate is the real *.service.home one from
 # Vault, so verify it properly (no -k) against the home CA. With strict SNI there
 # is no fallback cert, so only names under *.service.home are answered:

@@ -13,9 +13,6 @@
 # Needs: the token (cert-manager/cloudflare-token.yaml) and the issuers
 # (cert-manager/issuers.yaml). The Secret must be in the `traefik` namespace, where the
 # TLSStore looks for it.
-#
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/traefik-internal/i-wildcard.yaml
-#   ssh nomad0.node.home k3s kubectl -n traefik get certificate i-falconindy-wildcard
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:

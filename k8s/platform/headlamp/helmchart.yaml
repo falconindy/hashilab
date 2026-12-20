@@ -20,14 +20,6 @@
 # URI is registered, or sign-in breaks until it is.
 # The API server accepts one client id, so Headlamp reuses that client rather than
 # getting its own; being public (PKCE), there is no client secret anywhere.
-#
-# Apply in this order (the namespace carries the default-deny label from the start;
-# it is empty, so there is nothing to break, and the policy then opens what Headlamp
-# needs before the chart's pod exists):
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/headlamp/namespace.yaml
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/headlamp/policy.yaml
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/headlamp/helmchart.yaml
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/headlamp/route.yaml
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

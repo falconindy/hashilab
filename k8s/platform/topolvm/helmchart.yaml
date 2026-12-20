@@ -20,9 +20,7 @@
 #   - no webhook and no scheduler extension (the chart's defaults), so no certificates.
 #   - `spare-gb: 10` leaves 10 GB of the group unallocatable, a margin for LVM itself.
 #
-# The chart pins its images by digest. Apply (the namespace and policy first):
-#   kubectl apply -f k8s/platform/topolvm/namespace.yaml -f k8s/platform/topolvm/policy.yaml
-#   kubectl apply -f k8s/platform/topolvm/helmchart.yaml
+# The chart pins its images by digest.
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

@@ -5,11 +5,6 @@
 #   out: mosquitto's pod on 1883, and nothing else. That is the point: the app holds broker
 #        credentials and is a general MQTT client, so it must not be able to reach anything
 #        but the broker.
-#
-# Apply this BEFORE the namespace is labelled, so there is never a moment where the
-# baseline denies what has not been allowed yet. `kubectl apply -k k8s/apps/mqtt-explorer`
-# creates everything in one go, which is safe here only because the Deployment is at
-# replicas 0 (no pod exists to be denied in the gap).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

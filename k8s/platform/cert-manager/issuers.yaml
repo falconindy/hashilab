@@ -12,9 +12,6 @@
 # not needed. Add one here if you do want them.
 #
 # The cluster resource namespace is `cert-manager`, which is where the token Secret is.
-#
-#   ssh nomad0.node.home k3s kubectl apply -f - < k8s/platform/cert-manager/issuers.yaml
-#   ssh nomad0.node.home k3s kubectl get clusterissuer     # READY should be True
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
