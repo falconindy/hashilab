@@ -84,7 +84,7 @@ spec:
             - { name: MQTT_HOME_ASSISTANT_DISCOVERY, value: "true" }
             - {
                 name: MQTT_HOME_ASSISTANT_DISCOVERY_URL,
-                value: "https://teslamate.service.home",
+                value: "https://teslamate.i.falconindy.com",
               }
           # ENCRYPTION_KEY, DATABASE_PASS and MQTT_PASSWORD, delivered by the Vault Secrets
           # Operator from the secret the Nomad job read (vault.yaml).

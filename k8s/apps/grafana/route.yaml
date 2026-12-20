@@ -1,11 +1,7 @@
 # Route for grafana on the internal Traefik: what the `traefik.enable=true` tag on the Nomad job's
-# service did, so the old host is grafana.service.home (Grafana's own address, its root URL, is the
-# `.i` name below). That name is flipped to this Traefik
-# (`dns/flip/grafana`) at the cutover.
-#
-# `grafana.i.falconindy.com` needs no flip: it arrives through the static wildcard and the front door,
-# and replaces the front-door pass-through to the Nomad Traefik, deleted in the same commit so no host
-# has two claimants (bin/k8s-lint).
+# service did. `grafana.i.falconindy.com` (Grafana's own address, its root URL) arrives through the
+# static wildcard and the front door, and replaced the front-door pass-through to the Nomad Traefik,
+# deleted in the same commit so no host has two claimants (bin/k8s-lint). The old name, grafana.service.home, was retired once nothing had asked for it for days.
 #
 # The access gate is the entrypoint's `internal-only` allow-list, which applies to every route on this
 # Traefik (platform/traefik-internal/helmchart.yaml).
@@ -20,7 +16,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`grafana.service.home`) || Host(`grafana.i.falconindy.com`)
+    - match: Host(`grafana.i.falconindy.com`)
       kind: Rule
       services:
         - name: grafana

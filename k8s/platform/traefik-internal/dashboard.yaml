@@ -1,4 +1,4 @@
-# The k3s Traefik's own dashboard, at https://traefik-k3s.service.home/dashboard/ (the
+# The k3s Traefik's own dashboard, at https://traefik-k3s.i.falconindy.com/dashboard/ (the
 # trailing slash matters). The chart enables the dashboard (`api.dashboard: true`) but,
 # with `api.insecure: false`, Traefik serves it only through a route to `api@internal`,
 # which is this IngressRoute: the same shape as the `api-dashboard` router in
@@ -8,9 +8,6 @@
 # Access control is the entrypoint's `internal-only` middleware (helmchart.yaml,
 # config.yaml): LAN clients only, never the 10.0.20.0/24 device VLAN. Nothing here adds
 # or relaxes it.
-#
-# Flip the name so LAN clients are sent to this Traefik instead of the Nomad one:
-#   consul kv put dns/flip/traefik-k3s "dashboard of the k3s Traefik"   # via bin/supercow
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -24,7 +21,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: (Host(`traefik-k3s.service.home`) || Host(`traefik-k3s.i.falconindy.com`)) && (PathPrefix(`/dashboard`) || PathPrefix(`/api`))
+    - match: Host(`traefik-k3s.i.falconindy.com`) && (PathPrefix(`/dashboard`) || PathPrefix(`/api`))
       kind: Rule
       services:
         - name: api@internal

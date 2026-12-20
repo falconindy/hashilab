@@ -1,7 +1,6 @@
 # Route for esphome on the internal Traefik: what the `traefik.enable=true` tag on the Nomad
-# job's service did, so the old host is esphome.service.home. That name is flipped to this
-# Traefik (`dns/flip/esphome`); the new name, esphome.i.falconindy.com, reaches it through the
-# static wildcard and the front door (K3S_MIGRATION.md, section 11.3), with no flip at all.
+# job's service did. esphome.i.falconindy.com reaches it through the static wildcard and the
+# front door (K3S_MIGRATION.md, section 11.3). The old name, esphome.service.home, was retired once nothing had asked for it for days.
 #
 # Applied by hand in the cutover window, not by a kustomization: it goes in the same step that
 # deletes the front-door pass-through for this name, so two routes never claim one host
@@ -19,7 +18,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`esphome.service.home`) || Host(`esphome.i.falconindy.com`)
+    - match: Host(`esphome.i.falconindy.com`)
       kind: Rule
       services:
         - name: esphome

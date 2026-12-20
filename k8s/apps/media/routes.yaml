@@ -1,16 +1,12 @@
 # Routes for the media clique on the internal Traefik (what the `traefik.enable=true` tags on the
 # Nomad jobs' services do). Applied in the cutover window, with the Deployments.
 #
-# Each app answers to its old name, <app>.service.home, and its new one, <app>.i.falconindy.com.
-# Until the cutover the new names reached the Nomad copies through pass-through routes in
-# platform/front-door/routes/; those five files were deleted in the same commit that put the
-# names here, because two routes for one host on one Traefik conflict (bin/k8s-lint fails on
-# that).
-#
-# Jellyfin answers plain HTTP as well, as the Nomad router did (`entrypoints=https,http`), for the
-# TVs that do not carry the home CA. A Traefik router with `tls` only matches TLS, so that is a
-# second route, without `tls`, on the `web` entrypoint, and only for the old name: the new names
-# have a public certificate, so those TVs have no need of plain HTTP there.
+# Each app answers to <app>.i.falconindy.com. Until the cutover the names reached the Nomad
+# copies through pass-through routes in platform/front-door/routes/; those five files were deleted
+# in the same commit that put the names here, because two routes for one host on one Traefik
+# conflict (bin/k8s-lint fails on that). The old <app>.service.home names were retired once nothing
+# had asked for them for days. There is no plain-HTTP route for Jellyfin's TVs any more: the `web`
+# entrypoint redirects every plain request to HTTPS before a route is matched.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -22,7 +18,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`jackett.service.home`) || Host(`jackett.i.falconindy.com`)
+    - match: Host(`jackett.i.falconindy.com`)
       kind: Rule
       services:
         - name: jackett
@@ -58,27 +54,12 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`jellyfin.service.home`) || Host(`jellyfin.i.falconindy.com`)
+    - match: Host(`jellyfin.i.falconindy.com`)
       kind: Rule
       services:
         - name: jellyfin
           port: 80
   tls: {}
----
-apiVersion: traefik.io/v1alpha1
-kind: IngressRoute
-metadata:
-  name: jellyfin-http
-  namespace: media
-spec:
-  entryPoints:
-    - web
-  routes:
-    - match: Host(`jellyfin.service.home`)
-      kind: Rule
-      services:
-        - name: jellyfin
-          port: 80
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
@@ -109,7 +90,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`radarr.service.home`) || Host(`radarr.i.falconindy.com`)
+    - match: Host(`radarr.i.falconindy.com`)
       kind: Rule
       services:
         - name: radarr

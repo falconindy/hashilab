@@ -11,7 +11,7 @@
 # dropped and no privilege escalation, /clusterdata/thelounge at /var/opt/thelounge.
 #
 # The Consul service is named `irc` (not thelounge), so the Service here is `irc` too:
-# that keeps the hostname irc.service.home (a `dns/flip/irc` key) and the dashboard tile (the route's
+# that keeps the hostname irc.i.falconindy.com and the dashboard tile (the route's
 # `lab.home/dashboard` annotation, workload `thelounge`). See k8s/README.md, "Showing a k3s service on the
 # dashboard".
 apiVersion: v1
