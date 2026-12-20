@@ -80,10 +80,7 @@ spec:
             streams:
               nursery:
                 - rtsp://{{ get .Secrets "nursery_connection" }}/Preview_01_main
-                - ffmpeg:nursery#audio=opus#query=log_level=debug
               livingroom:
                 - rtsp://{{ get .Secrets "livingroom_connection" }}/stream1
-                - ffmpeg:livingroom#audio=opus#query=log_level=debug
               frontdoor:
                 - rtsp://{{ get .Secrets "frontdoor_connection" }}/Preview_01_main
-                - ffmpeg:frontdoor#audio=opus#query=log_level=debug
