@@ -60,7 +60,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: go2rtc
-          image: alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81
+          image: alexxit/go2rtc:1.11.0-slim@sha256:ece8ebaebec1b4817ee56a0235736ad0ed748ba694454939f2f503d89ca1235a
           env:
             - { name: TZ, value: America/New_York }
             # The node this pod is on: the one address go2rtc advertises for WebRTC (the config
