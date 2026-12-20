@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Keep the CRDs of Helm charts current.
+
+Helm installs the files in a chart's crds/ directory once and never upgrades them, so after a
+chart bump the live CRDs silently trail the chart. This script finds the charts the cluster runs
+(the k3s HelmChart objects), compares each pinned chart version's crds/ with the live CRDs, and
+applies them on request.
+
+  bin/helm-crds                     table: pinned and latest chart version, CRD count, drift
+  bin/helm-crds diff NAME           the drift of one chart, as a diff
+  bin/helm-crds update NAME...      dry run: what applying the pinned version would change
+  bin/helm-crds update --all        the same for every chart that has drift
+  bin/helm-crds update NAME --apply apply it (server-side, taking over fields from `helm`)
+
+`update` uses the pinned chart version, which is what the cluster runs. --version V or --latest
+use another one (a CRD newer than the controller is rarely what you want).
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_KUBECONFIG = ROOT / "k8s" / "kubeconfig.yaml"
+
+
+def run(cmd, check=True):
+    proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    if check and proc.returncode:
+        sys.exit(f"FATAL: {' '.join(cmd)}\n{proc.stderr.strip()}")
+    return proc
+
+
+def helmcharts():
+    out = run(
+        ["kubectl", "get", "helmcharts.helm.cattle.io", "-A", "-o", "json"]
+    ).stdout
+    charts = {}
+    for item in json.loads(out)["items"]:
+        spec = item["spec"]
+        charts[item["metadata"]["name"]] = {
+            "name": item["metadata"]["name"],
+            "repo": spec.get("repo"),
+            "chart": spec["chart"],
+            "version": spec.get("version"),
+            "skip": bool(spec.get("skipCRDs")),
+        }
+    return charts
+
+
+def helm_args(c):
+    """The arguments that name a chart: a repo URL plus chart name, or an OCI reference."""
+    if c["repo"]:
+        return [c["chart"], "--repo", c["repo"]]
+    return [c["chart"]]
+
+
+def latest_version(c):
+    out = run(["helm", "show", "chart", *helm_args(c)]).stdout
+    match = re.search(r"^version:\s*(\S+)", out, re.MULTILINE)
+    return match.group(1) if match else "?"
+
+
+def fetch_crds(c, version, dest):
+    """Pull the chart at `version` and return its crds/ directory, or None if it has none."""
+    dest.mkdir(parents=True, exist_ok=True)
+    cmd = ["helm", "pull", *helm_args(c), "--untar", "--untardir", str(dest)]
+    if version:
+        cmd += ["--version", version]
+    run(cmd)
+    crds = dest / c["chart"].rsplit("/", 1)[-1] / "crds"
+    if crds.is_dir() and any(crds.glob("*.y*ml")):
+        return crds
+    return None
+
+
+def diff(crds):
+    """Return (drifted CRD names, full diff text) of a crds/ directory against the cluster."""
+    proc = run(
+        ["kubectl", "diff", "--server-side", "--force-conflicts", "-f", str(crds)],
+        check=False,
+    )
+    if proc.returncode > 1:
+        sys.exit(f"FATAL: kubectl diff {crds}\n{proc.stderr.strip()}")
+    names = re.findall(r"CustomResourceDefinition\.\.(\S+)", proc.stdout)
+    return sorted(set(names)), proc.stdout
+
+
+def count_crds(crds):
+    return sum(
+        len(re.findall(r"^kind: CustomResourceDefinition", f.read_text(), re.MULTILINE))
+        for f in crds.glob("*.y*ml")
+    )
+
+
+def inspect(c, tmp):
+    c = dict(c)
+    c["latest"] = latest_version(c)
+    c["crds"] = fetch_crds(c, c["version"], tmp / c["name"])
+    c["drift"], c["diff"] = diff(c["crds"]) if c["crds"] else ([], "")
+    return c
+
+
+def cmd_list(charts, tmp):
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        rows = list(pool.map(lambda c: inspect(c, tmp), charts.values()))
+    print(f"{'CHART':26}{'PINNED':12}{'LATEST':12}{'CRDS':>5}  DRIFT")
+    for r in sorted(rows, key=lambda r: r["name"]):
+        if r["crds"]:
+            n = count_crds(r["crds"])
+            drift = ", ".join(d.split(".")[0] for d in r["drift"]) or "none"
+        else:
+            n, drift = 0, "-"
+        stale = "" if r["version"] == r["latest"] else " *"
+        note = "  (skipCRDs)" if r["skip"] else ""
+        print(
+            f"{r['name']:26}{r['version'] or '?':12}{r['latest'] + stale:12}"
+            f"{n:>5}  {drift}{note}"
+        )
+    print("\n* a newer chart release exists")
+
+
+def pick(charts, name):
+    if name not in charts:
+        sys.exit(f"FATAL: no HelmChart {name!r}; have: {', '.join(sorted(charts))}")
+    return charts[name]
+
+
+def cmd_diff(charts, tmp, args):
+    r = inspect(pick(charts, args.name), tmp)
+    if not r["crds"]:
+        sys.exit(f"{args.name}: chart {r['version']} ships no crds/ directory")
+    print(r["diff"] or f"{args.name}: live CRDs match chart {r['version']}")
+
+
+def cmd_update(charts, tmp, args):
+    if bool(args.names) == args.all:
+        sys.exit("FATAL: name the charts to update, or pass --all (not both)")
+    targets = (
+        list(charts.values()) if args.all else [pick(charts, n) for n in args.names]
+    )
+    for c in targets:
+        version = c["version"]
+        if args.version:
+            version = args.version
+        elif args.latest:
+            version = latest_version(c)
+        crds = fetch_crds(c, version, tmp / c["name"])
+        if not crds:
+            if not args.all:
+                print(f"{c['name']}: chart {version} ships no crds/ directory")
+            continue
+        drift, text = diff(crds)
+        if not drift:
+            print(f"{c['name']}: live CRDs already match chart {version}")
+            continue
+        if version != c["version"]:
+            print(
+                f"WARNING: {c['name']}: applying {version}, the cluster runs {c['version']}",
+                file=sys.stderr,
+            )
+        print(f"{c['name']} @ {version}: {', '.join(drift)}")
+        if not args.apply:
+            print(text)
+            continue
+        run(["kubectl", "apply", "--server-side", "--force-conflicts", "-f", str(crds)])
+        print(f"{c['name']}: applied {len(drift)} CRD(s)")
+    if not args.apply:
+        print("dry run; pass --apply to change the cluster")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("list", help="the default")
+    d = sub.add_parser("diff")
+    d.add_argument("name")
+    u = sub.add_parser("update")
+    u.add_argument("names", nargs="*")
+    u.add_argument("--all", action="store_true")
+    u.add_argument("--apply", action="store_true")
+    v = u.add_mutually_exclusive_group()
+    v.add_argument("--version")
+    v.add_argument("--latest", action="store_true")
+    args = ap.parse_args()
+
+    os.environ.setdefault("KUBECONFIG", str(DEFAULT_KUBECONFIG))
+    charts = helmcharts()
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        if args.cmd == "diff":
+            cmd_diff(charts, tmp, args)
+        elif args.cmd == "update":
+            cmd_update(charts, tmp, args)
+        else:
+            cmd_list(charts, tmp)
+
+
+if __name__ == "__main__":
+    main()
