@@ -7,6 +7,13 @@
 k3s_cluster_cidr: 10.42.0.0/16
 k3s_service_cidr: 10.43.0.0/16
 
+# Cilium transparent encryption: WireGuard between the nodes for all pod traffic that
+# crosses them. Here, like the CIDRs, because two roles read it: the k3s role turns it on
+# in the Cilium chart and the firewall role must accept its UDP port (51871) from the
+# other nodes. Open the port first: a node that has a peer's key encrypts to it, and
+# drops the traffic if the handshake never arrives.
+k3s_cilium_wireguard: true
+
 # kubectl login through pocket-id (K3S_MIGRATION.md, item 0.10). Public values
 # only: the pocket-id client must be set to "Public Client" (PKCE), so no client secret exists here or
 # anywhere in the cluster. The API server only checks tokens against the issuer

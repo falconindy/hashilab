@@ -126,6 +126,9 @@ table inet hashilab {
     meta l4proto { tcp, udp } th dport 53 ip saddr {{ k3s_cluster_cidr }} meta mark & 0x0f00 == 0x0200 counter accept comment "cilium dns proxy (pod query)"
     meta l4proto { tcp, udp } th sport 53 ip saddr {{ k3s_cluster_cidr }} ip daddr {{ k3s_cluster_cidr }} meta mark & 0x0f00 == 0x0200 counter accept comment "cilium dns proxy (resolver answer)"
     udp dport 8472 ip saddr @k3s_v4 counter accept comment "cilium vxlan"
+{% if k3s_cilium_wireguard %}
+    udp dport 51871 ip saddr @k3s_v4 counter accept comment "cilium wireguard"
+{% endif %}
     tcp dport { 4240, 4244 } ip saddr @k3s_v4 counter accept comment "cilium health, hubble peers"
     # MetalLB's speakers agree which node announces each address over a memberlist
     # (hostNetwork pods, so they use the node addresses).

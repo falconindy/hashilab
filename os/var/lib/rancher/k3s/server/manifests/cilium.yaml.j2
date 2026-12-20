@@ -34,6 +34,14 @@ spec:
 
     bpf:
       masquerade: true
+{% if k3s_cilium_wireguard %}
+
+    # Pod traffic between nodes goes through a WireGuard tunnel (UDP 51871, opened in
+    # the firewall role). Same-node traffic and hostNetwork pods are not covered.
+    encryption:
+      enabled: true
+      type: wireguard
+{% endif %}
 
     operator:
       replicas: {{ [groups['k3s_servers'] | length, 2] | min }}
