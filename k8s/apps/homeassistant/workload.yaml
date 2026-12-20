@@ -10,9 +10,8 @@
 # THE HUBS. Postgres (the recorder) is the CloudNativePG cluster,
 # `postgres-rw.postgres.svc.cluster.local`, in the `recorder: db_url` (the `postgres_db_url` secret
 # on the share). MQTT: the entry's broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy
-# URL is `go2rtc.go2rtc.svc` (both set in the UI, since config entries live on the share). The Z-Wave
-# entry dials `ws://zwave-js.zwave-js.svc:3000` directly; NUT's entry says `localhost:3493`, which
-# the forwarder sidecar (forwarder.cfg) carries to the Service of nut.
+# URL is `go2rtc.go2rtc.svc` (all set in the UI, since config entries live on the share). The
+# Z-Wave entry dials `ws://zwave-js.zwave-js.svc:3000` and NUT's `nut.nut.svc:3493` directly.
 #
 # The proxy settings Home Assistant needs are in its own storage (.storage/http:
 # use_x_forwarded_for, trusted_proxies 10.42.0.0/16 and the node addresses), so Traefik, the edge
@@ -60,41 +59,6 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
-      initContainers:
-        # The forwarder (forwarder.cfg) as a NATIVE sidecar: the kubelet starts Home Assistant only
-        # once every loopback listener answers, so no integration's first dial is refused. It carries
-        # NUT (and Z-Wave on 3000, which the Z-Wave entry no longer uses). The ConfigMap name carries
-        # a content hash, so a change to forwarder.cfg rolls the pod. (Renovate does not track this
-        # image: its manager reads only jobs/*.hcl.)
-        - name: forwarder
-          restartPolicy: Always
-          image: haproxy:3.5.0-alpine
-          args:
-            - -f
-            - /usr/local/etc/haproxy/forwarder.cfg
-          startupProbe:
-            exec:
-              command:
-                - sh
-                - -c
-                - for p in 3000 3493; do nc -z 127.0.0.1 $p || exit 1; done
-            periodSeconds: 1
-            timeoutSeconds: 3
-            failureThreshold: 30
-          resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            runAsUser: 99 # the image's `haproxy` user
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - {
-                name: forwarder,
-                mountPath: /usr/local/etc/haproxy,
-                readOnly: true,
-              }
       containers:
         - name: homeassistant
           image: homeassistant/home-assistant:2026.12.2
@@ -138,8 +102,6 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim: { claimName: homeassistant-config }
-        - name: forwarder
-          configMap: { name: ha-forwarder }
 ---
 apiVersion: v1
 kind: Service

@@ -1,8 +1,8 @@
 # Network policy for zwave-js. Everything not allowed here is denied
 # by the namespace's `lab.home/network-policy: baseline` label:
 #
-#   in:  (1) Home Assistant's pod on 3000, the Z-Wave JS server: exactly that pod and port. Its
-#            forwarder (`forwarder.cfg` in homeassistant) carries Home Assistant's `localhost:3000` here.
+#   in:  (1) Home Assistant's pod on 3000, the Z-Wave JS server: exactly that pod and port (its
+#            `zwave_js` entry dials `ws://zwave-js.zwave-js.svc:3000`).
 #        (2) the k3s Traefik on 8091, the UI (its route).
 #   out: nothing. The stick is a device, the store is a volume, and MQTT is disabled in its
 #        settings. (The UI's own "check for updates" and firmware downloads would need the

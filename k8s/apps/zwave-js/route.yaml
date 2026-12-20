@@ -1,6 +1,5 @@
 # Route for the Z-Wave JS UI on the internal Traefik, at zwave-js.i.falconindy.com. Port 8091 is
-# the UI; the WebSocket server on 3000 is not routed (Home Assistant reaches it by its own pod,
-# through its forwarder).
+# the UI; the WebSocket server on 3000 is not routed (Home Assistant dials the Service directly).
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

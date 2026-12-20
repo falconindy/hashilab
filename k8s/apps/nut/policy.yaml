@@ -1,8 +1,8 @@
 # Network policy for nut. Everything not allowed here is denied by
 # the namespace's `lab.home/network-policy: baseline` label:
 #
-#   in:  Home Assistant's pod on 3493: exactly that pod and port (its forwarder's `forwarder.cfg`
-#        carries Home Assistant's `localhost:3493` here). NUT serves read-only monitoring to any
+#   in:  Home Assistant's pod on 3493: exactly that pod and port (its `nut` entry dials
+#        `nut.nut.svc:3493`). NUT serves read-only monitoring to any
 #        client that can connect, so who can connect is the whole control.
 #   out: nothing. The UPS is a device, and no notify command is configured.
 apiVersion: cilium.io/v2

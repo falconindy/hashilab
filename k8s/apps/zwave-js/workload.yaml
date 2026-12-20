@@ -14,8 +14,7 @@
 # One replica, every capability dropped, 300 MB of memory (this allows 384). MQTT is disabled in
 # its settings. It listens on all interfaces (the WebSocket server on 3000 has no `serverHost`,
 # and the UI follows `HOST`'s default), because a Service reaches the pod address. The Service
-# `zwave-js` port 3000 is what Home Assistant's pod (apps/homeassistant) reaches through its
-# forwarder's loopback port 3000.
+# `zwave-js` port 3000 is what Home Assistant's pod (apps/homeassistant) dials directly.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -117,6 +116,6 @@ spec:
     app: zwave-js
   ports:
     - { name: http, port: 8091, targetPort: http }
-    # The Z-Wave JS server Home Assistant's `zwave_js` integration connects to (ws://localhost:3000
-    # in its config entry, through its forwarder).
+    # The Z-Wave JS server Home Assistant's `zwave_js` integration connects to
+    # (ws://zwave-js.zwave-js.svc:3000 in its config entry).
     - { name: ws, port: 3000, targetPort: ws }

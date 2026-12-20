@@ -118,5 +118,5 @@ spec:
   selector:
     app: nut
   ports:
-    # What Home Assistant's `nut` entry connects to (localhost:3493, through its forwarder).
+    # What Home Assistant's `nut` entry connects to (nut.nut.svc:3493).
     - { name: nut, port: 3493, targetPort: nut }
