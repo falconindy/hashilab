@@ -1,6 +1,6 @@
 # Both versions are bumped by Renovate (see renovate.json). Keep k3s within the
 # Kubernetes range the pinned Cilium release documents support for.
-k3s_version: "v1.36.7+k3s1"
+k3s_version: "v1.37.4+k3s1"
 k3s_cilium_version: "1.20.6"
 
 # k3s release assets: amd64 is the bare `k3s`; arm64 carries a suffix. The
