@@ -9,8 +9,8 @@
 # Maintenance, one node at a time: if it holds the primary, switch over first (the primary's
 # PodDisruptionBudget refuses its eviction on purpose), then drain.
 #
-# The image is immich's own, ghcr.io/immich-app/postgres (Postgres 18.4, pgvector 0.8.5, vchord
-# 1.1.1). CloudNativePG runs any image that has the PostgreSQL executables and a locale, with no
+# The image is immich's own, ghcr.io/immich-app/postgres (Postgres 19, pgvector 0.8.7, vchord
+# 1.5.0). CloudNativePG runs any image that has the PostgreSQL executables and a locale, with no
 # entrypoint (it overrides it with its instance manager) and, since the Barman plugin does the
 # backups, no Barman tools. The image's postgres user is 999, hence postgresUID/GID. What the
 # image's entrypoint would do is done here instead: its SSD configuration template is the
@@ -26,81 +26,11 @@
 # the other two carry on, and the WAL archive and the nightly base backup in RustFS (taken from a
 # standby, CloudNativePG's default) are the recovery path if all of them are lost (the NAS
 # snapshot of the library is not a database backup).
-apiVersion: postgresql.cnpg.io/v1
-kind: Cluster
-metadata:
-  name: immich-db
-  namespace: immich
-spec:
-  instances: 3
-  imageName: ghcr.io/immich-app/postgres:18-vectorchord1.1.1-pgvector0.8.5
-  postgresUID: 999
-  postgresGID: 999
-  enableSuperuserAccess: false
-  storage:
-    storageClass: local-lvm
-    size: 8Gi # 303 MB of data today; grown by editing the claim
-  # Measured: the postgres container used 287 MiB working set and 15m CPU, with a 513 MiB peak that
-  # included a restore and a base backup. The limit is the ceiling (shared_buffers alone may fill
-  # 512 MB); the request is what the scheduler reserves.
-  resources:
-    requests: { cpu: 100m, memory: 512Mi }
-    limits: { memory: 1Gi }
-  # One instance per node, strictly: the point is that any node can go, so two instances on one
-  # node would defeat it, and with the volumes local an instance cannot move anyway.
-  affinity:
-    enablePodAntiAffinity: true
-    podAntiAffinityType: required
-    topologyKey: kubernetes.io/hostname
-  postgresql:
-    # vchord must be preloaded or immich refuses to start ("vchord must be loaded via
-    # shared_preload_libraries").
-    shared_preload_libraries: ["vchord.so"]
-    # Quorum synchronous replication of one standby out of two: any one of them acknowledging is
-    # enough, so a single node down does not stall writes, and `required` means a commit is never
-    # acknowledged from the primary alone. Two nodes down stalls writes, which is also the case where
-    # etcd and Consul lose quorum. (The `synchronous` stanza, not the legacy minSyncReplicas, which
-    # CloudNativePG removes in 1.33.)
-    synchronous:
-      method: any
-      number: 1
-      dataDurability: required
-    # The image's postgresql.ssd.conf (DB_STORAGE_TYPE=SSD), minus what CloudNativePG sets itself.
-    # It differs from the HDD template in exactly two settings, the last two here: the volume is a
-    # local SSD (`rotational=0` on all three nodes), not NFS.
-    parameters:
-      max_wal_size: 5GB
-      shared_buffers: 512MB
-      wal_compression: "on"
-      work_mem: 16MB
-      autovacuum_vacuum_scale_factor: "0.1"
-      autovacuum_analyze_scale_factor: "0.05"
-      autovacuum_vacuum_cost_limit: "1000"
-      random_page_cost: "1.2"
-      effective_io_concurrency: "200"
-  managed:
-    roles:
-      - name: immich
-        ensure: present
-        login: true
-        superuser: true
-        passwordSecret: { name: immich-db-app }
-  bootstrap:
-    initdb:
-      database: immich
-      owner: immich
-      secret: { name: immich-db-app }
-      dataChecksums: true
-  plugins:
-    - name: barman-cloud.cloudnative-pg.io
-      isWALArchiver: true
-      parameters:
-        barmanObjectName: immich-db
----
-# immich-db-19: the Postgres 19 replacement for immich-db (same spec, immich's 19 image: Postgres 19,
-# pgvector 0.8.7, vchord 1.5.0). It starts empty; the data is moved by pg_dump | pg_restore with
-# immich stopped, then DB_HOSTNAME is switched to immich-db-19-rw and immich-db is deleted. It
-# archives to the same ObjectStore, under its own server name.
+#
+# The cluster is named for its major version: a major upgrade is a new cluster (immich-db was 18),
+# filled by pg_dump | pg_restore with immich stopped, then DB_HOSTNAME is switched. Its WAL archive
+# and base backups are under its own server name in the `immich-db` bucket; the old cluster's
+# (s3://immich-db/immich-db/) are left there as a Postgres 18 rollback point.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -194,20 +124,6 @@ spec:
     env:
       - { name: AWS_REQUEST_CHECKSUM_CALCULATION, value: when_required }
       - { name: AWS_RESPONSE_CHECKSUM_VALIDATION, value: when_required }
----
-apiVersion: postgresql.cnpg.io/v1
-kind: ScheduledBackup
-metadata:
-  name: immich-db
-  namespace: immich
-spec:
-  # Six fields (seconds first): 03:30 every night.
-  schedule: "0 30 3 * * *"
-  method: plugin
-  pluginConfiguration:
-    name: barman-cloud.cloudnative-pg.io
-  cluster: { name: immich-db }
-  backupOwnerReference: self
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
