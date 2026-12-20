@@ -42,6 +42,12 @@ spec:
       toPorts:
         - ports:
             - { port: "5432", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:cnpg.io/cluster": immich-db-19
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
@@ -105,6 +111,68 @@ spec:
     - toEndpoints:
         - matchLabels:
             "k8s:cnpg.io/cluster": immich-db
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": rustfs
+      toPorts:
+        - ports:
+            - { port: "9000", protocol: TCP }
+---
+# The Postgres 19 database (database.yaml), the same as above for its own pods. In: the server on 5432, the operator on 8000 (status) and 5432, Prometheus on the
+# exporter port 9187. Out: the API server (the instance manager watches its own Cluster), and the
+# backup store on 9000 (the barman-cloud sidecar in the instance pod writes the WAL archive).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: immich-db-19
+  namespace: immich
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: immich-db-19
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: immich
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+    # The other instances: streaming replication and base backups on 5432, and the status API on
+    # 8000 (each instance manager asks its peers).
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:cnpg.io/cluster": immich-db-19
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": cnpg-system
+            "k8s:app.kubernetes.io/name": cloudnative-pg
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+            - { port: "8000", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9187", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:cnpg.io/cluster": immich-db-19
       toPorts:
         - ports:
             - { port: "5432", protocol: TCP }
