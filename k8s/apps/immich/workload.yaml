@@ -65,7 +65,7 @@ spec:
             - { name: IMMICH_MEDIA_LOCATION, value: /data }
             # The cluster's read-write Service (CloudNativePG names it <cluster>-rw). TLS is
             # on at the server; `require` encrypts without verifying the cluster's own CA.
-            - { name: DB_HOSTNAME, value: immich-db-rw }
+            - { name: DB_HOSTNAME, value: immich-db-19-rw }
             - { name: DB_PORT, value: "5432" }
             - { name: DB_USERNAME, value: immich }
             - { name: DB_DATABASE_NAME, value: immich }
