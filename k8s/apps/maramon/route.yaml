@@ -1,12 +1,9 @@
-# maramon's route on the internal Traefik (K3S_MIGRATION.md, Phase 6): the old name
-# (maramon.service.home, what the `traefik.enable=true` tag on the Nomad job's service did) and the
-# LAN name (maramon.i.falconindy.com, which was the front door's pass-through to the Nomad job
-# until the cutover). The `.service.home` name reaches this route through a `dns/flip/maramon` key
-# in Consul's KV store (k8s/README.md, "Flipping a name"). The shadow name used to compare the two
-# copies is gone.
+# maramon's route on the internal Traefik (K3S_MIGRATION.md, Phase 6), at the LAN name
+# maramon.i.falconindy.com (which was the front door's pass-through to the Nomad job until the
+# cutover). The old name, maramon.service.home, was retired once nothing had asked for it for days.
 #
-# Both copies can run at once (maramon keeps no state), so the cutover has no fence: until the Nomad
-# job is stopped, rolling back is deleting that flip key and restoring the front-door file from git.
+# Both copies can run at once (maramon keeps no state), so the cutover had no fence: until the Nomad
+# job is stopped, rolling back is restoring the front-door file from git.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -18,7 +15,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`maramon.service.home`) || Host(`maramon.i.falconindy.com`)
+    - match: Host(`maramon.i.falconindy.com`)
       kind: Rule
       services:
         - name: maramon

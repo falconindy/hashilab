@@ -1,7 +1,6 @@
-# Route for immich on the internal Traefik: the old name (immich.service.home, what the
-# `traefik.enable=true` tag on the Nomad job's service did) and the LAN name
-# (immich.i.falconindy.com, which was the front door's pass-through to the Nomad job until the
-# handoff).
+# Route for immich on the internal Traefik, at the LAN name immich.i.falconindy.com (which was the
+# front door's pass-through to the Nomad job until the handoff). The old name, immich.service.home,
+# was retired once nothing had asked for it for days.
 #
 # The PUBLIC name (immich.falconindy.com) is not here. It is served by the public edge
 # (platform/ingress-public), whose route for it goes straight to this Service, with the edge's
@@ -17,7 +16,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`immich.service.home`) || Host(`immich.i.falconindy.com`)
+    - match: Host(`immich.i.falconindy.com`)
       kind: Rule
       services:
         - name: immich

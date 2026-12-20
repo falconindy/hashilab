@@ -36,7 +36,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`deluge.service.home`) || Host(`deluge.i.falconindy.com`)
+    - match: Host(`deluge.i.falconindy.com`)
       kind: Rule
       services:
         - name: deluge
@@ -72,7 +72,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`sonarr.service.home`) || Host(`sonarr.i.falconindy.com`)
+    - match: Host(`sonarr.i.falconindy.com`)
       kind: Rule
       services:
         - name: sonarr
