@@ -1,9 +1,8 @@
 # kube-state-metrics: turns Kubernetes object state into metrics (node conditions,
 # Deployment/DaemonSet readiness, pod restarts, container states), which is what the
-# k3s alerts in prometheus.yaml are written against. Nomad has the equivalent in
-# its own metrics (nomad_nomad_job_summary_*); here something has to translate.
+# k3s alerts in prometheus.yaml are written against.
 #
-# Scraped by the Nomad Prometheus through pod discovery (port 8080), like every other
+# Scraped by Prometheus through pod discovery (port 8080), like every other
 # k3s target, so no Service or ServiceMonitor is needed.
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
@@ -16,8 +15,7 @@ spec:
   version: "9.2.0"
   targetNamespace: observability
   valuesContent: |-
-    # One instance: it is a stateless translator and Nomad's own monitoring has the
-    # same single point. Redundancy follows Nomad, not "because Kubernetes".
+    # One instance: it is a stateless translator.
     replicas: 1
     resources:
       requests:

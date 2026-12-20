@@ -1,20 +1,17 @@
-# radarr (movies manager) on Kubernetes: a port of jobs/radarr.hcl (since deleted) (K3S_MIGRATION.md, Phase 2).
-# Same image, one replica, PUID/PGID 911, the shared /media volume (so an import makes a
-# hardlink, not a copy) and its config directory. It reaches deluge, jackett and jellyfin by the
-# names it has stored in its own database, deluge.virtual.home and the like (Consul Connect
-# addresses, on port 80), which mean nothing on k3s: bin/media-hosts (since deleted) repointed those three rows at
-# the Services in this namespace (deluge.media.svc.cluster.local and so on) in the cutover window,
-# and reverses it for a rollback. The Services keep port 80 so no port is edited.
+# radarr (movies manager) on Kubernetes. One replica, PUID/PGID 911, the shared /media volume (so an
+# import makes a hardlink, not a copy) and its config directory. It reaches deluge, jackett and
+# jellyfin by the names stored in its own database: the Services in this namespace
+# (deluge.media.svc.cluster.local and so on), which keep port 80 for that reason.
 #
-# Radarr believes an X-Forwarded-For only from a loopback connection (what the Envoy sidecar was),
-# so behind Traefik it would demand a login and build http:// redirect URLs. Its own
-# `TrustedNetworks` setting in config.xml is therefore the pod network, 10.42.0.0/16 (only Traefik
-# and the media apps can reach this pod), set in config.xml while the app is stopped. With it,
-# a LAN client is local (no login) and a public address still gets the login.
+# Radarr believes an X-Forwarded-For only from a loopback connection, so behind Traefik it would
+# demand a login and build http:// redirect URLs. Its own `TrustedNetworks` setting in config.xml
+# is therefore the pod network, 10.42.0.0/16 (only Traefik and the media apps can reach this
+# pod), set in config.xml while the app is stopped. With it, a LAN client is local (no login) and
+# a public address still gets the login.
 #
-# The Nomad job's `await-deluge` prestart task is the initContainer below. There is no Envoy
-# sidecar and no transparent proxy: network policy (policy.yaml) is the equivalent of the
-# intentions. The Service keeps the app's own port.
+# The `await-deluge` initContainer below waits for deluge to accept connections. There is no mesh
+# sidecar: network policy (policy.yaml) states who may talk to whom. The Service keeps the app's
+# own port.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -38,9 +35,8 @@ spec:
     spec:
       automountServiceAccountToken: false
       initContainers:
-        # Nomad's `await-deluge` prestart task, which waited for deluge's Consul name to
-        # resolve (it only does once deluge is healthy). A Kubernetes Service name resolves
-        # even with no pods behind it, so this waits for a connection instead.
+        # Waits for deluge to accept connections: a Kubernetes Service name resolves even with no
+        # pods behind it, so waiting for the name to resolve would prove nothing.
         - name: await-deluge
           image: busybox:1.37.0
           command:

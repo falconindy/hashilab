@@ -1,6 +1,6 @@
-# Grafana's provisioning (K3S_MIGRATION.md, Phase 4): the datasources and the dashboard provider,
-# from the Nomad job it replaced (jobs/grafana.hcl, deleted: git history has it). Everything else Grafana is configured with (the users, the dashboards made in
-# the UI, single sign-on) is in grafana.db on the share.
+# Grafana's provisioning: the datasources and the dashboard provider. Everything else Grafana is
+# configured with (the users, the dashboards made in the UI, single sign-on) is in grafana.db on
+# the share.
 #
 # Roll the pod to pick up a change here: Grafana reads provisioning at startup.
 apiVersion: v1
@@ -22,10 +22,9 @@ data:
       - name: TeslaMate
         orgId: 1
     datasources:
-      # Both reached by their in-cluster Service addresses, over plain HTTP: no Traefik hop, no TLS, no
-      # DNS name that has to be flipped (the network policy allows exactly these two Services).
-      # uid, default status and httpMethod POST were copied from the row Grafana had before this was
-      # provisioned: 9 of the 32 dashboards name it by uid and the rest use the default.
+      # Both reached by their in-cluster Service addresses, over plain HTTP: no Traefik hop, no TLS
+      # (the network policy allows exactly these two Services). The uid and default status matter:
+      # dashboards name it by uid, or rely on it being the default.
       - name: homelab
         type: prometheus
         uid: ae9s28pq8czr4e
@@ -39,12 +38,10 @@ data:
         uid: victorialogs
         access: proxy
         url: http://victorialogs.observability.svc:9428
-      # TeslaMate's database, read-only, at the CloudNativePG cluster's read-write Service (it was
-      # `postgres.virtual.home:80` on the Consul mesh, then the hub-bridge forwarder). TeslaMate's own
-      # dashboards refer to it as {"type": "grafana-postgresql-datasource", "uid": "TeslaMate"}, so that is its uid (it was a generated one, and the references only worked
-      # through Grafana's fallback to the name); the settings are the old row's.
-      # The password is a NEW one (the old exists only encrypted inside grafana.db), from
-      # Vault through the Vault Secrets Operator (vault.yaml).
+      # TeslaMate's database, read-only, at the CloudNativePG cluster's read-write Service.
+      # TeslaMate's own dashboards refer to it as
+      # {"type": "grafana-postgresql-datasource", "uid": "TeslaMate"}, so that is its uid. The
+      # password is from Vault through the Vault Secrets Operator (vault.yaml).
       - name: TeslaMate
         type: grafana-postgresql-datasource
         uid: TeslaMate

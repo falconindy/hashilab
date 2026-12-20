@@ -1,4 +1,4 @@
-# Who may ask Let's Encrypt for which names (K3S_MIGRATION.md, Phase 4.5, item E2). The two
+# Who may ask Let's Encrypt for which names. The two
 # ClusterIssuers (issuers.yaml) share one Cloudflare token that can edit the whole falconindy.com
 # zone, and a ClusterIssuer is usable from EVERY namespace: without this, anyone who can create a
 # Certificate in any namespace could have a certificate issued for any name in the zone, including
@@ -17,7 +17,7 @@
 # It checks the Certificate object (create and update); cert-manager's own status updates go
 # through the status subresource, which this does not match, so renewals are unaffected. The CEL
 # is type-checked by the API server when applied, a mistake in it is refused rather than half
-# applied. After applying, prove both directions with a server-side dry run:
+# applied. To prove both directions, a server-side dry run:
 #   kubectl -n default apply --dry-run=server -f <a Certificate for id.falconindy.com>   # refused
 #   kubectl apply --dry-run=server -f k8s/platform/traefik-internal/i-wildcard.yaml      # accepted
 apiVersion: admissionregistration.k8s.io/v1

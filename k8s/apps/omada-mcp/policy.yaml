@@ -1,4 +1,4 @@
-# Network policy for omada-mcp (K3S_MIGRATION.md, item 0.11). Everything not allowed here
+# Network policy for omada-mcp. Everything not allowed here
 # is denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the k3s Traefik, on the server's port, and nothing else. This is a gate that

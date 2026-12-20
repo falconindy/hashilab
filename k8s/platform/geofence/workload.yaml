@@ -1,4 +1,4 @@
-# The public edge's geo filter (K3S_MIGRATION.md, Phase 4.5, item E5). A small HTTP service
+# The public edge's geo filter. A small HTTP service
 # (geofence/ in this repo) that the edge's Traefik asks, through its `forwardAuth` middleware, "may
 # this client in?" before it routes a public request: 200 lets it through, 403 refuses, and anything
 # else (this pod down, slow, or not ready) makes Traefik refuse too, so the filter fails closed.

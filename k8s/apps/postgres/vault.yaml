@@ -1,14 +1,10 @@
-# The backup store's access key, for the Barman Cloud plugin (K3S_MIGRATION.md, Phase 7). The
-# Vault Secrets Operator logs in with this namespace's ServiceAccount and may read
-# kv/default/postgres, the secret the Nomad job already reads (key postgres_password, the Nomad
-# superuser's password, which nothing here uses: `enableSuperuserAccess` is off).
+# The backup store's access key, for the Barman Cloud plugin. The Vault Secrets Operator logs in
+# with this namespace's ServiceAccount and may read kv/default/postgres (s3_access_key,
+# s3_secret_key).
 #
-# It needs TWO NEW KEYS in that secret, put there by hand BEFORE this unit is applied (`patch`,
-# never `put`, which would drop postgres_password):
-#   vault kv patch kv/default/postgres s3_access_key=... s3_secret_key=...
 # They are a RustFS access key pair with write access to the `postgres` bucket, which must exist
-# too (the plugin does not create it). RustFS's own root pair is kv/default/rustfs and is not
-# reused here.
+# (the plugin does not create it). RustFS's own root pair is kv/default/rustfs and is not reused
+# here. Change keys with `vault kv patch`, never `put`, which would drop the rest.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

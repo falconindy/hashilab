@@ -1,4 +1,4 @@
-# Network policy for nut (K3S_MIGRATION.md, item 0.11). Everything not allowed here is denied by
+# Network policy for nut. Everything not allowed here is denied by
 # the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  Home Assistant's pod on 3493: exactly that pod and port (its forwarder's `forwarder.cfg`

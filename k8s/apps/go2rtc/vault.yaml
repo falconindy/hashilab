@@ -1,15 +1,11 @@
-# go2rtc's configuration, from Vault (K3S_MIGRATION.md, Phase 7; k8s/README.md, "Secrets from
-# Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and the `template` that
-# rendered go2rtc.yaml: the pod's ServiceAccount logs in to the `jwt-k8s` method and may read
-# kv/default/<its namespace>, which is exactly the secret the Nomad job reads (kv/default/go2rtc:
-# nursery_connection, livingroom_connection, frontdoor_connection), so no secret moves and nothing
-# changes in tofu.
+# go2rtc's configuration, from Vault (k8s/README.md, "Secrets from Vault"). The pod's
+# ServiceAccount logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
+# kv/default/go2rtc (nursery_connection, livingroom_connection, frontdoor_connection).
 #
 # The secret IS the config file, as for rtl433: the cameras' credentials are inside the stream
-# URLs. It is the Nomad template with one change, the WebRTC candidate: the pod's own node on the
-# NodePort of the `go2rtc-webrtc` Service (workload.yaml), where the job advertised its node's
-# address and the static port. `${HOST_IP}` is go2rtc's own expansion of an environment variable
-# (the downward API sets it), not this operator's, which passes it through untouched.
+# URLs. The WebRTC candidate is the pod's own node on the NodePort of the `go2rtc-webrtc` Service
+# (workload.yaml). `${HOST_IP}` is go2rtc's own expansion of an environment variable (the downward
+# API sets it), not this operator's, which passes it through untouched.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

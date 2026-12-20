@@ -1,31 +1,28 @@
-# Grafana on k3s (K3S_MIGRATION.md, Phase 4): a port of jobs/grafana.hcl (deleted: git history has it), whose state is one
-# directory on the NAS share, `/clusterdata/grafana` (the 6 MB `grafana.db` that holds the
-# dashboards, the users and the single sign-on settings, and 884 MB of downloaded plugins).
+# Grafana, whose state is one directory on the NAS share, `/clusterdata/grafana` (the
+# `grafana.db` that holds the dashboards, the users and the single sign-on settings, and the
+# downloaded plugins).
 #
-# ONE WRITER. Two Grafanas on one SQLite file would corrupt it, so the Deployment is committed at
-# `replicas: 0` until its handoff, and `bin/k8s-handoff` stops and verifies the Nomad job gone before
-# scaling this to 1 and committing the 1:
-#   bin/k8s-handoff to-k3s grafana grafana/grafana --snapshot
-# `Recreate` for the same reason.
+# ONE WRITER. Two Grafanas on one SQLite file would corrupt it, hence `Recreate`.
 #
-# THE DATABASE IS CARRIED, NOT REBUILT. It holds the users, the dashboards made in the UI, and (until it
-# is reset, below) a copy of the single sign-on settings, encrypted under Grafana's default `secret_key`.
-# So NO `secret_key` is set (changing it breaks what is stored), and GF_SERVER_ROOT_URL is the address
-# the pocket-id client has registered as its redirect (`<root>/login/generic_oauth`): it is
-# `https://grafana.i.falconindy.com`, and a change of it must be registered in pocket-id first.
+# THE DATABASE IS NOT REBUILT FROM THE REPO. It holds the users, the dashboards made in the UI, and
+# (until it is reset, below) a copy of the single sign-on settings, encrypted under Grafana's
+# default `secret_key`. So NO `secret_key` is set (changing it breaks what is stored), and
+# GF_SERVER_ROOT_URL is the address the pocket-id client has registered as its redirect
+# (`<root>/login/generic_oauth`): it is `https://grafana.i.falconindy.com`, and a change of it must
+# be registered in pocket-id first.
 #
-# SINGLE SIGN-ON IS DECLARED HERE (GF_AUTH_GENERIC_OAUTH_*, below), the client secret coming from Vault
-# (vault.yaml). A copy of the same settings stored in grafana.db WINS over these until it is removed
-# (Administration, Authentication, Generic OAuth, Reset; or DELETE /api/v1/sso-settings/generic_oauth),
-# so until then these settings change nothing. K3S_MIGRATION.md, "Grafana: SSO conversion".
+# SINGLE SIGN-ON IS DECLARED HERE (GF_AUTH_GENERIC_OAUTH_*, below), the client secret coming from
+# Vault (vault.yaml). A copy of the same settings stored in grafana.db WINS over these until it is
+# removed (Administration, Authentication, Generic OAuth, Reset; or
+# DELETE /api/v1/sso-settings/generic_oauth), so until then these settings change nothing.
 #
-# What changed from the Nomad job:
-#   - no Consul Connect sidecar: Prometheus and VictoriaLogs are reached by their in-cluster Service
+# Notes on the configuration:
+#   - no mesh sidecar: Prometheus and VictoriaLogs are reached by their in-cluster Service
 #     addresses (config.yaml; the network policy allows exactly those two) and Postgres, for the
 #     TeslaMate datasource, at the CloudNativePG cluster's Service.
 #   - no home CA anywhere: everything Grafana verifies over TLS (pocket-id, the plugin download) has a
 #     publicly trusted certificate, and the in-cluster datasources are plain HTTP.
-#   - GF_SECURITY_ALLOW_EMBEDDING is dropped (decided 2026-12-13: nothing needs Grafana framed).
+#   - GF_SECURITY_ALLOW_EMBEDDING is not set: nothing needs Grafana framed.
 #   - GF_LOG_MODE=console: the image's default also writes a file under /var/log, which a read-only
 #     root filesystem forbids.
 apiVersion: v1
@@ -67,7 +64,6 @@ metadata:
   name: grafana
   namespace: grafana
 spec:
-  # 0 until the handoff: see the header.
   replicas: 1
   strategy:
     type: Recreate
@@ -85,7 +81,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        # The data directory on the share is owned by 1000:1000 (what the Nomad job ran as).
+        # The data directory on the share is owned by 1000:1000.
         runAsUser: 1000
         runAsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
@@ -107,8 +103,8 @@ spec:
                 value: victoriametrics-logs-datasource,
               }
             - { name: GF_USERS_ALLOW_SIGN_UP, value: "false" }
-            # Single sign-on with pocket-id: the stored client's settings, read from grafana.db on
-            # 2026-12-13 (some of them Grafana's defaults, written out so the match is literal). The client secret is
+            # Single sign-on with pocket-id: the settings of the stored client (some of them Grafana's
+            # defaults, written out so the match is literal). The client secret is
             # GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET, from the envFrom Secret below.
             - { name: GF_AUTH_GENERIC_OAUTH_ENABLED, value: "true" }
             - { name: GF_AUTH_GENERIC_OAUTH_NAME, value: "Pocket ID" }

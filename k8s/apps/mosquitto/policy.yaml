@@ -1,14 +1,12 @@
-# Network policy for mosquitto (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
-# denied by the namespace's `lab.home/network-policy: baseline` label (which leaves only DNS):
+# Network policy for mosquitto. Everything not allowed here is denied by the namespace's
+# `lab.home/network-policy: baseline` label (which leaves only DNS):
 #
 #   in:  the broker's five consumers, on 1883: Home Assistant, maramon, rtl433, teslamate and
 #        mqtt-explorer, each exactly its pod and that port. Passwords and ACLs (on the share) are
-#        the broker's own gate; this is who may try. Nothing on the LAN reaches it: under Nomad
-#        the broker was reachable only through the mesh, and that does not change.
+#        the broker's own gate; this is who may try. Nothing on the LAN reaches it.
 #   out: nothing. The broker only answers, and bridges to no other broker.
 #
-# Each consumer's own policy needs a matching egress rule to `mosquitto.mosquitto.svc` before it
-# is repointed (the cutover commit); until then they use the hub bridge and need nothing here.
+# Each consumer's own policy needs a matching egress rule to `mosquitto.mosquitto.svc`.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

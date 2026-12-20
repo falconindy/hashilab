@@ -1,4 +1,4 @@
-# Network policy for mqtt-explorer (K3S_MIGRATION.md, item 0.11). Everything not allowed
+# Network policy for mqtt-explorer. Everything not allowed
 # here is denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the k3s Traefik, on the web UI's port.

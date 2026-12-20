@@ -1,10 +1,10 @@
-# pocket-id as a kustomize unit (K3S_MIGRATION.md, Phase 5). Every file here is listed, because
-# Flux applies only what a kustomization lists (bin/k8s-lint fails on one that is missing).
+# pocket-id as a kustomize unit. Every file here is listed, because Flux applies only what a
+# kustomization lists (bin/k8s-lint fails on one that is missing).
 #
-# There is no route.yaml on purpose: the Nomad job answered only the public name,
-# `id.falconindy.com`, which the public edge serves (platform/ingress-public): its `pocket-id`
-# router points at this Service, with the edge's egress rule and this pod's ingress rule for
-# exactly that pod and port (E3). Nothing else needs an address.
+# There is no route.yaml on purpose: pocket-id answers only the public name, `id.falconindy.com`,
+# which the public edge serves (platform/ingress-public): its `pocket-id` router points at this
+# Service, with the edge's egress rule and this pod's ingress rule for exactly that pod and port.
+# Nothing else needs an address.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: pocket-id

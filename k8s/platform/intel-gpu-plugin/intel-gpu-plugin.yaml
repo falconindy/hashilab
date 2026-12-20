@@ -1,4 +1,4 @@
-# Intel's GPU device plugin (K3S_MIGRATION.md, Phase 2, the Jellyfin GPU spike). It is how an
+# Intel's GPU device plugin. It is how an
 # UNPRIVILEGED pod gets /dev/dri without a hostPath (Pod Security forbids those) and without
 # `privileged: true`: the plugin runs once per node, advertises the node's iGPU to the kubelet
 # as the extended resource gpu.intel.com/i915 (or gpu.intel.com/xe on the newest GPUs), and the

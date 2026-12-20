@@ -1,6 +1,4 @@
-# Route for stirling on the internal Traefik: what the `traefik.enable=true` tag on the
-# Nomad job's service did. stirling.i.falconindy.com reaches it through the static wildcard
-# and the front door (K3S_MIGRATION.md, section 11.3). The old name, stirling.service.home, was retired once nothing had asked for it for days.
+# Route for stirling on the internal Traefik, at stirling.i.falconindy.com.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

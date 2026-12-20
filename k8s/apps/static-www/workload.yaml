@@ -1,24 +1,23 @@
-# static-www on Kubernetes: nginx serving the homelab dashboard from the NFS
-# share. A port of the Nomad job static-www, which was retired on 2026-12-10 once this one
-# served the dashboard at https://i.falconindy.com (see route.yaml); its file is in git history.
+# static-www on Kubernetes: nginx serving the homelab dashboard from the NFS share at
+# https://i.falconindy.com (see route.yaml).
 #
-# A READ-ONLY KUBERNETES API PROXY rides in this pod (K3S_MIGRATION.md, Phase 4, "Dashboard feed"): the
-# dashboard builds its tiles from the cluster's IngressRoutes (their hosts and `lab.home/dashboard*`
-# annotations), and the API server cannot be called from a browser (401 without credentials, a
-# certificate no browser trusts, no CORS headers). So a `kubectl proxy` sidecar listens on LOOPBACK,
-# accepts only the IngressRoute list path, and runs as a ServiceAccount that can only LIST IngressRoutes
-# (rbac.yaml: that is the real boundary). nginx forwards GET /k8s/... to it, so the browser calls the
-# origin it loaded the page from. The ServiceAccount token is projected into the sidecar ONLY.
-# Deliberately not Services or Deployments: their lists carry every pod template (images, arguments,
-# environment, volumes), and the page needs none of it (a tile's workload is named by convention or by
-# an annotation, and its health comes from Prometheus).
+# A READ-ONLY KUBERNETES API PROXY rides in this pod: the dashboard builds its tiles from the
+# cluster's IngressRoutes (their hosts and `lab.home/dashboard*` annotations), and the API server
+# cannot be called from a browser (401 without credentials, a certificate no browser trusts, no
+# CORS headers). So a `kubectl proxy` sidecar listens on LOOPBACK, accepts only the IngressRoute
+# list path, and runs as a ServiceAccount that can only LIST IngressRoutes (rbac.yaml: that is the
+# real boundary). nginx forwards GET /k8s/... to it, so the browser calls the origin it loaded the
+# page from. The ServiceAccount token is projected into the sidecar ONLY. Deliberately not
+# Services or Deployments: their lists carry every pod template (images, arguments, environment,
+# volumes), and the page needs none of it (a tile's workload is named by convention or by an
+# annotation, and its health comes from Prometheus).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: static-www
   labels:
     # Opts the namespace into the default-deny baseline (k8s/platform/network-policy). What
-    # this app is allowed is in static-www-policy.yaml, which must be applied first.
+    # this app is allowed is in policy.yaml.
     lab.home/network-policy: baseline
     # Pod Security: the nginx image starts as root and drops privileges, so it needs
     # CHOWN/SETUID/etc., which `restricted` forbids; `baseline` allows that set.
@@ -76,8 +75,7 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-          # Same capability set the Nomad job grants: nginx's master starts as
-          # root, chowns its cache dirs and drops to the nginx user.
+          # nginx's master starts as root, chowns its cache dirs and drops to the nginx user.
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -159,10 +157,7 @@ spec:
         - name: nginx-conf
           configMap:
             name: nginx-conf
-        # The NFS share is already mounted on every node at /clusterdata (the
-        # `base` role), so a hostPath is the same bind the Nomad job uses. A
-        # proper NFS PersistentVolume is the next step for anything that must
-        # follow the pod between nodes.
+        # The dashboard files, read-only, from the NAS share through the `www` claim (below).
         - name: www
           persistentVolumeClaim: { claimName: www, readOnly: true }
 ---

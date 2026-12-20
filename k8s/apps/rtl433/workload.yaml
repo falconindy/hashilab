@@ -1,38 +1,29 @@
 # rtl433 (decodes 433 MHz sensor transmissions from an RTL-SDR dongle and publishes them to
-# MQTT, where Home Assistant and maramon read them) on Kubernetes: a port of jobs/rtl433.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 3). It publishes to Mosquitto on k3s directly (`mosquitto.mosquitto.svc.cluster.local`,
-# in the config vault.yaml renders). Until the mosquitto cutover it went through a hub-bridge
-# forwarder sidecar, started first as a native sidecar so the first dial was never refused; with
-# the broker a Service there is nothing to wait for, and the image's dead-broker detection covers
-# a broker that restarts.
+# MQTT, where Home Assistant and maramon read them) on Kubernetes. It publishes to Mosquitto
+# directly (`mosquitto.mosquitto.svc.cluster.local`, in the config vault.yaml renders); the
+# image's dead-broker detection covers a broker that restarts.
 #
-# The Deployment is committed at `replicas: 1` because it is running and git states what
-# runs. Until its handoff it was committed at 0: one process may hold the radio, and one MQTT
-# client id may publish, so bin/k8s-handoff stopped the Nomad job, verified it gone, and only
-# then started this.
-#   bin/k8s-handoff to-k3s rtl433 rtl433/rtl433
+# One process may hold the radio, and one MQTT client id may publish, hence a single replica and
+# `Recreate`.
 #
 # THE RADIO. The dongle is plugged into nomad0, and the generic device plugin
 # (platform/generic-device-plugin) advertises it there as `lab.home/rtl-sdr`. Asking for one
 # below is all the pod does: the scheduler puts it on nomad0, and the kubelet hands the pod
-# that one device node, /dev/bus/usb/001/002, and nothing else on the USB bus (jobs/rtl433.hcl
-# gave its container the whole tree, the Bluetooth adapter included). The node is `root:plugdev`
-# mode 660 and containerd keeps the host's ownership, so a non-root pod needs the `plugdev`
-# group (gid 46 on these hosts), added as a supplemental group. Verified 2026-12-11 with a
-# throwaway pod: non-root, `restricted`, opened the node read/write.
+# that one device node, /dev/bus/usb/001/002, and nothing else on the USB bus. The node is
+# `root:plugdev` mode 660 and containerd keeps the host's ownership, so a non-root pod needs the
+# `plugdev` group (gid 46 on these hosts), added as a supplemental group.
 #
 # THE IMAGE is built by hand (falconindy/rtl_433@mqtt-dead-broker-detection, which fixes the
 # MQTT client hanging forever on a broker that accepts the TCP connection and never answers,
-# as the bridge or a restarting Mosquitto can) with ~/code/rtl_433/Dockerfile.local, and pushed
+# as a restarting Mosquitto can) with ~/code/rtl_433/Dockerfile.local, and pushed
 # to docker-registry.service.home:5000. k3s pulls from it with no extra configuration. The tag
 # is rebuilt in place, so the pod pins the DIGEST: a rebuild changes nothing until the digest
 # here is changed, which is a commit.
 #
-# Mirrors the Nomad job otherwise: one replica, every capability dropped and no privilege
-# escalation, the same arguments. It is stricter: non-root, a read-only root filesystem.
+# Every capability dropped and no privilege escalation, non-root, a read-only root filesystem.
 #
-# There is no probe, as there was none on Nomad: rtl_433 serves nothing. A wedged process is
-# noticed by its readings stopping (Home Assistant's sensors go stale), not by the kubelet.
+# There is no probe: rtl_433 serves nothing. A wedged process is noticed by its readings
+# stopping (Home Assistant's sensors go stale), not by the kubelet.
 apiVersion: v1
 kind: Namespace
 metadata:

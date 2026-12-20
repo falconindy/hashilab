@@ -1,13 +1,12 @@
 # pocket-id's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
-# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>, which is the secret the
-# Nomad job already reads (kv/default/pocket-id: encryption_key, postgres_password,
-# maxmind_license_key), so nothing changes in Vault or tofu.
+# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>: kv/default/pocket-id
+# (encryption_key, postgres_password, maxmind_license_key).
 #
 # One Secret comes out of it, three environment variables. DB_CONNECTION_STRING must be the
 # `postgres://` URL form (pocket-id infers the provider from the scheme; a libpq key=value string
 # is read as a SQLite file path), and it reaches the database at the CloudNativePG cluster's
 # read-write Service; `sslmode=require` encrypts the connection (the server's certificate is the
-# cluster's own, which is not verified). The password goes in unescaped, as in the Nomad job.
+# cluster's own, which is not verified). The password goes in unescaped.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

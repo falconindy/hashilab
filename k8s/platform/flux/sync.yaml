@@ -1,4 +1,4 @@
-# What Flux reads, and the root unit (K3S_MIGRATION.md, Phase 3.5, G1).
+# What Flux reads, and the root unit.
 #
 # The source is this repository on GitHub, over SSH with a READ-ONLY deploy key. The key is the
 # one Secret created by hand (RUNBOOK.md, "Flux CD"), because Flux has to exist before the Vault

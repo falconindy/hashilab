@@ -1,4 +1,4 @@
-# Network policy for immich (K3S_MIGRATION.md, Phase 5). The namespace carries
+# Network policy for immich. The namespace carries
 # `lab.home/network-policy: baseline`, so everything not allowed here is denied (DNS is allowed by
 # the baseline).
 #
@@ -9,7 +9,7 @@
 # and HTTPS to the internet (the machine-learning container downloads its models on first use, the
 # server checks for releases), as TeslaMate's does, never to a private range. The public edge
 # (immich.falconindy.com) reaches the pod directly on 2283, from its own pod only; the edge's side
-# of that is in ingress-public/policy.yaml (E3).
+# of that is in ingress-public/policy.yaml.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -27,7 +27,7 @@ spec:
       toPorts:
         - ports:
             - { port: "2283", protocol: TCP }
-    # The public edge's pod, on the one port (platform/ingress-public; Phase 5 cutover).
+    # The public edge's pod, on the one port (platform/ingress-public).
     - fromEndpoints:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": ingress-public

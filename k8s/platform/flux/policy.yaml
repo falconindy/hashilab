@@ -1,4 +1,4 @@
-# Network policy for Flux (K3S_MIGRATION.md, item 0.11), replacing the permissive ones upstream
+# Network policy for Flux, replacing the permissive ones upstream
 # ships (see kustomization.yaml). The namespace carries `lab.home/network-policy: baseline`, so
 # everything not allowed here is denied:
 #
@@ -10,7 +10,7 @@
 #
 # The API server is `toEntities: [kube-apiserver]`, limited to port 6443: the entity is the
 # nodes' own addresses on EVERY port unless limited (Consul's API lives there too).
-# Their metrics ports (8080) accept nothing yet; Prometheus scraping them is a Phase 4 job.
+# Their metrics ports (8080) accept nothing.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

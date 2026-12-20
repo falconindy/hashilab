@@ -1,19 +1,18 @@
-# x509-exporter (K3S_MIGRATION.md, Phase 4): a port of jobs/x509-exporter.hcl (deleted: git history has it). It watches the CA
-# certificate of each Vault PKI mount (`pki`, `pki_int`, `pki_int_internal`, `pki_int_connect`) and
-# exports how long each has left (`x509_cert_not_after`), which the dashboard's Infrastructure tab
-# and the X509WatchedCertExpiringSoon alert read. One instance covers the whole cluster, since the
+# x509-exporter: watches the CA certificate of each Vault PKI mount (`pki`, `pki_int`,
+# `pki_int_internal`, `pki_int_connect`) and exports how long each has left
+# (`x509_cert_not_after`), which the dashboard's Infrastructure tab and the
+# X509WatchedCertExpiringSoon alert read. One instance covers the whole cluster, since the
 # certificates come from Vault and not from any host.
 #
-# The certificates arrive through the Vault Secrets Operator, as the Nomad job's own Vault
-# templates did: a `VaultDynamicSecret` reads each mount's `cert/ca`, which is public (the PKI
-# engine serves it without authentication, so no Vault policy grant is needed, the same as before).
-# That keeps this pod off the network entirely, and a new consumer of Consul DNS it is not (Vault
-# is reached by the operator, not by this pod; K3S_MIGRATION.md G3).
+# The certificates arrive through the Vault Secrets Operator: a `VaultDynamicSecret` reads each
+# mount's `cert/ca`, which is public (the PKI engine serves it without authentication, so no
+# Vault policy grant is needed). That keeps this pod off the network entirely: Vault is reached
+# by the operator, not by this pod.
 #
-# The files must keep the PATHS the Nomad job gave them (/certs/trust/<mount>.pem): the exporter
-# labels each series with its file path, and the dashboard and the alert identify a certificate by
-# that label. Prometheus finds the pod through Kubernetes service discovery (the `k3s-x509-exporter`
-# job), the same way as kube-state-metrics.
+# The files must keep the PATHS /certs/trust/<mount>.pem: the exporter labels each series with
+# its file path, and the dashboard and the alert identify a certificate by that label.
+# Prometheus finds the pod through Kubernetes service discovery (the `k3s-x509-exporter` job),
+# the same way as kube-state-metrics.
 #
 # The namespace is `observability`, exempt from the network baseline like the rest of monitoring
 # (platform/observability/access.yaml), so there is no policy here.

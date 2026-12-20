@@ -1,5 +1,5 @@
 # The Cloudflare API token cert-manager uses for the ACME DNS-01 challenge of the
-# *.i.falconindy.com wildcard (K3S_MIGRATION.md, section 11.3, item 0.13). It lives in
+# *.i.falconindy.com wildcard. It lives in
 # Vault (kv/k8s/cloudflare, key `token`) and the Vault Secrets Operator copies it into the
 # Secret `cloudflare-api-token` in this namespace, which is where a ClusterIssuer looks for
 # it (cert-manager's cluster resource namespace). Nothing else holds the token.

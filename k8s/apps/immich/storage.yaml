@@ -1,8 +1,6 @@
 # immich's two directories on the NAS share (k8s/README.md, "Storage"): the photo and video
-# library, and the machine-learning model cache. Both are the same directories the Nomad job
-# mounts, so the handoff moves no data. The database is NOT here any more: it is a CloudNativePG
-# cluster on a local volume (database.yaml), and /clusterdata/immich/db stays untouched as the
-# rollback copy.
+# library, and the machine-learning model cache. The database is NOT here: it is a CloudNativePG
+# cluster on a local volume (database.yaml).
 apiVersion: v1
 kind: PersistentVolume
 metadata: { name: immich-library }

@@ -1,4 +1,4 @@
-# The namespaces the default-deny baseline leaves alone (K3S_MIGRATION.md, item H3). This
+# The namespaces the default-deny baseline leaves alone. This
 # file only ADDS A LABEL to namespaces that other manifests or Helm charts create, so it
 # is safe to apply at any time, and it MUST be applied before baseline.yaml.
 #
@@ -12,8 +12,7 @@
 # ONLY namespaces that nothing else in git defines belong here. A namespace with a unit of its
 # own (front-door, observability) carries the label in its OWN manifest, and is deliberately
 # not listed: under Flux an object has exactly one owner, and two units that both declare one
-# fight over it on every reconcile (found 2026-12-11 by `flux diff`; bin/k8s-lint now fails on
-# it).
+# fight over it on every reconcile (bin/k8s-lint fails on it).
 apiVersion: v1
 kind: Namespace
 metadata:

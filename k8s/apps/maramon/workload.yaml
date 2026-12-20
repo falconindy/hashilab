@@ -1,10 +1,7 @@
 # maramon (the baby monitor: a go2rtc camera stream, Huckleberry's feeding and sleep log, and
-# the nursery's rtl_433 temperature) on Kubernetes: a port of jobs/maramon.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 6, the first move). One of the two services the family must always
-# have, so it is flipped, not stopped: it keeps no state, and it only SUBSCRIBES to MQTT with a
-# random client id and reads Huckleberry on demand, so this copy runs beside the Nomad one for
-# as long as it takes to compare them (verified from server.py, section 8). Nothing here
-# touches the Nomad job; the cutover is the route (route.yaml); a new build is ~/code/maramon/deploy.sh,
+# the nursery's rtl_433 temperature) on Kubernetes. One of the two services the family must always
+# have. It keeps no state, and it only SUBSCRIBES to MQTT with a random client id and reads
+# Huckleberry on demand, so two copies can run at once. A new build is ~/code/maramon/deploy.sh,
 # which pushes the image and pins its digest below.
 #
 # THE IMAGE is built by hand (~/code/maramon/deploy.sh) and pushed to
@@ -13,12 +10,9 @@
 # the digest here is changed, which is a commit.
 #
 # THE HUBS. Mosquitto and go2rtc are on k3s and reached directly, as Services: MQTT_HOST and
-# STREAM_URL below. (Until the mosquitto cutover the pod had a hub-bridge forwarder sidecar for
-# MQTT, listening on its loopback; it has none now, which is also why it has no startup ordering
-# to keep: the client reconnects by itself.)
+# STREAM_URL below. There is no startup ordering to keep: the client reconnects by itself.
 #
-# Mirrors the Nomad job otherwise: one replica (one pod, as on Nomad), every capability
-# dropped, the same user. It is stricter: a read-only root filesystem.
+# One replica, every capability dropped, and a read-only root filesystem.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -57,7 +51,6 @@ spec:
           env:
             - { name: PORT, value: "8484" }
             - { name: TZ, value: America/New_York }
-            # jobs/maramon.hcl said mosquitto.virtual.home.
             - { name: MQTT_HOST, value: mosquitto.mosquitto.svc }
             - { name: MQTT_USERNAME, value: rtl_433 }
             # Python and the Huckleberry client write under $HOME and __pycache__; the root
@@ -74,8 +67,8 @@ spec:
             - secretRef: { name: maramon }
           ports:
             - { name: http, containerPort: 8484 }
-          # /health answers 200 with `ready: false` until Huckleberry has logged in, as it did
-          # as the Nomad check, so it says the process is serving, not that the data is there.
+          # /health answers 200 with `ready: false` until Huckleberry has logged in, so it says the
+          # process is serving, not that the data is there.
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 2
@@ -93,7 +86,6 @@ spec:
             requests:
               cpu: 100m
               memory: 128Mi
-            # jobs/maramon.hcl allowed 1024 (memory_max) over a 128 base.
             limits:
               memory: 512Mi
           securityContext:

@@ -1,26 +1,14 @@
-# omada-exporter (Prometheus metrics for the Omada controller) on Kubernetes: a port of
-# jobs/omada-exporter.hcl (since deleted) (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it
-# only talks to the Omada controller on the bastion (which stays there) and is scraped by
-# Prometheus.
+# omada-exporter (Prometheus metrics for the Omada controller) on Kubernetes. It only talks to the
+# Omada controller on the bastion (which stays there) and is scraped by Prometheus. It keeps no
+# state: one replica, user 1000:1000, every capability dropped and no privilege escalation.
 #
-# The Deployment is committed at `replicas: 1` because it is running and git states what
-# runs. Until its handoff it was committed at 0, as for every other handoff, although this
-# app keeps no state: bin/k8s-handoff stopped the Nomad job, verified it gone, and only then
-# started this, so Prometheus never saw two exporters for one controller.
-#   bin/k8s-handoff to-k3s omada-exporter omada-exporter/omada-exporter
-#
-# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability dropped
-# and no privilege escalation, the same environment.
-#
-# TRUST. The Nomad job mounts the host's CA bundle over the image's, because the controller
-# serves a certificate from the home PKI (vault-agent on the bastion). Here the `home-ca`
-# ConfigMap (platform/home-ca) holds the home root, and SSL_CERT_FILE points Go at it. That
-# replaces the system roots, which is all this app needs: it talks to one host, the
+# TRUST. The controller serves a certificate from the home PKI (vault-agent on the bastion). The
+# `home-ca` ConfigMap (platform/home-ca) holds the home root, and SSL_CERT_FILE points Go at it.
+# That replaces the system roots, which is all this app needs: it talks to one host, the
 # controller, and nothing else.
 #
-# METRICS. Prometheus (on k3s since Phase 4) finds the exporter as a pod through the Kubernetes API (its
-# `omada` job, platform/observability/prometheus.yaml), and the network policy admits it. It used to
-# find it through the Consul catalog, by a meta key the catalog sync registered; that is gone.
+# METRICS. Prometheus finds the exporter as a pod through the Kubernetes API (its `omada` job,
+# platform/observability/prometheus.yaml), and the network policy admits it.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -81,7 +69,7 @@ spec:
             # Trust the home CA (see TRUST above).
             - { name: SSL_CERT_FILE, value: /etc/home-ca/home.pem }
           # OMADA_PASS, OMADA_CLIENT_ID and OMADA_SECRET_ID, delivered by the Vault Secrets
-          # Operator from the secret the Nomad job read (vault.yaml).
+          # Operator (vault.yaml).
           envFrom:
             - secretRef: { name: omada-exporter }
           readinessProbe:

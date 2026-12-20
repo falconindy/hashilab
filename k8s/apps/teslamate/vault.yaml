@@ -1,13 +1,11 @@
-# TeslaMate's secrets, from Vault (K3S_MIGRATION.md, Phase 3; k8s/README.md, "Secrets
-# from Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and its
-# `template { secret ... }`: the pod's ServiceAccount token logs in to the `jwt-k8s` method
-# and may read kv/default/<its namespace>, which is exactly the secret the Nomad job reads
-# (kv/default/teslamate: encryption_key, postgres_password, mqtt_password), so no secret
-# moves and nothing changes in tofu. The namespace is named after the job for that reason.
+# TeslaMate's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# token logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
+# kv/default/teslamate (encryption_key, postgres_password, mqtt_password). The namespace is named
+# for that path.
 #
 # Each value is passed through UNCHANGED (no `trim`): the database is encrypted with
-# ENCRYPTION_KEY, so the pod must receive the key byte for byte as the Nomad job does.
-# (None of the three has whitespace or quotes, checked before this was written.)
+# ENCRYPTION_KEY, so the pod must receive the key byte for byte. (None of the three may have
+# whitespace or quotes.)
 apiVersion: v1
 kind: ServiceAccount
 metadata:

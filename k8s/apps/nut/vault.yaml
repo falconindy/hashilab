@@ -1,9 +1,5 @@
 # nut's secret, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount logs in
-# to the `jwt-k8s` method and may read kv/default/<its namespace>. The key is new: the Nomad job
-# had the value as a literal (API_PASSWORD = "11111"), so it has to be created before the handoff:
-#   vault kv put kv/default/nut api_password=<any value>
-# Until it exists the Secret is not rendered; with the Deployment at zero replicas nothing waits
-# on it.
+# to the `jwt-k8s` method and may read kv/default/<its namespace>: kv/default/nut (api_password).
 apiVersion: v1
 kind: ServiceAccount
 metadata:

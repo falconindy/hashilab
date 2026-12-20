@@ -1,35 +1,21 @@
 # zwave-js (zwave-js-ui: the Z-Wave controller and its WebSocket server for Home Assistant) on
-# Kubernetes: a port of jobs/zwave-js.hcl (since deleted; K3S_MIGRATION.md, Phase 6, the Home Assistant clique).
-#
-# Committed at `replicas: 0`, and the handoff is the same fenced move as the other single-owner
-# services: only ONE process may hold the Z-Wave stick, so the Nomad job is stopped and verified
-# stopped before this starts. It moves in the Home Assistant window, with Home Assistant, nut and
-# homeassistant-mcp (K3S_MIGRATION.md, section 6), never alone: the Nomad Home Assistant reaches the
-# controller through the mesh and could not reach this one.
-#   bin/nas-snapshot create pre-zwave-js
-#   bin/k8s-handoff to-k3s zwave-js zwave-js/zwave-js --snapshot
+# Kubernetes. Only ONE process may hold the Z-Wave stick, hence a single replica and `Recreate`.
 #
 # THE STICK. The Zooz 800 is advertised on nomad1 (platform/generic-device-plugin) as
 # `lab.home/zwave-stick`; asking for one below is all the pod does: the scheduler puts it on
 # nomad1 and the kubelet hands it /dev/zwave (the by-id path, followed to ttyACM0), root:dialout
-# 660, so the pod needs group 20 as a supplemental group. Checked 2026-12-18 with a throwaway pod
-# (non-root, `restricted`, only group 20): the node is a character device, readable and writable,
-# and the only device the pod sees. The store's settings name the port `/dev/zwave`, as under Nomad.
+# 660, so the pod needs group 20 as a supplemental group. The store's settings name the port
+# `/dev/zwave`.
 #
-# THE STORE, /clusterdata/zwave-js (storage.yaml), is the same directory the Nomad job mounts, so
-# the handoff moves no data. It is root-owned today (the image runs as root), and this pod runs
-# as 1000:1000, so ONE step happens before the handoff, with the Nomad job still running (root
-# is unaffected, which keeps the rollback free):
-#   ssh root@nomad1.node.home chown -R 1000:1000 /clusterdata/zwave-js
-# Without it the pod cannot write its network cache and fails at start.
+# THE STORE, /clusterdata/zwave-js (storage.yaml), must be owned by 1000:1000, because this pod
+# runs as that user (the image itself runs as root). Without that the pod cannot write its
+# network cache and fails at start.
 #
-# Mirrors the Nomad job: the same image, one replica, every capability dropped, 300 MB of memory
-# (this allows 384). MQTT is disabled in its settings, so it needs no hub bridge. Differences that
-# matter: it listens on all interfaces (the WebSocket server on 3000 has no `serverHost`, and the
-# UI follows `HOST`'s default), because Connect's sidecar reached it over loopback and a Service
-# reaches the pod address; and the mesh service `zwave-ws` is now the Service `zwave-js` port 3000,
-# which Home Assistant's pod (apps/homeassistant) reaches through its forwarder's
-# loopback port 3000.
+# One replica, every capability dropped, 300 MB of memory (this allows 384). MQTT is disabled in
+# its settings. It listens on all interfaces (the WebSocket server on 3000 has no `serverHost`,
+# and the UI follows `HOST`'s default), because a Service reaches the pod address. The Service
+# `zwave-js` port 3000 is what Home Assistant's pod (apps/homeassistant) reaches through its
+# forwarder's loopback port 3000.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -73,11 +59,10 @@ spec:
       containers:
         - name: zwave-js
           image: zwavejs/zwave-js-ui:11.28.0@sha256:c57c3d822a232d8ac8f3486924c69ea31922be6306fe521f09defb94811d453a
-          # The probes ask for the UI (`/`), as the Nomad check did. `/health` is the DRIVER's
-          # status (500 until the controller is up, and so while the stick is absent), which would
-          # kill the pod in a loop instead of leaving it to be looked at.
-          # SESSION_SECRET, from Vault (vault.yaml). The app handles SIGTERM and SIGINT alike
-          # (the Nomad job's kill_signal = SIGINT is not needed).
+          # The probes ask for the UI (`/`). `/health` is the DRIVER's status (500 until the
+          # controller is up, and so while the stick is absent), which would kill the pod in a loop
+          # instead of leaving it to be looked at.
+          # SESSION_SECRET, from Vault (vault.yaml). The app handles SIGTERM and SIGINT alike.
           envFrom:
             - secretRef: { name: zwave-js }
           env:

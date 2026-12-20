@@ -1,9 +1,8 @@
-# The front door's pass-through to the Nomad Traefik (K3S_MIGRATION.md, section 11.3, item
-# 0.13). A request for <name>.i.falconindy.com arrives at the k3s Traefik (the new names'
-# front door, with the public wildcard certificate), and for a service that is still on
-# Nomad it is passed on over TLS to the Nomad Traefik with the original Host header, which
-# routes it through the mesh as it always has. When a service moves to k3s, its file in
-# routes/ is deleted and its route in k8s/apps/<name>/route.yaml points at the pod instead.
+# The front door's pass-through to the Nomad Traefik. A request for <name>.i.falconindy.com
+# arrives at the k3s Traefik (with the public wildcard certificate), and for a service that is
+# still on Nomad it is passed on over TLS to the Nomad Traefik with the original Host header,
+# which routes it through the mesh. When a service moves to k3s, its file in routes/ is deleted
+# and its route in k8s/apps/<name>/route.yaml points at the pod instead.
 #
 # The backend is an ExternalName, `traefik.service.home`, which Consul DNS answers with the
 # current Nomad Traefik addresses, so the hop follows the instances if they move (the k3s
@@ -11,8 +10,8 @@
 # verifies the Nomad Traefik's *.service.home certificate against the home CA, and presents
 # `traefik.service.home` as the TLS server name while the Host header stays the new name.
 #
-# Not here: the two Traefik dashboards (their routers have hard-coded hosts, so they keep
-# only their old names) and services already on k3s.
+# Not here: the Nomad Traefik's dashboard (its router has a hard-coded host, so it keeps only
+# its `.service.home` name) and services already on k3s.
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -1,27 +1,20 @@
-# mosquitto (the MQTT broker every home consumer talks to) on Kubernetes: a port of
-# jobs/mosquitto.hcl (K3S_MIGRATION.md, Phase 7, hub 2).
+# mosquitto (the MQTT broker every home consumer talks to) on Kubernetes. Its state is one
+# directory (the persistence database) that two writers would corrupt, hence `Recreate`. Its
+# consumers (Home Assistant, maramon, rtl433, teslamate, mqtt-explorer) reach it at
+# `mosquitto.mosquitto.svc:1883`, each with an egress rule in its own policy; this unit's policy
+# admits them.
 #
-# BUILT DARK, committed at `replicas: 0`. The Nomad job keeps serving, and the hub bridge keeps
-# reaching it through the mesh, until the handoff. The handoff is the fenced move, since the broker's
-# state is one directory (the persistence database) that two writers would corrupt:
-#   bin/k8s-handoff to-k3s mosquitto mosquitto/mosquitto
-# and it is a few minutes in which every consumer (Home Assistant, maramon, rtl433, teslamate,
-# mqtt-explorer) is disconnected and reconnects on its own. The cutover commit then repoints each
-# consumer from its hub-bridge forwarder to `mosquitto.mosquitto.svc:1883`, with an egress rule for
-# it in each consumer's policy; this unit's policy already admits them.
+# What is the share's, not this repo's: mosquitto.conf, the password file and the ACL (including
+# the `probe` user the probes use), so every client keeps its credentials. Nothing in this repo
+# reads or renders them.
 #
-# What carries over untouched, because it is the share's: mosquitto.conf, the password file and
-# the ACL (including the `probe` user the probes use), so every client keeps its credentials.
-# Nothing in this repo reads or renders them.
+# Pod Security `restricted` (user 1883 is not root, which is what lets it drop every capability),
+# a read-only root filesystem (the only writes are the two directories below), and a RuntimeDefault
+# seccomp profile. There is no log directory: the config logs to stdout only.
 #
-# Stricter than the job: Pod Security `restricted` (the job's user 1883 is not root, which is what
-# let it drop every capability), a read-only root filesystem (the only writes are the two
-# directories below), and a RuntimeDefault seccomp profile. The log directory the job mounted is
-# not: the config logs to stdout only, and the directory is empty.
-#
-# The job's Consul check ran `mosquitto_sub` against `$SYS/#` as the `probe` user; the probes
-# here run the same command (an exec, so no shell touches the `$`). Each option and its value are
-# separate arguments: `mosquitto_sub` rejects the `--host=localhost` form.
+# The probes run `mosquitto_sub` against `$SYS/#` as the `probe` user (an exec, so no shell touches
+# the `$`). Each option and its value are separate arguments: `mosquitto_sub` rejects the
+# `--host=localhost` form.
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -1,5 +1,5 @@
-# rtl433 as a kustomize unit (K3S_MIGRATION.md, Phase 3). This is what Flux applies for the unit;
-# `kubectl kustomize k8s/apps/rtl433` renders it.
+# rtl433 as a kustomize unit: what Flux applies for it (`kubectl kustomize k8s/apps/rtl433`
+# renders it).
 #
 # There is no Service and no route: the app accepts no traffic (the baseline denies it all) and
 # its only way out is the broker's port (policy.yaml).

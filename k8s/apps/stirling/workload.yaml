@@ -1,28 +1,14 @@
-# stirling (Stirling-PDF) on Kubernetes: a port of jobs/stirling.hcl (since deleted) (K3S_MIGRATION.md,
-# Phase 1). The Deployment is committed at `replicas: 1` because it is running and git
-# states what runs. Until its handoff it was committed at 0: its state lives on the NFS
-# share, so it must never run on both schedulers, and bin/k8s-handoff started it (after
-# stopping the Nomad job):
-#   bin/nas-snapshot create pre-stirling
-#   bin/k8s-handoff to-k3s stirling stirling/stirling --snapshot
-#
-# Mirrors the Nomad job: same image, one replica, the same five directories under
-# /clusterdata/stirling, TZ, and the health path the Nomad check used. Nomad set no
-# `cap_drop` here; the container below drops everything and adds back only what the
-# image's entrypoint needs to start as root and drop to its own user (verified in the
-# rehearsal), which is stricter than the Nomad job.
-#
-# The Service carries the catalog-sync annotation so the dashboard keeps its tile. With
-# no pods (replicas 0) nothing registers, so it cannot collide with the Nomad job's
-# `stirling` entry; the entry appears when the handoff starts the pod. See
-# k8s/README.md, "Showing a k3s service on the dashboard".
+# stirling (Stirling-PDF) on Kubernetes. One replica, the five directories under
+# /clusterdata/stirling, TZ. Its state lives on the NFS share, so it must never run twice
+# (`Recreate`). The container below drops every capability and adds back only what the image's
+# entrypoint needs to start as root and drop to its own user.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: stirling
   labels:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # stirling-policy.yaml, which must be applied first.
+    # policy.yaml.
     lab.home/network-policy: baseline
     # Pod Security: the image starts as root and drops to its own user, so it needs
     # CHOWN/SETUID/etc., which `restricted` forbids; `baseline` allows exactly that set.
@@ -103,8 +89,8 @@ spec:
           persistentVolumeClaim: { claimName: stirling-data }
 ---
 # /clusterdata/stirling, declared by an administrator and bound to this one claim, so no
-# pod needs a hostPath (Pod Security forbids them). The five directories the Nomad job
-# bound are mounted from it with subPath; they already exist on the share.
+# pod needs a hostPath (Pod Security forbids them). The five directories are mounted from it
+# with subPath.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

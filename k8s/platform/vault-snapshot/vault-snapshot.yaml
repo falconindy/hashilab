@@ -1,8 +1,5 @@
-# The nightly Vault raft snapshot, on k3s (K3S_MIGRATION.md, item 0.9): the successor
-# of the `vault` group in jobs/cluster-config-snapshotter.hcl, so this backup keeps
-# running after Nomad is retired. Same destination and naming as the Nomad job
-# (/clusterdata/vault-snapshots/vault-<timestamp>.snap, mode 600, 30 days kept), so the
-# directory is one continuous series whichever side wrote a file.
+# The nightly Vault raft snapshot, to /clusterdata/vault-snapshots/vault-<timestamp>.snap
+# (mode 600, 30 days kept).
 #
 # It logs in to Vault with its own ServiceAccount token (audience `vault`, projected
 # for this pod only) through the jwt-k8s auth method, with the tofu role
@@ -10,13 +7,11 @@
 # verifies each snapshot before trusting it, and refuses to write unless the
 # destination really is the NFS share (never fills a node's local disk).
 #
-# Runs at 03:12, after the Nomad job's 02:42, so the two never snapshot at once while
-# both exist. Retire the Nomad `vault` group once this has produced a good snapshot
-# on its own schedule.
+# Runs at 03:12.
 #
 # The tofu role must exist first. To prove it, run it once by hand:
-#   ssh nomad0.node.home k3s kubectl -n vault-snapshot create job --from=cronjob/vault-snapshot manual-1
-#   ssh nomad0.node.home k3s kubectl -n vault-snapshot logs job/manual-1
+#   kubectl -n vault-snapshot create job --from=cronjob/vault-snapshot manual-1
+#   kubectl -n vault-snapshot logs job/manual-1
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -86,8 +81,8 @@ metadata:
 spec:
   schedule: "12 3 * * *"
   timeZone: America/New_York
-  # The Nomad job's prohibit_overlap. A missed start (the cluster was down at 03:12) is
-  # still run if it can start within the hour.
+  # Forbid overlapping runs. A missed start (the cluster was down at 03:12) is still run if it
+  # can start within the hour.
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
@@ -147,8 +142,7 @@ spec:
                   echo "Deleting any snapshots older than 30 days"
                   find /snapshots -name 'vault-*.snap' -type f -mtime +30 -exec rm -v {} +
               env:
-                # The active node, as the Nomad job addresses it: a snapshot must come
-                # from the leader.
+                # The active node: a snapshot must come from the leader.
                 - {
                     name: VAULT_ADDR,
                     value: "https://active.vault.service.home:8200",
@@ -159,8 +153,8 @@ spec:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { memory: 128Mi }
               securityContext:
-                # Root only because the share's directory is root-owned (as the Nomad
-                # job wrote it); everything else is taken away. Snapshots are mode 600.
+                # Root only because the share's directory is root-owned; everything else is
+                # taken away. Snapshots are mode 600.
                 runAsUser: 0
                 readOnlyRootFilesystem: true
                 allowPrivilegeEscalation: false

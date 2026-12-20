@@ -1,4 +1,4 @@
-# squat/generic-device-plugin (K3S_MIGRATION.md, Phase 3, rtl433). It is how an UNPRIVILEGED
+# squat/generic-device-plugin. It is how an UNPRIVILEGED
 # pod gets a USB device without a hostPath (Pod Security forbids those) and without
 # `privileged: true`: the plugin advertises the device to the kubelet as an extended resource,
 # and the kubelet hands the device node, with the container runtime's device-cgroup allowance,
@@ -12,7 +12,7 @@
 # no vendor ships a plugin for. It exposes three devices, each present on one node:
 #   lab.home/rtl-sdr      the RTL-SDR dongle (Realtek RTL2838, USB 0bda:2838) on nomad0, which
 #                         rtl_433 reads;
-#   lab.home/zwave-stick  the Zooz 800 Z-Wave stick on nomad1 (K3S_MIGRATION.md, Phase 6), which
+#   lab.home/zwave-stick  the Zooz 800 Z-Wave stick on nomad1, which
 #                         zwave-js reads, handed over as /dev/zwave;
 #   lab.home/ups          the APC UPS's USB port on nomad2, which nut reads.
 # The radio and the UPS are selected by USB vendor and product, not by their
@@ -22,12 +22,11 @@
 # stick's own serial number and so stays the same across ports and reboots, where /dev/ttyACM0
 # is whatever enumerated first. Its node is root:dialout 660 and containerd keeps the host's
 # ownership, so the pod needs the `dialout` group (gid 20 on these hosts) as a supplemental one.
-# The old jobs/rtl433.hcl (since deleted), by contrast, handed its container the whole /dev/bus/usb tree.
 #
 # Why not the lighter routes: a hostPath mount of the device node does not work (the container's
 # device cgroup still denies opening it) without `privileged: true`; and containerd does not
-# honour a pod's `cdi.k8s.io` annotation (tried 2026-12-11: CDI is enabled on these nodes and
-# the spec was never read), only the devices a device plugin or DRA driver hands it.
+# honour a pod's `cdi.k8s.io` annotation (CDI is enabled on these nodes and the spec was never
+# read), only the devices a device plugin or DRA driver hands it.
 #
 # Upstream is a plain DaemonSet (its manifests/generic-device-plugin.yaml). Differences:
 #   - the namespace is created here, labelled Pod Security `privileged`. The container itself is
@@ -39,7 +38,7 @@
 #     that asks for one lands on the node that has it, and moving a device to another node
 #     needs no change here. Upstream's DaemonSet is the same.
 #   - the image is pinned to a build and its digest. Upstream publishes per-commit tags
-#     (no version tags), so this is the build of 2026-11-23, not `latest`.
+#     (no version tags), so this is a pinned build, not `latest`.
 #   - the resource lives under lab.home, not upstream's default devic.es.
 #   - no `lab.home/network-policy` label: the plugin talks to the kubelet over a unix socket and
 #     needs no network (its :8080 metrics port is unused).

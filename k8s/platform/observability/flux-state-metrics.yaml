@@ -1,5 +1,5 @@
-# Metrics for Flux itself (K3S_MIGRATION.md, Phase 3.5, G1; Flux's own guide is
-# https://fluxcd.io/flux/monitoring/metrics/): a SECOND kube-state-metrics, running ONLY in its
+# Metrics for Flux itself (Flux's own guide is https://fluxcd.io/flux/monitoring/metrics/): a SECOND
+# kube-state-metrics, running ONLY in its
 # custom-resource mode, that turns every Flux object into a `gotk_resource_info` series carrying
 # its name, kind, Ready condition, suspended flag and revision. The Grafana dashboard
 # (grafana/dashboards/flux.json) and any alert on "a unit is not Ready" read it.

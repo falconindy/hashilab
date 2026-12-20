@@ -1,10 +1,5 @@
-# Route for go2rtc on the internal Traefik (K3S_MIGRATION.md, Phase 7): the web UI and API, at
-# the host the front-door pass-through to the Nomad copy answered, which is deleted in the same
-# commit so two routes never claim one host (bin/k8s-lint fails on that). The `.i.falconindy.com`
-# name needs no flip (static wildcard and the front door).
-#
-# Only that host. The Nomad job's Traefik tag also gave it `go2rtc.service.home`, which nothing
-# uses (Home Assistant and maramon reach the API as pods).
+# Route for go2rtc on the internal Traefik: the web UI and API, at go2rtc.i.falconindy.com. Home
+# Assistant and maramon reach the API as pods, so no other name is needed.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

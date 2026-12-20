@@ -1,25 +1,15 @@
-# omada-mcp (an MCP server for the Omada controller, over HTTP) on Kubernetes: a port of
-# jobs/omada-mcp.hcl (since deleted) (K3S_MIGRATION.md, Phase 3). It does not use the hub bridge: it only
-# talks to the Omada controller on the bastion (which stays there).
+# omada-mcp (an MCP server for the Omada controller, over HTTP) on Kubernetes. It only talks to the
+# Omada controller on the bastion (which stays there). One replica, user 1000:1000, every
+# capability dropped and no privilege escalation, and a read-only tool set.
 #
-# The Deployment is committed at `replicas: 1` because it is running and git states what
-# runs. Until its handoff it was committed at 0: bin/k8s-handoff stopped the Nomad job,
-# verified it gone, and only then started this.
-#   bin/k8s-handoff to-k3s omada-mcp omada-mcp/omada-mcp
-#
-# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability dropped
-# and no privilege escalation, the same environment and the same read-only tool set, with
-# ONE deliberate change:
-#
-#   MCP_HTTP_BIND_ADDR is 0.0.0.0, not 127.0.0.1. On Nomad the Connect sidecar delivered
-#   inbound traffic to the app over loopback, so binding loopback worked. Here Traefik
-#   connects to the pod address, and a loopback-only listener would refuse it. The pod is
-#   still not exposed: policy.yaml admits the Traefik pods only, on this one port.
+#   MCP_HTTP_BIND_ADDR is 0.0.0.0, not 127.0.0.1: Traefik connects to the pod address, and a
+#   loopback-only listener would refuse it. The pod is still not exposed: policy.yaml admits the
+#   Traefik pods only, on this one port.
 #
 # NO AUTH. The server has no authentication of its own (no bearer or API-key support
 # upstream as of v0.15.0), and it exposes network and client data. The gates are, in order:
 # the internal Traefik's entrypoint `internal-only` allow-list (the home LAN subnets, applied
-# to every route, as on Nomad), the network policy that lets only Traefik reach the pod, and
+# to every route), the network policy that lets only Traefik reach the pod, and
 # the read-only tool set below. Do not add a write category without adding real auth first.
 #
 # TRUST. The `home-ca` ConfigMap (platform/home-ca) holds the home root, and
@@ -93,8 +83,7 @@ spec:
             - { name: MCP_HTTP_PORT, value: "3000" }
             - { name: MCP_SERVER_LOG_LEVEL, value: info }
           # OMADA_CLIENT_ID, OMADA_CLIENT_SECRET, OMADA_OMADAC_ID and OMADA_SITE_ID,
-          # delivered by the Vault Secrets Operator from the secret the Nomad job read
-          # (vault.yaml).
+          # delivered by the Vault Secrets Operator (vault.yaml).
           envFrom:
             - secretRef: { name: omada-mcp }
           readinessProbe:

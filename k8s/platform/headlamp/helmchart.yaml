@@ -1,6 +1,5 @@
-# Headlamp: a web UI for the k3s cluster, the closest thing to the Nomad web UI
-# (workloads, pods, logs, events, exec, node and resource views, CRDs including
-# Cilium's and Traefik's).
+# Headlamp: a web UI for the k3s cluster (workloads, pods, logs, events, exec, node and resource
+# views, CRDs including Cilium's and Traefik's).
 #
 # It acts AS THE LOGGED-IN USER: you sign in through pocket-id (the same OIDC client
 # kubectl uses) and Headlamp forwards your token to the API server, so what you can
@@ -10,16 +9,12 @@
 # so the pod being compromised yields nothing beyond what it can read to render the
 # login page.
 #
-# One-time prerequisite in pocket-id: add this redirect URI to the existing
-# kubectl OIDC client (the one in k3s_oidc_client_id, a Public Client):
+# Prerequisite in pocket-id: this redirect URI is registered on the existing kubectl OIDC client
+# (the one in k3s_oidc_client_id, a Public Client):
 #     https://headlamp.i.falconindy.com/oidc-callback
-# Headlamp takes ONE callback URL, so signing in works from the new name only; the old
-# name still serves the UI but a login started there would return to the new one. (The
-# first version of this file used https://headlamp.service.home/oidc-callback; that URI
-# can stay registered in pocket-id, unused.) Apply this chart change only after the new
-# URI is registered, or sign-in breaks until it is.
-# The API server accepts one client id, so Headlamp reuses that client rather than
-# getting its own; being public (PKCE), there is no client secret anywhere.
+# Headlamp takes ONE callback URL, so signing in works from that name only. The API server
+# accepts one client id, so Headlamp reuses that client rather than getting its own; being
+# public (PKCE), there is no client secret anywhere.
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

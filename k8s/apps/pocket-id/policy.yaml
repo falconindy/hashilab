@@ -1,8 +1,8 @@
-# Network policy for pocket-id (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
+# Network policy for pocket-id. Everything not allowed here is
 # denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the public edge (platform/ingress-public; id.falconindy.com) on the app's port, exactly
-#        that pod and port (E3); the edge's side of it is in ingress-public/policy.yaml. There is
+#        that pod and port; the edge's side of it is in ingress-public/policy.yaml. There is
 #        no internal route, so nothing else reaches it.
 #   out: (1) the database's pods on 5432 (the CloudNativePG cluster's read-write Service);
 #        (2) the internet on 443 only, for what pocket-id fetches itself: the GeoLite city

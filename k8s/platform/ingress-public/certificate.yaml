@@ -1,19 +1,13 @@
-# The public edge's certificate (K3S_MIGRATION.md, Phase 4.5, item E2): `falconindy.com` and
-# `*.falconindy.com`, one ACME DNS-01 order, from cert-manager. Today the Nomad edge asks Let's
-# Encrypt itself, so the internet-facing process holds a Cloudflare token that can edit the whole
-# zone and keeps the account key and certificate on NFS. Here the token stays in cert-manager's
-# namespace (platform/cert-manager/cloudflare-token.yaml, delivered by the Vault Secrets Operator),
-# and this namespace only ever receives the finished Secret.
+# The public edge's certificate: `falconindy.com` and `*.falconindy.com`, one ACME DNS-01 order,
+# from cert-manager. The Cloudflare token, which can edit the whole zone, stays in cert-manager's
+# namespace (platform/cert-manager/cloudflare-token.yaml, delivered by the Vault Secrets
+# Operator), and this namespace only ever receives the finished Secret.
 #
-# Proven on STAGING first, as item 0.13 did for *.i.falconindy.com (Let's Encrypt's staging CA has
-# far higher rate limits and its certificates are trusted by nothing), and on production from
-# 2026-12-14. What staging showed before this was switched: the order, challenge and Secret work;
-# Traefik serves the certificate; and a re-issue reaches the edge about 5 seconds after
-# cert-manager writes the Secret, with the pod untouched (the Secret is projected into the routes'
-# directory; see workload.yaml). The admission policy in platform/cert-manager/certificate-policy.yaml
-# was applied and refused the wrong names. The change was one line (issuerRef.name); cert-manager
-# re-issues into the same Secret and Traefik reloads it with no restart. To go back, change it back:
-# a staging certificate is served to nobody until the router forward moves (item E8).
+# A re-issue reaches the edge about 5 seconds after cert-manager writes the Secret, with the pod
+# untouched (the Secret is projected into the routes' directory; see workload.yaml). The
+# admission policy in platform/cert-manager/certificate-policy.yaml admits this Certificate and
+# refuses the wrong names. The issuer is one line (issuerRef.name); changing it makes
+# cert-manager re-issue into the same Secret, and Traefik reloads it with no restart.
 #
 # The two names share one challenge record (`_acme-challenge.falconindy.com`). A wildcard never
 # matches the apex, so both are listed. cert-manager renews at two thirds of the lifetime.

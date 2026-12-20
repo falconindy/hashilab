@@ -1,7 +1,5 @@
-# Route for grafana on the internal Traefik: what the `traefik.enable=true` tag on the Nomad job's
-# service did. `grafana.i.falconindy.com` (Grafana's own address, its root URL) arrives through the
-# static wildcard and the front door, and replaced the front-door pass-through to the Nomad Traefik,
-# deleted in the same commit so no host has two claimants (bin/k8s-lint). The old name, grafana.service.home, was retired once nothing had asked for it for days.
+# Route for grafana on the internal Traefik. `grafana.i.falconindy.com` is Grafana's own address
+# (its root URL).
 #
 # The access gate is the entrypoint's `internal-only` allow-list, which applies to every route on this
 # Traefik (platform/traefik-internal/helmchart.yaml).

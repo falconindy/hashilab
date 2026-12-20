@@ -1,20 +1,13 @@
-# pocket-id (an OIDC provider with passkeys) on Kubernetes: a port of the Nomad job
-# (jobs/pocket-id.hcl, now deleted; in git history) (K3S_MIGRATION.md, Phase 5). It is the OIDC login for Vault, Nomad and kubectl, so while it is
-# down nobody can mint an SSH cert: the break-glass access of Phase 4.6 is the safety net for the
-# window, and the handoff is done with a freshly minted cert and token in hand.
+# pocket-id (an OIDC provider with passkeys) on Kubernetes. It is the OIDC login for Vault, Nomad
+# and kubectl, so while it is down nobody can mint an SSH cert: the break-glass access
+# (k8s/README.md) is the safety net.
 #
-# ONE instance, ever, as under Nomad: it was committed at `replicas: 0` until its handoff, which
-# stopped the old before starting the new:
-#   bin/nas-snapshot create pre-pocket-id
-#   bin/k8s-handoff to-k3s pocket-id pocket-id/pocket-id --snapshot
-# and the edge router and the policy rules went in the cutover commit.
+# ONE instance, ever: `Recreate` stops the old pod before starting the new one.
 #
-# Mirrors the Nomad job: the same image, user 1000:1000 (the data directory on the share belongs
-# to it, and its `keys` directory is mode 700), the same environment, 256 MB of memory. Two
-# differences that matter: pocket-id listens on all interfaces (the job bound 127.0.0.1 behind its
-# Connect sidecar, which does not exist here), and its database is the CloudNativePG
-# cluster's read-write Service (it was the Nomad Postgres, through a forwarder sidecar, until Phase 7).
-# The state is in Postgres (11 MB) plus the signing key and uploads on the share.
+# User 1000:1000 (the data directory on the share belongs to it, and its `keys` directory is mode
+# 700), 256 MB of memory. It listens on all interfaces, and its database is the CloudNativePG
+# cluster's read-write Service. The state is in Postgres plus the signing key and uploads on the
+# share.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -62,7 +55,7 @@ spec:
               containerPort: 1411
           securityContext:
             allowPrivilegeEscalation: false
-            # Rehearsed read-only: startup only reads /app/data, and what it writes (the GeoLite
+            # Read-only: startup only reads /app/data, and what it writes (the GeoLite
             # download, the upgrade tool) goes to the cache; /tmp is the usual scratch.
             readOnlyRootFilesystem: true
             capabilities:
@@ -72,15 +65,14 @@ spec:
             - { name: HOST, value: "0.0.0.0" }
             - { name: PORT, value: "1411" }
             - { name: APP_URL, value: "https://id.falconindy.com" }
-            # The public edge (and, today, the Nomad Traefik) is the proxy in front: trust its
-            # forwarded client address.
+            # The public edge is the proxy in front: trust its forwarded client address.
             - { name: TRUST_PROXY, value: "true" }
             # v3 keeps downloadable files here (the GeoLite database follows it) and, on the first
             # start of a major version, downloads and RUNS its upgrade tool from it: an emptyDir
             # is writable and allows executables. Nothing in it needs to persist.
             - { name: CACHE_PATH, value: /cache }
           # ENCRYPTION_KEY, MAXMIND_LICENSE_KEY and DB_CONNECTION_STRING, delivered by the Vault
-          # Secrets Operator from the secret the Nomad job read (vault.yaml).
+          # Secrets Operator (vault.yaml).
           envFrom:
             - secretRef: { name: pocket-id }
           volumeMounts:
@@ -113,7 +105,7 @@ spec:
             failureThreshold: 6
           resources:
             requests: { cpu: 50m, memory: 128Mi }
-            limits: { memory: 256Mi } # the job's memory
+            limits: { memory: 256Mi }
       volumes:
         - name: data
           persistentVolumeClaim: { claimName: pocket-id-data }

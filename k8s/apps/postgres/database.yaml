@@ -1,40 +1,32 @@
-# The shared PostgreSQL, a CloudNativePG cluster (K3S_MIGRATION.md, Phase 7, hub 3; Phase 3.5, G2
-# for the operator, TopoLVM and RustFS this rests on). It replaces the Nomad `postgres` job, and
-# it serves teslamate, pocket-id, grafana (the TeslaMate datasource) and Home Assistant's recorder.
-# immich keeps its own cluster (apps/immich/database.yaml: it needs vectorchord and its image).
-#
-# BUILT EMPTY, AHEAD OF THE CUTOVER. It holds no application data and nothing points at it: the
-# consumers still reach the Nomad Postgres through the hub bridge. The data is NOT remounted, it
-# is restored (decision 15) at the cutover, from a dump of the Nomad databases and its globals
-# (K3S_MIGRATION.md, Phase 7). The restore is rehearsed (spike 4: 1.24 GB in 54 seconds).
+# The shared PostgreSQL, a CloudNativePG cluster. It serves teslamate, pocket-id, grafana (the
+# TeslaMate datasource) and Home Assistant's recorder. immich keeps its own cluster
+# (apps/immich/database.yaml: it needs vectorchord and its image).
 #
 # THREE instances, one per node, as immich-db and for the same reason: each instance's data is on
 # its own node's disk, so the database layer is what makes any node free to drain or lose.
 # Replication is quorum-synchronous with one standby (the `synchronous` stanza, not the legacy
 # minSyncReplicas, which CloudNativePG removes in 1.33): with all three up a committed write is on
 # two nodes before it is acknowledged, and one node down (a drain, a reboot) leaves writes going
-# to the other standby. `dataDurability: required` is the choice the plan left open ("decide
-# before Phase 7", against `preferred`): it blocks commits when no standby is healthy, so two
-# nodes down stops writes, which is also when etcd and Consul lose quorum; it is what immich-db
-# runs, and it is the one with no data loss to explain. Change it to `preferred` if a stalled
-# recorder is worse than a lost second.
+# to the other standby. `dataDurability: required` blocks commits when no standby is healthy, so
+# two nodes down stops writes, which is also when etcd and Consul lose quorum; it is what
+# immich-db runs, and it is the one with no data loss to explain. Change it to `preferred` if a
+# stalled recorder is worse than a lost second.
 # Maintenance, one node at a time: if it holds the primary, switch over first (the primary's
 # PodDisruptionBudget refuses its eviction on purpose), then drain.
 #
-# The image is the operand image the spikes used (PostgreSQL 19.0, `standard`, trixie), pinned by
-# digest; the Nomad job runs the official 19.0, so the move is not a major upgrade, and the
-# extensions the databases use (cube, earthdistance, citext, pgcrypto) are in it. initdb is left at
-# its defaults (locale `C`): each application database is recreated by `pg_restore -C` with its
-# own locale (en_US.utf8), which is the path spike 4 proved.
+# The image is the operand image (PostgreSQL 19.0, `standard`, trixie), pinned by digest, and the
+# extensions the databases use (cube, earthdistance, citext, pgcrypto) are in it. initdb is left
+# at its defaults (locale `C`): each application database was created by `pg_restore -C` with its
+# own locale (en_US.utf8).
 #
-# Roles come from the dump's globals (their password hashes), not from here, so every app keeps
-# its secret and nothing is `managed`. The `app` database the bootstrap creates is unused.
-# `enableSuperuserAccess` is off: the Nomad `postgres` role's password is not reused, and the
-# restore runs as the superuser over the pod's own socket (`kubectl exec`), which needs none.
+# Roles are not `managed` here: they hold their password hashes from the restored globals, so
+# every app keeps its secret. The `app` database the bootstrap creates is unused.
+# `enableSuperuserAccess` is off: administration runs as the superuser over the pod's own socket
+# (`kubectl exec`), which needs no password.
 #
 # The volumes are TopoLVM's (`local-lvm`, WaitForFirstConsumer, Retain), 20 GiB each for 1.3 GB
-# of data: WAL piles up on the primary while the backup store is down (spike 3), so the headroom is
-# what a long RustFS outage is paid out of; it is grown by editing the claim.
+# of data: WAL piles up on the primary while the backup store is down, so the headroom is what a
+# long RustFS outage is paid out of; it is grown by editing the claim.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -47,8 +39,7 @@ spec:
   storage:
     storageClass: local-lvm
     size: 20Gi
-  # Starts where the Nomad job was (512 MB) and matches immich-db's measured shape; set from
-  # measurement after the cutover, not before.
+  # Matches immich-db's measured shape; adjust from measurement.
   resources:
     requests: { cpu: 100m, memory: 512Mi }
     limits: { memory: 1Gi }
@@ -63,7 +54,6 @@ spec:
       method: any
       number: 1
       dataDurability: required
-    # The Nomad job's own settings (jobs/postgres.hcl), which spike 4 ran.
     parameters:
       shared_buffers: 128MB
       effective_cache_size: 384MB

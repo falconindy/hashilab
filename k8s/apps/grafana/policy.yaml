@@ -1,4 +1,4 @@
-# Network policy for grafana (K3S_MIGRATION.md, Phase 4). Everything not allowed here is denied by the
+# Network policy for grafana. Everything not allowed here is denied by the
 # namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  the k3s Traefik, on Grafana's port, and nothing else.

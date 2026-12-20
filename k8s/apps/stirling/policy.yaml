@@ -1,7 +1,7 @@
-# Network policy for stirling (K3S_MIGRATION.md, item 0.11): it only needs to be
-# reached by the k3s Traefik. With the namespace's `lab.home/network-policy: baseline`
-# label (k8s/apps/stirling/workload.yaml), everything else is denied both ways: it makes no outbound
-# connections at all (a PDF tool has no reason to).
+# Network policy for stirling: it only needs to be reached by the k3s Traefik. With the
+# namespace's `lab.home/network-policy: baseline` label (k8s/apps/stirling/workload.yaml),
+# everything else is denied both ways: it makes no outbound connections at all (a PDF tool has no
+# reason to).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

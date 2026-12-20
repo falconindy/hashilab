@@ -1,9 +1,8 @@
-# Network policy for rtl433 (K3S_MIGRATION.md, item 0.11). Everything not allowed here is denied
+# Network policy for rtl433. Everything not allowed here is denied
 # by the namespace's `lab.home/network-policy: baseline` label (which leaves only DNS):
 #
 #   in:  nothing. rtl_433 serves nothing; it only publishes.
-#   out: mosquitto's pod on 1883, and nothing else. (Until the mosquitto cutover this was the hub
-#        bridge's own policy, the nodes' bridge ports.)
+#   out: mosquitto's pod on 1883, and nothing else.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

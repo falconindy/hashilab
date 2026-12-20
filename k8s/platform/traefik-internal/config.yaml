@@ -1,6 +1,5 @@
-# Middlewares and TLS options for the internal Traefik on k3s, ported from the
-# static_providers.yml template in jobs/traefik.hcl. Apply after helmchart.yaml
-# (it installs the CRDs these objects need).
+# Middlewares and TLS options for the internal Traefik on k3s. The chart (helmchart.yaml)
+# installs the CRDs these objects need.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -11,15 +10,13 @@ spec:
     sourceRange:
       - 127.0.0.1/32
       # Nomad's CNI bridge: containers there reach internal services through the
-      # proxy today, so they stay allowed until those jobs have moved.
+      # proxy, so they stay allowed.
       - 172.26.64.0/20
       # The k3s pod network, the counterpart of the same entry on the Nomad Traefik
       # (jobs/traefik.hcl), with the same trust: workloads in the homelab, not the LAN.
-      # Needed since VictoriaLogs moved here (K3S_MIGRATION.md, Phase 4): the k3s Vector
-      # calls it through this proxy, and so do the Nomad-side Vector and Grafana, whose
-      # requests reach this proxy with a pod-network source address (every refused request
-      # on 2026-12-11 carried a 10.42.x.x source, most matching no current pod, and none a
-      # Nomad bridge address).
+      # Needed because VictoriaLogs lives here: the k3s Vector calls it through this
+      # proxy, and so do the Nomad-side Vector and Grafana, whose requests reach this
+      # proxy with a pod-network source address.
       - 10.42.0.0/16
       - 10.0.1.0/24
       # 10.0.20.0/24 (local-only device VLAN) is deliberately excluded: those
@@ -62,8 +59,7 @@ spec:
 # without an explicit `tls.options` get the option called `default` (in the CRD
 # provider, any namespace). An entrypoint-level `tls.options` does NOT override
 # that for the handshake, so an option under any other name was silently ignored
-# in testing (weak ciphers accepted, wrong SNI served a cert). This mirrors the
-# `default` option in jobs/traefik.hcl.
+# in testing (weak ciphers accepted, wrong SNI served a cert).
 apiVersion: traefik.io/v1alpha1
 kind: TLSOption
 metadata:

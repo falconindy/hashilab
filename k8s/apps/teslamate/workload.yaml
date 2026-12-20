@@ -1,21 +1,13 @@
-# teslamate (a datalogger for a Tesla) on Kubernetes: a port of jobs/teslamate.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 3). It was the first consumer of BOTH hub-bridge legs that carry
-# real data: the database (Postgres) and MQTT. Both are on k3s now and dialled directly:
-# DATABASE_HOST is the CloudNativePG cluster's read-write Service and MQTT_HOST the broker's. (The
-# database connection is not encrypted, as it was not between the pod and its forwarder:
-# TeslaMate documents a DATABASE_SSL option, which this image's version was not checked for.)
+# teslamate (a datalogger for a Tesla) on Kubernetes. DATABASE_HOST is the CloudNativePG
+# cluster's read-write Service and MQTT_HOST the broker's. (The database connection is not
+# encrypted; TeslaMate documents a DATABASE_SSL option, which this image's version was not
+# checked for.)
 #
-# The Deployment is committed at `replicas: 1` because it is running and git states what
-# runs. Until its handoff it was committed at 0, and that one mattered: TeslaMate must run as
-# ONE instance, because two would both log the car and both write the same database. Its
-# state is in Postgres, so there is no volume; the fence was the Nomad job. bin/k8s-handoff
-# stopped it, verified it gone, and only then scaled this to 1:
-#   bin/nas-snapshot create pre-teslamate
-#   bin/k8s-handoff to-k3s teslamate teslamate/teslamate --snapshot
+# TeslaMate must run as ONE instance, because two would both log the car and both write the same
+# database. Its state is in Postgres, so there is no volume.
 #
-# Mirrors the Nomad job: same image, one replica, every capability dropped and no privilege
-# escalation, the same environment. The image's own user is the numeric `nonroot`
-# (10000:10001), so the namespace meets Pod Security `restricted`.
+# One replica, every capability dropped and no privilege escalation. The image's own user is the
+# numeric `nonroot` (10000:10001), so the namespace meets Pod Security `restricted`.
 #
 # Home Assistant reads the car through MQTT (the discovery topics TeslaMate publishes), so
 # it follows the broker, not this pod: nothing on the Home Assistant side moves.
@@ -87,7 +79,7 @@ spec:
                 value: "https://teslamate.i.falconindy.com",
               }
           # ENCRYPTION_KEY, DATABASE_PASS and MQTT_PASSWORD, delivered by the Vault Secrets
-          # Operator from the secret the Nomad job read (vault.yaml).
+          # Operator (vault.yaml).
           envFrom:
             - secretRef: { name: teslamate }
           # Elixir boots slowly and runs migrations first, so give it room before the

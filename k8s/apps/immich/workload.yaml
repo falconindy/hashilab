@@ -1,18 +1,12 @@
-# immich on Kubernetes: a port of the Nomad job (jobs/immich.hcl, now deleted; in git history)
-# (K3S_MIGRATION.md, Phase 5). The Nomad group's
-# four tasks become: three containers in ONE pod (server, machine-learning, redis, which talk over
-# the pod's loopback exactly as the tasks did) and a separate database (database.yaml: a
-# CloudNativePG cluster, because a database pod on a local volume is not a sidecar).
+# immich on Kubernetes: three containers in ONE pod (server, machine-learning, redis, which talk over
+# the pod's loopback) and a separate database (database.yaml: a CloudNativePG cluster, because a
+# database pod on a local volume is not a sidecar).
 #
-# Committed at `replicas: 0`: immich is still running on Nomad until its handoff. It must run as
-# ONE instance, ever (the library is a directory with one writer, and two servers would both run
-# the background jobs):
-#   bin/nas-snapshot create pre-immich
-#   bin/k8s-handoff to-k3s immich immich/immich --snapshot
+# It must run as ONE instance, ever (the library is a directory with one writer, and two servers
+# would both run the background jobs).
 #
-# Mirrors the job: the same images, every capability dropped (redis adds back the five it needs),
-# no privilege escalation, and the same environment. The server and machine-learning images start
-# as root, as they do under Nomad (cap_drop all, no `user`), so the namespace is Pod Security
+# Every capability is dropped (redis adds back the five it needs), with no privilege escalation. The
+# server and machine-learning images start as root (no `user`), so the namespace is Pod Security
 # `baseline`, not `restricted`; the files on the share are owned by what that wrote, which is why
 # no runAsUser is set. The iGPU goes through Intel's device plugin like jellyfin's
 # (gpu.intel.com/i915), with no /dev/dri hostPath.
@@ -23,8 +17,8 @@ metadata:
   labels:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is policy.yaml.
     lab.home/network-policy: baseline
-    # The server and machine-learning containers run as root with every capability dropped, as
-    # under Nomad: `restricted` requires runAsNonRoot, so this is `baseline`.
+    # The server and machine-learning containers run as root with every capability dropped:
+    # `restricted` requires runAsNonRoot, so this is `baseline`.
     pod-security.kubernetes.io/enforce: baseline
 ---
 apiVersion: apps/v1
@@ -86,8 +80,8 @@ spec:
           # DB_PASSWORD, delivered by the Vault Secrets Operator (vault.yaml).
           envFrom:
             - secretRef: { name: immich }
-          # The job's check: /api/server/ping on the service port. A migration on first start
-          # can take a while, so the startup probe gives it room before liveness counts.
+          # /api/server/ping on the service port. A migration on a start can take a while, so the
+          # startup probe gives it room before liveness counts.
           startupProbe:
             httpGet: { path: /api/server/ping, port: http }
             periodSeconds: 5
@@ -104,12 +98,10 @@ spec:
             failureThreshold: 6
           resources:
             # CPU requests are a scheduling reservation and a share under contention, not a cap
-            # (no CPU limit: uploads burst this container to several cores, which is wanted). They
-            # were the Nomad job's allocations (1500m, 1000m, 100m = 2,600m on a 4-core node, 68% of
-            # nomad0 for a pod using ~12m idle), which left no room for a database replica there.
-            # Revisit from a measured p90 during a large upload.
+            # (no CPU limit: uploads burst this container to several cores, which is wanted).
+            # Revisit the request from a measured p90 during a large upload.
             requests: { cpu: 500m, memory: 2Gi }
-            limits: { memory: 3Gi } # the job's memory_max
+            limits: { memory: 3Gi }
           volumeMounts:
             - { name: library, mountPath: /data }
             # v4's cache directory (reverse-geocoding data first): re-downloadable, so it is
@@ -137,7 +129,7 @@ spec:
             - { name: model-cache, mountPath: /cache }
         # Redis's append-only file. Losing it strands assets mid-processing (they get
         # reprocessed), so it survives a container restart (an emptyDir lives as long as the
-        # pod) but is not worth NFS: the same call the job made with its ephemeral disk.
+        # pod) but is not worth NFS.
         - name: redis
           image: valkey/valkey:9
           args:

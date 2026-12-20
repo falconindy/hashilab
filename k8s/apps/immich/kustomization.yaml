@@ -1,7 +1,5 @@
-# immich as a kustomize unit (K3S_MIGRATION.md, Phase 5). Every file here is listed, because Flux
-# applies only what a kustomization lists (bin/k8s-lint fails on one that is missing). route.yaml
-# answers to the .service.home name, and to the .i name once the cutover commit adds it, which
-# also deletes the front-door pass-through for this name so two routes never claim one host.
+# immich as a kustomize unit. Every file here is listed, because Flux applies only what a
+# kustomization lists (bin/k8s-lint fails on one that is missing).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: immich

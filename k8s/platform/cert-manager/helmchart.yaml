@@ -1,6 +1,4 @@
-# cert-manager: issues certificates for the k3s ingress (Phase 0, item 0.1). The
-# first use is the ACME DNS-01 spike for the `*.i.falconindy.com` wildcard
-# (K3S_MIGRATION.md, section 11.3): one issuance into one Secret that every
+# cert-manager: issues certificates for the k3s ingress, one issuance into one Secret that every
 # Traefik replica shares.
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
@@ -21,15 +19,14 @@ spec:
       enabled: true
       keep: true
 
-    # DNS-01 self-checks must ask PUBLIC resolvers. Once the LAN resolver serves
-    # i.falconindy.com internally (split horizon), it would never see the
-    # _acme-challenge TXT record published in Cloudflare, and every issuance
-    # would hang waiting for it to "propagate".
+    # DNS-01 self-checks must ask PUBLIC resolvers. The LAN resolver serves i.falconindy.com
+    # internally (split horizon), so it never sees the _acme-challenge TXT record published in
+    # Cloudflare, and every issuance would hang waiting for it to "propagate".
     extraArgs:
       - --dns01-recursive-nameservers-only
       - --dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53
 
-    # Redundancy mirrors Nomad, which has no equivalent here: a single replica.
+    # A single replica; only the internal Traefik runs two (k8s/README.md).
     replicaCount: 1
     resources:
       requests:

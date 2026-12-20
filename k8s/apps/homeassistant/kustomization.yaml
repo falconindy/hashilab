@@ -1,6 +1,6 @@
-# Home Assistant as a kustomize unit (K3S_MIGRATION.md, Phase 6), because it generates the
-# `ha-forwarder` ConfigMap (forwarder.cfg: Z-Wave and NUT on the pod's loopback) with a content
-# hash in its name, so editing the file rolls the pod.
+# Home Assistant as a kustomize unit, because it generates the `ha-forwarder` ConfigMap
+# (forwarder.cfg: NUT, and Z-Wave, on the pod's loopback) with a content hash in its name, so
+# editing the file rolls the pod.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: homeassistant

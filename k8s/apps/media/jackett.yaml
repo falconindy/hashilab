@@ -1,11 +1,8 @@
-# jackett (indexer proxy) on Kubernetes: a port of jobs/jackett.hcl (since deleted) (K3S_MIGRATION.md, Phase 2).
-# Same image, one replica, PUID/PGID 1000 (its config directory is owned by uid 1000, unlike the
-# other four, which are 911), and the health path the Nomad check used. No media mount.
+# jackett (indexer proxy) on Kubernetes. One replica, PUID/PGID 1000 (its config directory is owned
+# by uid 1000, unlike the other four, which are 911). No media mount.
 #
 # The Service answers on port 80 and forwards to the app's 9117, because port 80 is what Sonarr and
-# Radarr have stored for it. Their stored name, jackett.virtual.home (a Consul Connect address that
-# means nothing here), was repointed at jackett.media.svc.cluster.local by bin/media-hosts (since deleted) in
-# the cutover window. Network policy is in policy.yaml.
+# Radarr have stored for it (jackett.media.svc.cluster.local). Network policy is in policy.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

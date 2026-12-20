@@ -1,9 +1,8 @@
 # The k3s Traefik's own dashboard, at https://traefik-k3s.i.falconindy.com/dashboard/ (the
 # trailing slash matters). The chart enables the dashboard (`api.dashboard: true`) but,
 # with `api.insecure: false`, Traefik serves it only through a route to `api@internal`,
-# which is this IngressRoute: the same shape as the `api-dashboard` router in
-# jobs/traefik.hcl. It is not under `traefik.service.home`, which stays with the Nomad
-# Traefik until that is retired.
+# which is this IngressRoute. It is not under `traefik.service.home`, which belongs to the
+# Nomad Traefik.
 #
 # Access control is the entrypoint's `internal-only` middleware (helmchart.yaml,
 # config.yaml): LAN clients only, never the 10.0.20.0/24 device VLAN. Nothing here adds

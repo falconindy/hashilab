@@ -1,10 +1,9 @@
-# Network policy for the shared database (K3S_MIGRATION.md, item 0.11; Phase 7). The namespace
-# carries `lab.home/network-policy: baseline`, so everything not allowed here is denied (which
-# leaves only DNS). CloudNativePG labels every instance `cnpg.io/cluster=postgres`.
+# Network policy for the shared database. The namespace carries `lab.home/network-policy:
+# baseline`, so everything not allowed here is denied (which leaves only DNS). CloudNativePG
+# labels every instance `cnpg.io/cluster=postgres`.
 #
 #   in:  (1) the four consumers on 5432, each exactly its pod: teslamate, pocket-id, grafana and
-#            Home Assistant (the recorder). None of them is repointed yet: each one's own policy
-#            needs a matching egress rule first, which the cutover commit adds;
+#            Home Assistant (the recorder); each one's own policy has the matching egress rule;
 #        (2) the other instances: streaming replication and base backups on 5432 and the status
 #            API on 8000;
 #        (3) the operator, on 5432 and 8000 (its own policy opens the other end);

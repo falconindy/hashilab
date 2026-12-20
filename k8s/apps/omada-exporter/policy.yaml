@@ -1,9 +1,9 @@
-# Network policy for omada-exporter (K3S_MIGRATION.md, item 0.11). Everything not allowed
+# Network policy for omada-exporter. Everything not allowed
 # here is denied by the namespace's `lab.home/network-policy: baseline` label:
 #
-#   in:  Prometheus (Nomad: `world`; k3s: a pod, named below), on the metrics port. A Nomad container is `world` to
-#        Cilium, and a node is `host` or `remote-node` (k8s/README.md, "How Cilium
-#        classifies traffic"), so the rule names all three, on the metrics port only.
+#   in:  Prometheus, on the metrics port: as a pod in `observability` (the second rule), and from
+#        `host`, `remote-node` and `world` (the first rule: what a node or a Nomad container looks
+#        like to Cilium, k8s/README.md, "How Cilium classifies traffic").
 #   out: the Omada controller on the bastion, BY NAME, on its HTTPS port and nothing else.
 #        Two rules, both needed: the DNS rule makes Cilium proxy this pod's lookups so it
 #        learns the name's address (10.0.1.99), and toFQDNs then allows exactly that. This
@@ -22,8 +22,8 @@ spec:
       toPorts:
         - ports:
             - { port: "9202", protocol: TCP }
-    # The Prometheus on k3s (platform/observability/prometheus.yaml), a pod rather than a
-    # Nomad container, so it is an endpoint, not `world`.
+    # The Prometheus on k3s (platform/observability/prometheus.yaml), a pod, so it is an endpoint,
+    # not `world`.
     - fromEndpoints:
         - matchLabels:
             "k8s:io.kubernetes.pod.namespace": observability

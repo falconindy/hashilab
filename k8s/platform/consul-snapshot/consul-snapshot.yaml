@@ -1,8 +1,5 @@
-# The nightly Consul snapshot, on k3s (K3S_MIGRATION.md, item 0.9): the successor of the
-# `consul` group in jobs/cluster-config-snapshotter.hcl, so Consul's backup keeps running
-# after Nomad is retired (Consul itself stays). Same destination and naming as the Nomad
-# job (/clusterdata/consul-snapshots/consul-<timestamp>.snap, mode 600, 30 days kept), so
-# the directory is one continuous series whichever side wrote a file.
+# The nightly Consul snapshot, to /clusterdata/consul-snapshots/consul-<timestamp>.snap (mode 600,
+# 30 days kept).
 #
 # Consul's `snapshot save` requires a MANAGEMENT token and nothing narrower works, so this
 # is the most privileged thing on k3s. What bounds it: the token is minted per run from a
@@ -17,12 +14,11 @@
 # verifies it before trusting it, and refuses to write unless the destination really is
 # the NFS share (never fills a node's local disk).
 #
-# Runs at 03:27, after the Vault one (03:12) and the Nomad job (02:42). Retire the Nomad
-# `consul` group once this has produced a good snapshot on its own schedule.
+# Runs at 03:27, after the Vault one (03:12).
 #
 # The tofu role must exist first (tofu apply). To prove it, run it once by hand:
-#   ssh nomad0.node.home k3s kubectl -n consul-snapshot create job --from=cronjob/consul-snapshot manual-1
-#   ssh nomad0.node.home k3s kubectl -n consul-snapshot logs job/manual-1 -c snapshot
+#   kubectl -n consul-snapshot create job --from=cronjob/consul-snapshot manual-1
+#   kubectl -n consul-snapshot logs job/manual-1 -c snapshot
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -93,8 +89,8 @@ metadata:
 spec:
   schedule: "27 3 * * *"
   timeZone: America/New_York
-  # The Nomad job's prohibit_overlap. A missed start (the cluster was down at 03:27) is
-  # still run if it can start within the hour.
+  # Forbid overlapping runs. A missed start (the cluster was down at 03:27) is still run if it
+  # can start within the hour.
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
@@ -176,11 +172,10 @@ spec:
                   out=/snapshots/consul-$(date +%Y%m%dT%H%M%S).snap
                   echo "Saving snapshot to $out..."
                   # -stale: the server we reach serves the snapshot itself instead of
-                  # forwarding the request to the leader, as the Nomad job always did.
-                  # Not optional: measured against a follower, forwarding failed about
-                  # one save in eight ("failed to stream snapshot ... unexpected EOF",
-                  # 2 of 15), while -stale was 15 of 15. The cause of the forwarded
-                  # stream resetting is not known.
+                  # forwarding the request to the leader. Not optional: measured against a
+                  # follower, forwarding failed about one save in eight ("failed to stream
+                  # snapshot ... unexpected EOF", 2 of 15), while -stale was 15 of 15. The cause
+                  # of the forwarded stream resetting is not known.
                   consul snapshot save -stale "$out"
 
                   # A snapshot is only a backup if it can be read back. Inspecting it
@@ -212,8 +207,8 @@ spec:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { memory: 128Mi }
               securityContext:
-                # Root only because the share's directory is root-owned (as the Nomad
-                # job wrote it); everything else is taken away. Snapshots are mode 600.
+                # Root only because the share's directory is root-owned; everything else is
+                # taken away. Snapshots are mode 600.
                 runAsUser: 0
                 readOnlyRootFilesystem: true
                 allowPrivilegeEscalation: false

@@ -1,26 +1,20 @@
-# thelounge (a web IRC client) on Kubernetes: a port of jobs/thelounge.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 1). The Deployment is committed at `replicas: 1` because it is
-# running and git states what runs. Until its handoff it was committed at 0: its state
-# (configuration, users and message history) lives on the NFS share, and it holds live IRC
-# connections, so two copies would fight over the same nicks and sessions.
-# bin/k8s-handoff started it, after stopping the Nomad job and verifying it gone:
-#   bin/nas-snapshot create pre-thelounge
-#   bin/k8s-handoff to-k3s thelounge thelounge/thelounge --snapshot
+# thelounge (a web IRC client) on Kubernetes. Its state (configuration, users and message
+# history) lives on the NFS share, and it holds live IRC connections, so two copies would fight
+# over the same nicks and sessions (hence `Recreate`).
 #
-# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability
-# dropped and no privilege escalation, /clusterdata/thelounge at /var/opt/thelounge.
+# One replica, user 1000:1000, every capability dropped and no privilege escalation,
+# /clusterdata/thelounge at /var/opt/thelounge.
 #
-# The Consul service is named `irc` (not thelounge), so the Service here is `irc` too:
-# that keeps the hostname irc.i.falconindy.com and the dashboard tile (the route's
-# `lab.home/dashboard` annotation, workload `thelounge`). See k8s/README.md, "Showing a k3s service on the
-# dashboard".
+# The Service is named `irc` (not thelounge), which keeps the hostname irc.i.falconindy.com and
+# the dashboard tile (the route's `lab.home/dashboard` annotation, workload `thelounge`). See
+# k8s/README.md, "Showing a k3s service on the dashboard".
 apiVersion: v1
 kind: Namespace
 metadata:
   name: thelounge
   labels:
     # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # policy.yaml, which must be applied first.
+    # policy.yaml.
     lab.home/network-policy: baseline
     # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so it
     # meets the strictest level. The PVC below is why there is no hostPath here.

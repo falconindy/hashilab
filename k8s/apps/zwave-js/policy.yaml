@@ -1,9 +1,9 @@
-# Network policy for zwave-js (K3S_MIGRATION.md, item 0.11). Everything not allowed here is denied
+# Network policy for zwave-js. Everything not allowed here is denied
 # by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  (1) Home Assistant's pod on 3000, the Z-Wave JS server: exactly that pod and port. Its
 #            forwarder (`forwarder.cfg` in homeassistant) carries Home Assistant's `localhost:3000` here.
-#        (2) the k3s Traefik on 8091, the UI (its route, added at the cutover).
+#        (2) the k3s Traefik on 8091, the UI (its route).
 #   out: nothing. The stick is a device, the store is a volume, and MQTT is disabled in its
 #        settings. (The UI's own "check for updates" and firmware downloads would need the
 #        internet on 443; add it if the UI asks for it.)

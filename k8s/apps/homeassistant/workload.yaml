@@ -1,37 +1,27 @@
-# Home Assistant on Kubernetes: a port of jobs/homeassistant.hcl (since deleted; K3S_MIGRATION.md, Phase 6, the
-# last move, and the one the family notices). Committed at `replicas: 0`; it moves in ONE window
-# with zwave-js, nut and homeassistant-mcp (section 6 of the plan), after a rehearsal:
-#   bin/nas-snapshot create pre-homeassistant     (and a Home Assistant backup)
-#   bin/k8s-handoff to-k3s homeassistant homeassistant/homeassistant --snapshot
-# The order, the health checks and the rollback trigger are the plan's. Rolling back is
-# `bin/k8s-handoff to-nomad`: the config directory is the same one the Nomad job mounts.
+# Home Assistant on Kubernetes. Its configuration directory is on the NAS share, so there is ONE
+# writer of it and one owner of the devices: the old pod is stopped before the new one starts.
 #
-# THE NETWORK IS THE POD NETWORK, which is what Home Assistant has today: under Nomad it sits in a
-# NAT'd bridge, and measured 2026-12-18 it hears no LAN multicast there either (25 s of passive
-# listening inside the live container, nothing), so this is parity, not a loss. A pod reached every
-# device its config names (ESPHome and Reolink on the device VLAN, Tapo, the printer, the NAS) from
-# all three nodes, and a rehearsal copy of this very image started cleanly on a clone of the
-# config and a restored database (the recorder, 454,759 states). `hostNetwork` would ADD mDNS
-# discovery (Cast, HomeKit, new-device prompts) and is a separate, deliberate change, not part of
-# a move that must change nothing: it needs a privileged namespace and a host firewall rule on
-# every node.
+# THE NETWORK IS THE POD NETWORK. It hears no LAN multicast, so mDNS discovery (Cast, HomeKit,
+# new-device prompts) does not work; every device its config names (ESPHome and Reolink on the
+# device VLAN, Tapo, the printer, the NAS) is reached by address from a pod, on all three nodes.
+# `hostNetwork` would ADD mDNS discovery, but it needs a privileged namespace and a host firewall
+# rule on every node.
 #
-# THE HUBS. Postgres (the recorder) is the CloudNativePG cluster, `postgres-rw.postgres.svc.cluster.local`,
-# in the `recorder: db_url` (the `postgres_db_url` secret on the share). MQTT is on k3s: the entry's
-# broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy URL is `go2rtc.go2rtc.svc`
-# (both set by hand in the UI, since entries live on the share). Z-Wave (3000) and NUT (3493) go
-# straight to the Services of zwave-js and nut, which are on k3s (`forwarder.cfg`).
+# THE HUBS. Postgres (the recorder) is the CloudNativePG cluster,
+# `postgres-rw.postgres.svc.cluster.local`, in the `recorder: db_url` (the `postgres_db_url` secret
+# on the share). MQTT: the entry's broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy
+# URL is `go2rtc.go2rtc.svc` (both set in the UI, since config entries live on the share). The Z-Wave
+# entry dials `ws://zwave-js.zwave-js.svc:3000` directly; NUT's entry says `localhost:3493`, which
+# the forwarder sidecar (forwarder.cfg) carries to the Service of nut.
 #
-# The proxy settings Home Assistant needs are already in its own storage (.storage/http:
+# The proxy settings Home Assistant needs are in its own storage (.storage/http:
 # use_x_forwarded_for, trusted_proxies 10.42.0.0/16 and the node addresses), so Traefik, the edge
 # and homeassistant-mcp are accepted with no config change.
 #
-# Mirrors the Nomad job: the same image (2026.12.2), one replica, root (its s6 init needs it),
-# every capability dropped but the six the rehearsal showed it uses, the same 30 s shutdown grace.
-# Differences: no `/run/dbus` mount (the rehearsal ran without it, no errors; bluetoothd is
-# inactive on every node), no NET_RAW (its ping integration falls back to unprivileged ICMP, which
-# works in a pod), and memory 1 GiB requested, 3 GiB at most (Nomad: 2 GiB; the rehearsal used
-# 580 MiB idle).
+# Container settings: root (its s6 init needs it), every capability dropped but the six it uses
+# (below), a 30 s shutdown grace. No `/run/dbus` mount (bluetoothd is inactive on every node), no
+# NET_RAW (its ping integration falls back to unprivileged ICMP, which works in a pod), and memory
+# 1 GiB requested, 3 GiB at most.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -73,8 +63,9 @@ spec:
       initContainers:
         # The forwarder (forwarder.cfg) as a NATIVE sidecar: the kubelet starts Home Assistant only
         # once every loopback listener answers, so no integration's first dial is refused. It carries
-        # Z-Wave and NUT. The ConfigMap name carries a content hash, so a change to forwarder.cfg
-        # rolls the pod. (Renovate does not track this image: its manager reads only jobs/*.hcl.)
+        # NUT (and Z-Wave on 3000, which the Z-Wave entry no longer uses). The ConfigMap name carries
+        # a content hash, so a change to forwarder.cfg rolls the pod. (Renovate does not track this
+        # image: its manager reads only jobs/*.hcl.)
         - name: forwarder
           restartPolicy: Always
           image: haproxy:3.5.0-alpine
@@ -112,8 +103,8 @@ spec:
             - { name: S6_SERVICES_GRACETIME, value: "30000" }
           ports:
             - { name: http, containerPort: 8123 }
-          # What the Nomad check asked for. Home Assistant takes a couple of minutes to be ready
-          # after a start (many integrations set up), so the startup probe waits up to five.
+          # Home Assistant takes a couple of minutes to be ready after a start (many integrations
+          # set up), so the startup probe waits up to five.
           startupProbe:
             httpGet: { path: /manifest.json, port: http }
             periodSeconds: 5
@@ -139,8 +130,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
-              # What the s6 init uses to set up /config and drop privileges: found by the
-              # rehearsal, which ran with exactly these.
+              # What the s6 init uses to set up /config and drop privileges.
               add:
                 ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"]
           volumeMounts:
@@ -160,5 +150,5 @@ spec:
   selector:
     app: homeassistant
   ports:
-    # What Traefik, the public edge (at the cutover) and homeassistant-mcp connect to.
+    # What Traefik, the public edge and homeassistant-mcp connect to.
     - { name: http, port: 8123, targetPort: http }

@@ -1,12 +1,9 @@
-# What Prometheus needs to discover and scrape the cluster (K3S_MIGRATION.md, item 0.6, and Phase 4):
-# it runs in this namespace (prometheus.yaml) as the `prometheus` ServiceAccount below, whose own
-# mounted token and CA it uses for the Kubernetes API, the API servers, the kubelets and the
-# metrics endpoints. It can only READ: discovery objects and metrics endpoints. It deliberately
-# has no `nodes/proxy`, which would also allow exec on pods through the kubelet; kubelets are
-# scraped directly on 10250 with `nodes/metrics` instead.
-#
-# (Until Phase 4 Prometheus ran on Nomad and used a hand-copied, non-expiring token of this
-# ServiceAccount, kept in Vault KV. It was removed with that job.)
+# What Prometheus needs to discover and scrape the cluster: it runs in this namespace
+# (prometheus.yaml) as the `prometheus` ServiceAccount below, whose own mounted token and CA it uses
+# for the Kubernetes API, the API servers, the kubelets and the metrics endpoints. It can only
+# READ: discovery objects and metrics endpoints. It deliberately has no `nodes/proxy`, which would
+# also allow exec on pods through the kubelet; kubelets are scraped directly on 10250 with
+# `nodes/metrics` instead.
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -1,5 +1,5 @@
-# The shared `postgres` database (K3S_MIGRATION.md, Phase 7, hub 3): a CloudNativePG cluster, its
-# backups, its Vault secret and its network policy. Every file here is listed.
+# The shared `postgres` database: a CloudNativePG cluster, its backups, its Vault secret and its
+# network policy. Every file here is listed.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: postgres

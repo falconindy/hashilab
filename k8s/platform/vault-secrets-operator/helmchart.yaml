@@ -1,8 +1,5 @@
-# Vault Secrets Operator: syncs Vault KV secrets into Kubernetes Secrets, replacing
-# the `vault {}` and `template { secret ... }` blocks of the Nomad jobs
-# (K3S_MIGRATION.md, Phase 0 item 0.2). The Vault side is
-# tofu/modules/vault/k8s-wi (the jwt-k8s auth method); apply that first or logins
-# fail.
+# Vault Secrets Operator: syncs Vault KV secrets into Kubernetes Secrets. The Vault side is
+# tofu/modules/vault/k8s-wi (the jwt-k8s auth method); logins fail without it.
 #
 # The CA Secret the shared connection verifies Vault with is created by hand, once, and is
 # not in git. It is the public home CA chain, which every node already holds (the Secret
@@ -31,7 +28,7 @@ spec:
       caCertSecret: vault-home-ca
       skipTLSVerify: false
 
-    # Redundancy mirrors Nomad, which has no equivalent here: one replica.
+    # One replica.
     controller:
       replicas: 1
       manager:

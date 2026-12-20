@@ -1,21 +1,19 @@
-# Pod log collection for k3s (K3S_MIGRATION.md, item 0.6): one Vector per node
-# reading the container log files and shipping them to VictoriaLogs. The Nomad Vector
-# (jobs/vector.hcl, Docker logs) keeps running for the Nomad workloads; this one covers pods,
-# and takes over entirely when Nomad is retired.
+# Pod log collection for k3s: one Vector per node reading the container log files and shipping
+# them to VictoriaLogs. The Nomad Vector (jobs/vector.hcl, Docker logs) covers the Nomad
+# workloads; this one covers pods.
 #
 # Same schema as the Nomad pipeline, so existing queries, dashboards and the
-# Traefik access-log parsing keep working across the move:
+# Traefik access-log parsing work across both:
 #   nomad_job   = the pod's namespace (namespaces are named after the Nomad job)
 #   nomad_group = the namespace again (there is no group level here)
 #   nomad_task  = the container name
 #   node        = the node the pod runs on
-# plus two new fields, `platform: k3s` and `k8s_pod`. The transforms below are copied
-# from jobs/vector.hcl (keep them in step until the Nomad one is retired).
+# plus two fields of its own, `platform: k3s` and `k8s_pod`. The transforms below are copied
+# from jobs/vector.hcl (keep them in step with it).
 #
 # VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml) and is reached through
 # its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
-# Traefik hop, no TLS and no Consul DNS in the path. (Until its move in Phase 4 this shipped to
-# the Nomad copy over HTTPS through the Nomad Traefik.)
+# Traefik hop, no TLS and no Consul DNS in the path.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -83,11 +81,10 @@ data:
           del(.file)
           del(.source_type)
 
-      # Parse Traefik's JSON access logs into first-class fields, exactly as
-      # jobs/vector.hcl does (the k3s Traefik sets accessLog.format=json too). The
-      # namespace is `traefik`, which is also the Nomad job's name. The public edge on k3s
-      # (`ingress-public`, platform/ingress-public) writes the same JSON; without it here its
-      # access log stayed one unparsed string, so nothing could be queried by host, client or status.
+      # Parse Traefik's JSON access logs into first-class fields, as jobs/vector.hcl does (the
+      # k3s Traefik sets accessLog.format=json too). The namespace is `traefik`, which is also the
+      # Nomad job's name. The public edge on k3s (`ingress-public`, platform/ingress-public)
+      # writes the same JSON and is parsed too.
       traefik_access:
         type: remap
         inputs: [meta]

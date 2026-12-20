@@ -1,16 +1,13 @@
-# The public edge on k3s (K3S_MIGRATION.md, Phase 4.5, items E1 and E3): the replacement for the
-# (now retired) Nomad `traefik-ingress` job. It is its OWN Traefik in its OWN namespace, not the internal
-# instance with another entrypoint, so that a route written for the internal one can never become
-# public.
+# The public edge on k3s. It is its OWN Traefik in its OWN namespace, not the internal instance
+# with another entrypoint, so that a route written for the internal one can never become public.
 #
-# STATE: dark launch. It listens on a new MetalLB address, 10.0.100.201:8443, and the
-# router still forwards the internet to the Nomad edge, so nothing public reaches it. The
-# certificate is Let's Encrypt production (certificate.yaml), and the route file below lists the
-# three public hosts. Cutover is item E8, and has a precondition: no geo filter yet (see routes).
+# It listens on its own MetalLB address, 10.0.100.201:8443, which the router forwards the
+# internet to. The certificate is Let's Encrypt production (certificate.yaml), and the route file
+# below lists the public hosts.
 #
 # What makes it different from the internal Traefik, on purpose:
-#   - No Kubernetes provider and no Consul provider: routes are the ConfigMap `routes` below (E3,
-#     a reviewed file in git), so the pod needs no API credentials, no ServiceAccount token and no
+#   - No Kubernetes provider and no Consul provider: routes are the ConfigMap `routes` below (a
+#     reviewed file in git), so the pod needs no API credentials, no ServiceAccount token and no
 #     ClusterRole. It is built from plain manifests, not the Helm chart, so nothing the chart adds
 #     for its providers (a ClusterRole, an IngressClass) exists either.
 #   - Pod Security `restricted`, a read-only root filesystem, every capability dropped,
@@ -19,17 +16,15 @@
 #     apply).
 #   - No dashboard and no API. `ping` (for the kubelet) and the Prometheus metrics are on
 #     entrypoints the Service does not publish.
-#   - One replica (the mirror-Nomad rule: only the internal Traefik runs two), rolled with
-#     maxUnavailable 0, so a restart never takes the public name down for longer than the
-#     new pod's readiness.
+#   - One replica (only the internal Traefik runs two), rolled with maxUnavailable 0, so a
+#     restart never takes the public name down for longer than the new pod's readiness.
 #   - The certificate is cert-manager's, read from a Secret mounted as files, and the Cloudflare
-#     token and ACME account never enter this namespace (E2).
+#     token and ACME account never enter this namespace.
 #
 # Config changes: the ARGUMENTS below are static (a change rolls the pod, as it does for any
 # Deployment); the `routes` ConfigMap is dynamic (Traefik's file provider watches the directory,
-# and a ConfigMap update reaches the pod within about a minute with no restart). Whether the
-# certificate, mounted separately, reloads the same way is something staging has to prove before
-# production (K3S_MIGRATION.md, E2).
+# and a ConfigMap update reaches the pod within about a minute with no restart). The certificate,
+# mounted through the same projected directory (see the `dynamic` volume), reloads the same way.
 #
 #   curl --resolve x.falconindy.com:8443:10.0.100.201 -k https://x.falconindy.com:8443/   # a 404
 apiVersion: v1
@@ -43,9 +38,8 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
 ---
 # Static TLS settings and the headers middleware, the file-provider counterparts of what the
-# Nomad edge defines in its static_providers.yml (jobs/traefik-ingress.hcl, in git history) and the internal
-# Traefik defines as CRDs (platform/traefik-internal/config.yaml). The certificate is listed here
-# by file; its path is the Secret's mount (the Deployment below).
+# internal Traefik defines as CRDs (platform/traefik-internal/config.yaml). The certificate is
+# listed here by file; its path is the Secret's mount (the Deployment below).
 #
 # Named `default` on purpose: Traefik only applies the TLS option called `default` to a handshake.
 # sniStrict means a name with no certificate is refused, not answered with a fallback.
@@ -84,36 +78,35 @@ data:
       certificates:
         - certFile: /etc/traefik/dynamic/tls.crt
           keyFile: /etc/traefik/dynamic/tls.key
-  # The public routes (E3): one router per public host, and anything unlisted answers 404. Adding
+  # The public routes: one router per public host, and anything unlisted answers 404. Adding
   # a public name is one reviewed commit to this file.
   #
-  # Every route goes straight to the app's pod (its Service, plain HTTP inside the cluster), with the
-  # public Host passed through. There is no hop to the Nomad Traefik any more (Home Assistant, the last
-  # app on it, moved 2026-12-18; the hop and its certificate check were deleted the same week, in git
-  # history). A public name for an app that is still on Nomad would need that hop back: a service to
-  # https://traefik.service.home, a serversTransport verifying its certificate against the home CA, and
-  # the egress rule for port 443 on the nodes in policy.yaml.
+  # Every route goes straight to the app's pod (its Service, plain HTTP inside the cluster), with
+  # the public Host passed through. A public name for an app that is still on Nomad would need a
+  # hop to the Nomad Traefik: a service to https://traefik.service.home, a serversTransport
+  # verifying its certificate against the home CA, and the egress rule for port 443 on the nodes
+  # in policy.yaml.
   #
   # The edge sets X-Forwarded-For itself from the real client address (it trusts no header from the
   # client), and the apps trust this pod's address for it, so they see the real client: Home
   # Assistant's `ip_ban` and trusted networks depend on that.
   #
-  # THE GEO FILTER (E5) is the `geofence` middleware below: a forwardAuth call to the geofence
+  # THE GEO FILTER is the `geofence` middleware below: a forwardAuth call to the geofence
   # service (platform/geofence), which refuses a client outside the US (and reports, without
   # refusing, one outside the radius). It runs AFTER the rate limits, so a flood is shed before it
   # costs a call, and it FAILS CLOSED: if the service is down or not ready, Traefik answers 5xx
   # and nothing gets through. `trustForwardHeader: false` makes Traefik write the client's
   # X-Forwarded-For itself, from the connection, so a client cannot choose the address that is
-  # judged (proved against the real image with forged X-Forwarded-For, X-Real-Ip and Forwarded).
+  # judged.
   #
-  # The limits come from 30 days of the live edge's access log (successful responses only), per
+  # The limits come from 30 days of the edge's access log (successful responses only), per
   # single client address: a page load legitimately bursts to 110-200 requests in one second
   # (Home Assistant 111, immich 204, pocket-id 191) and the busiest minute was about 1,200
   # requests. So the bucket refills at 30/s (1,800 a minute) and holds 250: a real user is never
   # touched, a flood from one address is. In-flight is a cap on simultaneous requests per
   # address; there is no log data for it (the access log's durations are not usable), so 100 is
-  # a generous guess (an HTTP/2 connection's default stream limit). Tighten both once this edge
-  # has a week of its own logs.
+  # a generous guess (an HTTP/2 connection's default stream limit). Tighten both from the
+  # edge's own logs.
   routes.yaml: |
     http:
       routers:
@@ -176,11 +169,11 @@ data:
             # The service answers with a status and a few bytes ("forbidden"); anything larger is not
             # its answer. Traefik reads the whole body, and warns when there is no limit.
             maxResponseBodySize: 4096
-    # Deluge's peer port, as raw TCP (E3): HostSNI(`*`) matches any connection on the entrypoint,
+    # Deluge's peer port, as raw TCP: HostSNI(`*`) matches any connection on the entrypoint,
     # since a BitTorrent peer sends no TLS server name. The backend is deluge's own pod through its
     # Service (platform policy: the edge may reach that pod on this port and nothing else of it).
-    # Peers see this address and deluge sees the edge pod's address, exactly as with the Nomad edge.
-    # UDP (uTP) is not served, as before: the Nomad edge was TCP only.
+    # Peers see this address and deluge sees the edge pod's address. UDP (uTP) is not served: TCP
+    # only.
     tcp:
       routers:
         deluge:
@@ -231,15 +224,15 @@ spec:
             - --global.sendanonymoususage=false
             - --log.level=INFO
             # The only public entrypoint. TLS on, the headers middleware from the file above, and
-            # the same refusal of alias headers (X-Forwarded-* spoofing) as the Nomad edge.
+            # the refusal of alias headers (X-Forwarded-* spoofing).
             - --entryPoints.websecure.address=:8443/tcp
             - --entryPoints.websecure.http.tls=true
             - --entryPoints.websecure.http.middlewares=securedheaders@file
             - --entryPoints.websecure.http.aliasHeadersStrategy=reject
             - --entryPoints.websecure.transport.lifeCycle.requestAcceptGraceTimeout=5s
-            # Deluge's BitTorrent peer port (E3, decision D2): plain TCP, no TLS and no HTTP
-            # middleware, so neither the geo filter nor the rate limits apply to it (as on the Nomad
-            # edge). The one router for it is `tcp:` in the routes file below.
+            # Deluge's BitTorrent peer port: plain TCP, no TLS and no HTTP middleware, so neither
+            # the geo filter nor the rate limits apply to it. The one router for it is `tcp:` in
+            # the routes file below.
             - --entryPoints.deluge.address=:52520/tcp
             # Pod-internal entrypoints: health for the kubelet, and Prometheus. The Service
             # does not publish them.
@@ -255,7 +248,7 @@ spec:
             # Routes and TLS settings from the ConfigMap, nothing discovered.
             - --providers.file.directory=/etc/traefik/dynamic
             - --providers.file.watch=true
-            # JSON access logs on stdout, same fields as the other two instances, so the Vector
+            # JSON access logs on stdout, same fields as the internal Traefik, so the Vector
             # `traefik_access` parser keeps working.
             - --accesslog=true
             - --accesslog.format=json
@@ -294,9 +287,9 @@ spec:
         # ONE directory holding the routes AND the certificate. Traefik's file provider reloads
         # only on a change in the directory it watches, not in a file elsewhere that the
         # configuration points at: with the Secret mounted in a directory of its own, a swapped
-        # certificate was not served after 40 seconds (tested locally, 2026-12-14), so a renewal
-        # would have been invisible until the next restart. A projected volume merges both sources
-        # into one directory and updates it with a single atomic swap, which Traefik notices.
+        # certificate was not served after 40 seconds, so a renewal would have been invisible until
+        # the next restart. A projected volume merges both sources into one directory and updates
+        # it with a single atomic swap, which Traefik notices.
         - name: dynamic
           projected:
             sources:
@@ -305,11 +298,11 @@ spec:
         - name: tmp
           emptyDir: { sizeLimit: 16Mi }
 ---
-# The one address the internet will be pointed at (E4): a MetalLB address of its own, `.201` (`.200`
-# is the internal ingress; with this there are exactly two). The Local policy hands the pod the
-# client's real address, which the access log, Home Assistant's `ip_ban` and any geo filter in the
-# pod need (the default Cluster policy would SNAT it to a node's). MetalLB announces it only from a
-# node with a ready pod. Port 8443 is the port the router forwards (as it does to the Nomad edge).
+# The one address the internet is pointed at: a MetalLB address of its own, `.201` (`.200` is the
+# internal ingress; with this there are exactly two). The Local policy hands the pod the client's
+# real address, which the access log, Home Assistant's `ip_ban` and the geo filter need (the
+# default Cluster policy would SNAT it to a node's). MetalLB announces it only from a node with a
+# ready pod. Port 8443 is the port the router forwards.
 apiVersion: v1
 kind: Service
 metadata:
@@ -324,6 +317,6 @@ spec:
     app: ingress-public
   ports:
     - { name: websecure, port: 8443, targetPort: websecure, protocol: TCP }
-    # Deluge's peer port (E3/E8b). Published here, but nothing reaches it until the router
-    # forwards TCP 52520 to this address.
+    # Deluge's peer port. Published here, but nothing reaches it unless the router forwards TCP
+    # 52520 to this address.
     - { name: deluge, port: 52520, targetPort: deluge, protocol: TCP }

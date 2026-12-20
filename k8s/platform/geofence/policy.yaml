@@ -1,4 +1,4 @@
-# Network policy for the geo filter (K3S_MIGRATION.md, Phase 4.5, item E5). The namespace carries the
+# Network policy for the geo filter. The namespace carries the
 # default-deny baseline (workload.yaml), which denies everything in both directions except DNS.
 # This adds the two things the service is for and nothing else:
 #

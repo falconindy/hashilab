@@ -1,7 +1,7 @@
-# Network policy for the CloudNativePG operator and the Barman Cloud plugin (K3S_MIGRATION.md,
-# Phase 3.5, G2). The namespace carries `lab.home/network-policy: baseline`, so everything not
-# allowed here is denied. The `postgres` instances live in their own namespace and have their own
-# policy; this one covers only what crosses into or out of `cnpg-system`.
+# Network policy for the CloudNativePG operator and the Barman Cloud plugin. The namespace carries
+# `lab.home/network-policy: baseline`, so everything not allowed here is denied. The database
+# instances live in their own namespaces and have their own policy; this one covers only what
+# crosses into or out of `cnpg-system`.
 #
 # Operator:
 #   in  from the API server on 9443 (its admission webhooks: with the path closed, creating or

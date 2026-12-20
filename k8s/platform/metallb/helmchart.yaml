@@ -1,13 +1,11 @@
-# MetalLB in L2 mode: announces the LoadBalancer addresses the k3s ingress is
-# reached at (K3S_MIGRATION.md, Phase 0 item 0.3), replacing keepalived's floating
-# VIP for the new platform and, later, for the external ingress.
+# MetalLB in L2 mode: announces the LoadBalancer addresses the k3s ingress is reached at.
 #
 # Chosen over Cilium's own L2 announcements because those are documented as
 # incompatible with externalTrafficPolicy: Local, and the internal-only allow-list
 # needs Local to see real client IPs (otherwise every client looks like a node and
 # the allow-list silently passes everything). MetalLB's L2 election accounts for
 # traffic policy and active endpoints, so it only announces from a node that has a
-# ready Traefik pod, which is also what keepalived's health script did.
+# ready Traefik pod.
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

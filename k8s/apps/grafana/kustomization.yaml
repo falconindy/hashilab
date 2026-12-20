@@ -1,5 +1,5 @@
-# grafana as a kustomize unit (K3S_MIGRATION.md, Phase 4). This is what Flux applies for the unit;
-# `kubectl kustomize k8s/apps/grafana` renders it.
+# grafana as a kustomize unit: what Flux applies for it (`kubectl kustomize k8s/apps/grafana`
+# renders it).
 #
 # Every file in this directory is listed, because Flux applies only what a kustomization lists
 # (bin/k8s-lint fails on one that is missing).

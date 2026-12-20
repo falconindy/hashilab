@@ -1,8 +1,8 @@
-# Network policy for homeassistant-mcp (K3S_MIGRATION.md, item 0.11). Everything not allowed here is
+# Network policy for homeassistant-mcp. Everything not allowed here is
 # denied by the namespace's `lab.home/network-policy: baseline` label:
 #
-#   in:  the k3s Traefik, on the app's port (its route, added at the cutover: Traefik proxies the
-#        secret path through untouched, and the path is the authentication).
+#   in:  the k3s Traefik, on the app's port (its route: Traefik proxies the secret path through
+#        untouched, and the path is the authentication).
 #   out: Home Assistant's pod on 8123, exactly that pod and port, which the Service
 #        `homeassistant.homeassistant.svc` fronts. Nothing else: no other pod and not the internet.
 apiVersion: cilium.io/v2

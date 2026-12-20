@@ -1,18 +1,15 @@
 # immich's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
-# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>, which is the secret the
-# Nomad job already reads (kv/default/immich, key postgres_password), so the database password
-# does not change and nothing changes in tofu.
+# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>: kv/default/immich
+# (postgres_password, s3_access_key, s3_secret_key).
 #
 # Three Secrets come out of it:
-#   immich         the server's DB_PASSWORD (an environment variable, as in the Nomad job);
+#   immich         the server's DB_PASSWORD (an environment variable);
 #   immich-db-app  the database owner's login, in the shape CloudNativePG's initdb reads
 #                  (kubernetes.io/basic-auth: username + password);
 #   immich-db-s3   the backup store's access key, for the Barman Cloud plugin.
-# The third needs TWO NEW KEYS in the same Vault secret, put there by hand before the cluster is
-# applied (`patch`, never `put`, which would drop postgres_password):
-#   vault kv patch kv/default/immich s3_access_key=... s3_secret_key=...
-# They are the RustFS access key pair that has write access to the `immich-db` bucket (RustFS's
-# own root pair is kv/default/rustfs and is not reused here).
+# The third is the RustFS access key pair that has write access to the `immich-db` bucket (RustFS's
+# own root pair is kv/default/rustfs and is not reused here). Change keys with `vault kv patch`,
+# never `put`, which would drop the rest.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

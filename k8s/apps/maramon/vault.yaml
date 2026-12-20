@@ -1,8 +1,5 @@
-# maramon's configuration, from Vault (K3S_MIGRATION.md, Phase 6; k8s/README.md, "Secrets from
-# Vault"). The Vault Secrets Operator replaces the Nomad job's `vault {}` and `template`: the
-# pod's ServiceAccount logs in to `jwt-k8s` and may read kv/default/<its namespace>, which is
-# exactly the secret the Nomad job reads (kv/default/maramon), so no secret moves and nothing
-# changes in tofu.
+# maramon's configuration, from Vault (k8s/README.md, "Secrets from Vault"). The pod's
+# ServiceAccount logs in to `jwt-k8s` and may read kv/default/<its namespace>: kv/default/maramon.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

@@ -1,39 +1,30 @@
 # esphome (a framework and dashboard for building firmware for ESP microcontrollers) on
-# Kubernetes: a port of jobs/esphome.hcl (since deleted) (K3S_MIGRATION.md, Phase 3). It does not use the hub
-# bridge. Home Assistant reaches the devices itself; this dashboard compiles firmware and
+# Kubernetes. Home Assistant reaches the devices itself; this dashboard compiles firmware and
 # pushes it to them over the network (OTA), and checks which are online.
 #
-# The Deployment is committed at `replicas: 1` because it is running and git states what
-# runs. Until its handoff it was committed at 0: its state (the device configs and the
-# PlatformIO build cache) is on the NFS share, and it holds port 6052 on whichever node it
-# runs, so the Nomad copy had to be stopped and verified gone first. bin/k8s-handoff did that:
-#   bin/k8s-handoff to-k3s esphome esphome/esphome
+# One writer: its state (the device configs and the PlatformIO build cache) is on the NFS share,
+# and it holds port 6052 on whichever node it runs, hence `Recreate`.
 #
-# HOST NETWORK. The old jobs/esphome.hcl ran with `network_mode = "host"`, and so does this
-# (`hostNetwork: true`), for parity: the plan lists the device VLAN and mDNS as the reasons.
-# What is verified: the devices sit on the local-only device VLAN (10.0.20.0/24), no node has a
-# leg on it (all three reach it through the gateway at 10.0.100.1), and an OTA upload is a
-# connection from the node to the device, which a pod's NAT would also manage. What is NOT
-# verified: whether mDNS name resolution (`<device>.local`) works from here, which would
-# depend on the gateway reflecting multicast between the VLANs, and so whether a plain pod
-# would do. If it would, that is the better shape (a `restricted` namespace and a network
-# policy), and this exception can go. Pod Security allows hostNetwork only at its
-# `privileged` level, so the namespace is labelled that way, with the reason recorded where
-# `bin/k8s-lint` insists on it. The container itself is not privileged: every capability
-# dropped, no privilege escalation, as in the Nomad job.
+# HOST NETWORK (`hostNetwork: true`), for the device VLAN and mDNS. What is verified: the devices
+# sit on the local-only device VLAN (10.0.20.0/24), no node has a leg on it (all three reach it
+# through the gateway at 10.0.100.1), and an OTA upload is a connection from the node to the
+# device, which a pod's NAT would also manage. What is NOT verified: whether mDNS name resolution
+# (`<device>.local`) works from a pod, which would depend on the gateway reflecting multicast
+# between the VLANs, and so whether a plain pod would do. If it would, that is the better shape
+# (a `restricted` namespace and a network policy), and this exception can go. Pod Security allows
+# hostNetwork only at its `privileged` level, so the namespace is labelled that way, with the
+# reason recorded where `bin/k8s-lint` insists on it. The container itself is not privileged:
+# every capability dropped, no privilege escalation.
 #
-# It is NOT pinned to a node, unlike the plan's first sketch: all three nodes route to the
-# device VLAN the same way and have the dashboard port open (firewall_job_ports), so it may
-# run on any of them, as Nomad placed it. The Service follows the pod. Its address on the host
-# network is the node's own, so Traefik reaches it at <node ip>:6052 through the node firewall
-# (which counts the pod CIDR as trusted on the k3s servers).
+# It is NOT pinned to a node: all three nodes route to the device VLAN the same way and have the
+# dashboard port open (firewall_job_ports), so it may run on any of them. The Service follows the
+# pod. Its address on the host network is the node's own, so Traefik reaches it at
+# <node ip>:6052 through the node firewall (which counts the pod CIDR as trusted on the k3s
+# servers).
 #
 # A host-network pod is not a Cilium endpoint, so no network policy applies to it: its
-# exposure is the node firewall's port 6052, open to the LAN subnets and no further, exactly
-# as for the Nomad job. There is therefore no policy.yaml here.
-#
-# Mirrors the Nomad job otherwise: same image, one replica, root with every capability
-# dropped, /cache and /config from /clusterdata/esphome, the same resources.
+# exposure is the node firewall's port 6052, open to the LAN subnets and no further. There is
+# therefore no policy.yaml here.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -76,9 +67,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       hostNetwork: true
-      # The node's own resolver, as a host-network container gets from Docker: it routes
-      # `.home` to Consul and everything else upstream. (ClusterFirst would fall back to this
-      # anyway for a host-network pod; naming it says what is intended.)
+      # The node's own resolver, which routes `.home` to Consul and everything else upstream.
+      # (ClusterFirst would fall back to this anyway for a host-network pod; naming it says what is
+      # intended.)
       dnsPolicy: Default
       securityContext:
         seccompProfile:
@@ -96,8 +87,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
-          # Compiling firmware is the heavy part, which is why Nomad gave it a 4 GiB ceiling over
-          # a 512 MiB reservation.
+          # Compiling firmware is the heavy part, which is why the limit is far above the request.
           resources:
             requests:
               cpu: 250m
@@ -132,9 +122,8 @@ spec:
           persistentVolumeClaim: { claimName: esphome-data }
 ---
 # The directory on the NAS share, declared by an administrator and bound to this one claim
-# (`claimRef`). The Nomad job mounted its `cache` and `config` subdirectories separately; here
-# one claim covers the directory and the pod mounts each as a subPath, so the same two
-# directories end up at the same two places. See k8s/README.md, "Storage".
+# (`claimRef`). The pod mounts its `cache` and `config` subdirectories as subPaths. See
+# k8s/README.md, "Storage".
 apiVersion: v1
 kind: PersistentVolume
 metadata:

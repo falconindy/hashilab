@@ -1,20 +1,16 @@
-# Prometheus on k3s (K3S_MIGRATION.md, Phase 4): a port of the `prometheus` group in
-# jobs/monitoring.hcl (deleted: git history has it). GENERATED ONCE from that job's templates and
-# edited by hand since, so this file is the source.
+# Prometheus on k3s. Its state is the TSDB at /clusterdata/prometheus on the NAS share (a year of
+# retention). The scrape configuration and the alert rules are the ConfigMaps in this file, so
+# this file is the source.
 #
 # ONE WRITER. Two Prometheus processes on one TSDB directory would corrupt it (the TSDB's own lock
-# file is a second fence, not the first), so the Deployment is committed at `replicas: 0` until its
-# handoff, and `bin/k8s-handoff` stops and verifies the Nomad job gone before scaling this to 1 and
-# committing the 1:
-#   bin/k8s-handoff to-k3s monitoring observability/prometheus
-# (the Nomad job is `monitoring`, which holds only this group). `Recreate` for the same reason: a rolling update would start the new pod beside the old one.
+# file is a second fence, not the first), hence `Recreate`: a rolling update would start the new
+# pod beside the old one.
 #
-# Four containers in one pod, as the Nomad group had three tasks plus a mesh sidecar:
-#   prometheus     v3.16.0, the same arguments and version as the Nomad job. The database is
-#                  /clusterdata/prometheus on the NAS share (a year of retention).
+# Four containers in one pod:
+#   prometheus     v3.16.0. The database is /clusterdata/prometheus on the NAS share.
 #   blackbox       the TLS-expiry prober, reached over loopback by the `tls-expiration*` jobs.
 #   consul-health  consul-exporter, anonymous catalog health, over loopback (feeds ConsulNoLeader and
-#                  ConsulCheckCritical). It stays until Consul retires (Phase 9b).
+#                  ConsulCheckCritical). It goes when Consul does.
 #   reload         sends SIGHUP to Prometheus when a ConfigMap changes, so a config edit does not need
 #                  a restart (a restart is ~1 minute plus the head replay). The pod shares a process
 #                  namespace for this, and every container runs as 1000 so the signal is allowed. The
@@ -24,22 +20,20 @@
 # below): every HTTPS target it scrapes or discovers through (Consul, Nomad, Vault, Traefik, the Omada
 # controller) is issued by the home CA. The k3s targets name their own CA, the ServiceAccount's.
 #
-# Differences from the Nomad config, deliberate:
+# Notes on the configuration:
 #   - no `consul` scrape job: /v1/agent/metrics needs a Consul token, which the Consul freeze
-#     (k8s/README.md) says a k3s workload does not get. Its alerts moved or went (see the plan).
-#   - the k3s jobs use in-cluster discovery and the ServiceAccount's own token and CA, not a Vault-held
-#     token, a CA copy and a three-API-server list.
-#   - `omada` is found as a pod, not through the Consul catalog.
-#   - the Nomad-side jobs still discover through Consul (`consul.service.home:8501`, anonymous), as
-#     before; each dies with the Nomad service it watches. Each names `datacenter: global` (the one
-#     Consul datacenter, bastion included): without it Prometheus asks the agent for its datacenter
-#     (/v1/agent/self), which needs `agent:read` and so a token, and the anonymous one is refused. The
-#     Nomad job got that through its workload identity.
+#     (k8s/README.md) says a k3s workload does not get.
+#   - the k3s jobs use in-cluster discovery and the ServiceAccount's own token and CA.
+#   - `omada` is found as a pod.
+#   - the Nomad-side jobs discover through Consul (`consul.service.home:8501`, anonymous); each goes
+#     away with the Nomad service it watches. Each names `datacenter: global` (the one Consul
+#     datacenter, bastion included): without it Prometheus asks the agent for its datacenter
+#     (/v1/agent/self), which needs `agent:read` and so a token, and the anonymous one is refused.
 #
-# Reached after the handoff as `https://prometheus.service.home` (the route below, once
-# `dns/flip/prometheus` points at this Traefik); in-cluster as `prometheus.observability.svc:9090`.
-# The route carries a local copy of the CORS middleware because the homelab dashboard fetches
-# cross-origin, and Traefik here does not allow cross-namespace references.
+# Reached as `https://prometheus.service.home` or `https://prometheus.i.falconindy.com` (the route
+# below); in-cluster as `prometheus.observability.svc:9090`. The route carries a local copy of the
+# CORS middleware because the homelab dashboard fetches cross-origin, and Traefik here does not
+# allow cross-namespace references.
 #
 # observability is exempt from Pod Security and the network baseline like the rest of monitoring
 # (platform/observability/access.yaml).
@@ -167,14 +161,13 @@ data:
           - target_label: __address__
             replacement: 127.0.0.1:9115
 
-      # The Consul agents' own certificates, probed rather than read from the agent's
-      # metrics (K3S_MIGRATION.md, Phase 4): /v1/agent/metrics needs a Consul token, which a
-      # Prometheus on k3s will not have (the Consul freeze), while a TLS handshake needs
-      # nothing. Every Nomad-running node runs a Consul agent, which is how the `consul` job
-      # above finds them too. The probe sees the certificate the HTTPS listener serves, the
-      # one a client sees, and matched the agent's own figure on all four (23.30 days).
-      # ProbedCertExpiringSoon covers it with no rule of its own, and the dashboard's Consul
-      # row reads this job. Not `consul`, which `up` and the agent metrics already use.
+      # The Consul agents' own certificates, probed rather than read from the agent's metrics:
+      # /v1/agent/metrics needs a Consul token, which a Prometheus on k3s will not have (the Consul
+      # freeze), while a TLS handshake needs nothing. Every Nomad-running node runs a Consul agent,
+      # which is how the `consul` job above finds them too. The probe sees the certificate the HTTPS
+      # listener serves, the one a client sees. ProbedCertExpiringSoon covers it with no rule of its
+      # own, and the dashboard's Consul row reads this job. Not `consul`, which `up` and the agent
+      # metrics already use.
       - job_name: tls-expiration-consul
         metrics_path: /probe
         params:
@@ -197,10 +190,9 @@ data:
           - target_label: __address__
             replacement: 127.0.0.1:9115
 
-      # The CA expiry exporter, on k3s since Phase 4 (k8s/platform/observability/x509-exporter.yaml).
-      # It was a Consul service, found by name; the pod is now found through the Kubernetes API
-      # like kube-state-metrics. The dashboard and X509WatchedCertExpiringSoon read the metric
-      # by its `filepath` label, which is unchanged, not by this job's name.
+      # The CA expiry exporter, on k3s (k8s/platform/observability/x509-exporter.yaml), found through
+      # the Kubernetes API like kube-state-metrics. The dashboard and X509WatchedCertExpiringSoon read
+      # the metric by its `filepath` label, not by this job's name.
       - job_name: k3s-x509-exporter
         metrics_path: /metrics
         kubernetes_sd_configs:
@@ -221,7 +213,7 @@ data:
             target_label: node
 
       - job_name: consul-health
-        # consul-exporter (task "consul-health") is colocated with
+        # consul-exporter (container "consul-health") is colocated with
         # prometheus and reached over loopback, same as blackbox below.
         # It turns per-check health state into a scrapable metric
         # (consul_health_service_status) for the ConsulCheckCritical
@@ -291,8 +283,8 @@ data:
             replacement: $1:$2
             target_label: __address__
 
-      # The Omada exporter, on k3s (k8s/apps/omada-exporter), found through the Kubernetes API.
-      # It was found as a Consul service; its policy admits this pod (observability) on 9202.
+      # The Omada exporter, on k3s (k8s/apps/omada-exporter), found through the Kubernetes API; its
+      # policy admits this pod (observability) on 9202.
       - job_name: omada
         metrics_path: /metrics
         scheme: http
@@ -316,7 +308,7 @@ data:
             target_label: node
 
       # VictoriaLogs on k3s (k8s/platform/observability/victorialogs.yaml), found through the
-      # Kubernetes API like kube-state-metrics. It was a Consul service until Phase 4.
+      # Kubernetes API like kube-state-metrics.
       - job_name: k3s-victorialogs
         metrics_path: /metrics
         kubernetes_sd_configs:
@@ -357,7 +349,7 @@ data:
           - source_labels: [__meta_consul_node]
             target_label:  host
 
-      # ── k3s (K3S_MIGRATION.md, item 0.6) ───────────────────────────
+      # ── k3s ────────────────────────────────────────────────────────
       # Discovered through the Kubernetes API with this pod's ServiceAccount (`prometheus`,
       # k8s/platform/observability/access.yaml), not Consul: the k3s components are not in the
       # catalog. Node-level targets are reached by node address; pod targets by pod IP.
@@ -480,7 +472,7 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
-      # The public edge on k3s (platform/ingress-public, K3S_MIGRATION.md item E9): its own metrics, on the
+      # The public edge on k3s (platform/ingress-public): its own metrics, on the
       # pod-internal `metrics` entrypoint that its Service does not publish. Its network policy admits
       # this pod on 9100 for exactly this. Router counters carry the `@file` router names (one per
       # public host); the certificate series is the file-provided Let's Encrypt one.
@@ -524,12 +516,12 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
-      # CloudNativePG database instances (K3S_MIGRATION.md, Phase 3.5 and 5): every pod that carries
-      # a `cnpg.io/cluster` label and serves its exporter on the `metrics` port (9187, plain HTTP),
-      # in any namespace, so the next cluster (the shared `postgres`, Phase 7) is picked up without a
-      # change here. The cluster's own policy has to admit Prometheus on 9187 (apps/immich/policy.yaml
-      # is the example). `cluster` is the label the CloudNativePG dashboard and rules group by; the
-      # exporter also sets it on a few series, which keeps its own value as exported_cluster.
+      # CloudNativePG database instances: every pod that carries a `cnpg.io/cluster` label and
+      # serves its exporter on the `metrics` port (9187, plain HTTP), in any namespace, so a new
+      # cluster is picked up without a change here. The cluster's own policy has to admit
+      # Prometheus on 9187 (apps/immich/policy.yaml is the example). `cluster` is the label the
+      # CloudNativePG dashboard and rules group by; the exporter also sets it on a few series, which
+      # keeps its own value as exported_cluster.
       - job_name: k3s-cnpg
         metrics_path: /metrics
         kubernetes_sd_configs:
@@ -725,7 +717,7 @@ data:
           # --- Raft leadership: Consul, Nomad, Vault ---
           - alert: ConsulNoLeader
             # From the anonymous consul-exporter (consul-health), not the agents' own
-            # metrics, which need a Consul token (K3S_MIGRATION.md, Phase 4).
+            # metrics, which need a Consul token.
             expr: min(consul_raft_leader) == 0
             for: 2m
             labels:
@@ -876,8 +868,8 @@ data:
               description: "This Traefik instance's *.service.home wildcard (pkiCert from pki_int) expires in under 9 days, i.e. Nomad's template runner should already have re-issued it and hasn't."
 
           # --- Root filesystem space ---
-          # nomad0-2 run on a ~99G root (the rest of the disk is reserved
-          # for Ceph) that holds Consul/Nomad/Vault raft data, docker
+          # nomad0-2 run on a ~99G root (the rest of the disk is the `vg_local` volume group that
+          # TopoLVM serves local volumes from) that holds Consul/Nomad/Vault raft data, docker
           # images and Nomad allocation dirs, so a full root on a quorum
           # node is an outage, not a nuisance. node_exporter reports the
           # host's real "/" (not the container's) via --path.rootfs. The
@@ -903,7 +895,7 @@ data:
 
           # The nodes' SSDs (smartmon_*, from /usr/local/bin/smart-textfile via node-exporter's
           # textfile directory; the base role installs it). They carry the root filesystem, etcd
-          # and, soon, the CloudNativePG volumes, are generic parts with no power-loss protection,
+          # and the CloudNativePG volumes, are generic parts with no power-loss protection,
           # and two of the three expose no standard wear attribute, so these watch what they do
           # expose. The wear rule reads the drives' own vendor attribute 169, which smartctl
           # prints as Unknown_Attribute: a pre-fail value of 100 when new, threshold 10, that
@@ -958,7 +950,7 @@ data:
               summary: "{{ $labels.device }} on {{ $labels.instance }} is worn: {{ $value }}"
               description: "The drive's own remaining-life figure (or an NVMe's percentage used) has crossed the warning line, 20% remaining or 80% used. The drive's pre-fail threshold is 10. At 2026-12-12 the three drives read 99, 98 and 100, so this is a long way from happening; plan the replacement."
 
-          # Counted as an increase so the standing totals (2, 2 and 13 on 2026-12-12) do not
+          # Counted as an increase so the standing totals do not
           # alert forever, only a new one. Without power-loss protection the drive's write
           # cache is lost on an unclean power-off.
           - alert: SmartUnsafePowerOff
@@ -996,7 +988,7 @@ data:
               summary: "Root filesystem on {{ $labels.instance }} projected to fill within 24h"
               description: "At the rate of the last 6 hours, the root filesystem on {{ $labels.instance }} runs out of space in under a day."
 
-      # The public edge on k3s (platform/ingress-public, K3S_MIGRATION.md item E9). Written against the
+      # The public edge on k3s (platform/ingress-public). Written against the
       # k3s-ingress-public scrape job and the public-edge-probe job.
       - name: public-edge
         rules:
@@ -1046,7 +1038,7 @@ data:
               description: "The public edge answered more than one in ten requests for this router with a 5xx for 10 minutes: the app, the Nomad Traefik hop or the mesh behind it is failing."
 
           # The per-client rate limit answering 429 means one address exceeded 1,800 requests a minute
-          # (a flood or a scanner), or the limit is too tight for a real client (K3S_MIGRATION.md, E3).
+          # (a flood or a scanner), or the limit is too tight for a real client.
           - alert: PublicEdgeRateLimiting
             expr: sum by (router) (increase(traefik_router_requests_total{job="k3s-ingress-public", code="429"}[10m])) > 50
             for: 5m
@@ -1066,7 +1058,7 @@ data:
               summary: "Public edge certificate expiring soon: {{ $labels.sans }}"
               description: "The certificate the public edge serves expires in under 20 days; cert-manager should have renewed it at 30 (kubectl -n ingress-public get certificate, and the cert-manager logs)."
 
-      # The geo filter the public edge asks before routing (platform/geofence, item E5). It FAILS
+      # The geo filter the public edge asks before routing (platform/geofence). It FAILS
       # CLOSED: while it is down or has no database, every public request is refused, so the first two
       # are critical.
       - name: geofence
@@ -1109,7 +1101,7 @@ data:
               summary: "The geo filter's database is over 60 days old"
               description: "Addresses move between countries and providers; refresh /clusterdata/geoip/GeoLite2-City.mmdb from MaxMind."
 
-      # k3s (K3S_MIGRATION.md, item 0.6). Written against the k3s-* scrape
+      # k3s. Written against the k3s-* scrape
       # jobs; TargetDown above already covers any single target going dark.
       # CloudNativePG databases (apps/immich/database.yaml: three instances, one per node, a quorum of
       # one synchronous standby). The first alert is the one that matters most: with
@@ -1237,7 +1229,7 @@ data:
       - name: k3s
         rules:
           # Prometheus discovers k3s through the API servers and scrapes
-          # it with a Vault-delivered token. If every API target is gone
+          # them with its ServiceAccount's token. If every API target is gone
           # (all servers down, access revoked, discovery broken) there
           # is nothing for `up == 0` to fire on, so alert on the absence.
           - alert: K3sMetricsBlind
@@ -1310,8 +1302,8 @@ data:
 
           # --- workloads ---
           - alert: K3sPodRestartingFrequently
-            # Mirrors NomadAllocationsRestartingFrequently, but per
-            # container here, since Kubernetes does label it.
+            # Per container, since Kubernetes labels it (the Nomad equivalent can only
+            # point at a node).
             expr: increase(kube_pod_container_status_restarts_total[15m]) > 3
             labels:
               severity: warning
@@ -1443,7 +1435,7 @@ data:
           # Flux (k8s/platform/observability/flux-state-metrics.yaml exports one
           # gotk_resource_info series per Flux object). Every push makes the units that
           # depend on a changed one show "not Ready" for a minute or two while Flux walks
-          # the dependency chain (measured 2026-12-11), so the wait is long.
+          # the dependency chain, so the wait is long.
           - alert: K3sFluxNotReady
             expr: gotk_resource_info{customresource_kind=~"Kustomization|GitRepository", ready!="True", suspended!="true"}
             for: 15m
@@ -1453,9 +1445,8 @@ data:
               summary: "Flux {{ $labels.customresource_kind }} {{ $labels.name }} has not been Ready for 15 minutes"
               description: "A push is not being applied, or the source cannot be fetched from GitHub. `flux get kustomizations` names the one that is stuck and why; `flux logs` has the detail. A bad push leaves the cluster on the last good revision."
 
-          # bin/k8s-handoff suspends the unit that owns a Deployment and `resume` gives it
-          # back once the commit is on origin/main. A unit left suspended is not being
-          # enforced, and the next person to push to it will wonder why nothing happened.
+          # A suspended unit is not being enforced, and the next
+          # person to push to it will wonder why nothing happened.
           - alert: K3sFluxSuspended
             expr: gotk_resource_info{customresource_kind="Kustomization", suspended="true"}
             for: 2h
@@ -1537,7 +1528,6 @@ metadata:
   labels:
     app.kubernetes.io/name: prometheus
 spec:
-  # 0 until the handoff: see the header.
   replicas: 1
   strategy:
     type: Recreate
@@ -1700,11 +1690,9 @@ spec:
     accessControlMaxAge: 100
     addVaryHeader: true
 ---
-# What the Nomad service's `traefik.enable=true` tag did: answer prometheus.service.home on the
-# internal Traefik. The name keeps pointing at the Nomad Traefik until it is flipped at the handoff
-# (`dns/flip/prometheus`); until then this route is unreachable and harmless. Reads only: the
-# lifecycle and admin APIs are off. The `.i.falconindy.com` name needs no flip: it arrives through
-# the static wildcard, and replaces the front-door pass-through to the Nomad Traefik, deleted with this.
+# The route: prometheus.service.home (Consul's metrics_proxy and the Nomad-side clients use it) and
+# prometheus.i.falconindy.com, on the internal Traefik. Reads only: the lifecycle and admin APIs
+# are off.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

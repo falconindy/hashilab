@@ -1,7 +1,7 @@
-# Flux CD (K3S_MIGRATION.md, Phase 3.5, G1): the controllers, how they reach GitHub, and the
-# list of what they reconcile. This directory is the ROOT unit: Flux applies it to itself
-# (sync.yaml), so a change here, including a Flux upgrade, is a commit like any other. The
-# first time it is applied by hand (RUNBOOK.md, "Flux CD").
+# Flux CD: the controllers, how they reach GitHub, and the list of what they reconcile. This
+# directory is the ROOT unit: Flux applies it to itself (sync.yaml), so a change here, including
+# a Flux upgrade, is a commit like any other. The first time it is applied by hand (RUNBOOK.md,
+# "Flux CD").
 #
 # gotk-components.yaml is `flux install --export` verbatim, so an upgrade is one command and a
 # clean diff:
@@ -11,7 +11,7 @@
 #     --network-policy=false > k8s/platform/flux/gotk-components.yaml
 #
 # Three choices in how it is generated, each deliberate:
-#   --components: no notification or image controllers (decision 16). The helm controller sits
+#   --components: no notification or image controllers. The helm controller sits
 #     idle until there is a HelmRelease: k3s's own helm controller reconciles the HelmChart
 #     objects in this repo, and converting them is optional and later.
 #   --network-policy=false: upstream ships three permissive NetworkPolicies (all egress from the

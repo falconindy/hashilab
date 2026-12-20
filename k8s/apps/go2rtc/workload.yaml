@@ -1,39 +1,27 @@
-# go2rtc (camera streaming: RTSP restream, WebRTC, the HTTP API Home Assistant and maramon read) on
-# Kubernetes: a port of jobs/go2rtc.hcl (since deleted; K3S_MIGRATION.md, Phase 7, hub 1).
+# go2rtc (camera streaming: RTSP restream, WebRTC, the HTTP API Home Assistant and maramon read).
+# It holds no state. maramon and Home Assistant (its web-proxy integration) dial
+# `go2rtc.go2rtc.svc:1984`, and route.yaml serves go2rtc.i.falconindy.com. Nothing reads the RTSP
+# restream, so the Services expose the API and WebRTC only.
 #
-# CUTOVER (2026-12-19; K3S_MIGRATION.md, Phase 7). go2rtc holds no state, so the move was not a
-# fenced handoff: this ran beside the Nomad copy until that job was stopped. maramon and Home
-# Assistant (its web-proxy integration) dial `go2rtc.go2rtc.svc:1984`, and route.yaml serves
-# go2rtc.i.falconindy.com. Nothing reads the RTSP restream (Home Assistant's generic camera was
-# deleted), so the Services expose the API and WebRTC only.
-#
-# THE NETWORK. The Nomad job published RTSP (8554) and WebRTC (8555) as static host ports on
-# whichever node it ran, which in a pod needs hostPort or hostNetwork, and Pod Security forbids both
-# below `privileged`. Nothing needs a new address either:
+# THE NETWORK. Publishing RTSP (8554) and WebRTC (8555) as host ports would need hostPort or
+# hostNetwork, and Pod Security forbids both below `privileged`. Nothing needs a new address either:
 #   - The HTTP API is the ClusterIP Service `go2rtc` (1984). Its only consumers, Home Assistant and
 #     maramon, are pods;
 #   - WebRTC media goes from a browser straight to go2rtc (maramon's player is WebRTC-only on
 #     purpose), so the address in go2rtc's answer has to be one a phone can reach. That is the
 #     nodes: the NodePort Service `go2rtc-webrtc` listens on 30555 (UDP) on every node and
 #     maps to the pod's 8555, and go2rtc advertises the node the pod is on (HOST_IP, below) on that
-#     port, where the Nomad job advertised its node and static port. `externalTrafficPolicy: Local`
-#     keeps the client's own address for the policy, and a pod that moves to another node
-#     advertises that node when it starts.
+#     port. `externalTrafficPolicy: Local` keeps the client's own address for the policy, and a pod
+#     that moves to another node advertises that node when it starts.
 # The advertised port (30555) is not the listen port (8555); the browser only ever uses the first.
-# UDP only: the config's `filters: networks: [udp4]` (carried over from the Nomad job) leaves go2rtc
-# with no TCP listener on 8555, though it still advertises a TCP candidate, which is refused.
+# UDP only: the config's `filters: networks: [udp4]` leaves go2rtc with no TCP listener on 8555,
+# though it still advertises a TCP candidate, which is refused.
 #
-# THE GPU. As jellyfin and immich: the device plugin hands /dev/dri to the pod for `gpu.intel.com/i915`,
-# no hostPath and no supplementalGroups, and the scheduler puts the pod on a node that has one (all
-# three do), which is what the job's `has_quicksync` constraint did.
+# THE GPU. As jellyfin and immich: the device plugin hands /dev/dri to the pod for
+# `gpu.intel.com/i915`, no hostPath and no supplementalGroups, and the scheduler puts the pod on a
+# node that has one (all three do).
 #
-# NOT YET VERIFIED, only verifiable once it runs: the read-only root filesystem (go2rtc and the
-# ffmpeg it starts may want another writable path than /tmp, which is an emptyDir here), and WebRTC
-# through the NodePort (that go2rtc 1.10.0 advertises a port other than its listen port, that UDP
-# on a NodePort is not stopped by the node firewall as TCP on Traefik's is not, and that the
-# policy sees the client's real address). The Nomad job ran with a writable root.
-#
-# The image is the Nomad job's (1.10.0), pinned by digest.
+# The image is pinned by digest.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -41,7 +29,7 @@ metadata:
   labels:
     # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
     lab.home/network-policy: baseline
-    # The image runs as root (as on Nomad, with every capability dropped); baseline allows that.
+    # The image runs as root (with every capability dropped); baseline allows that.
     pod-security.kubernetes.io/enforce: baseline
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
@@ -100,8 +88,8 @@ spec:
               memory: 256Mi
               gpu.intel.com/i915: 1
           securityContext:
-            # Root with nothing but its own files, as on Nomad (`cap_drop = ["all"]`,
-            # no-new-privileges). The device plugin hands /dev/dri to the pod's own user.
+            # Root with nothing but its own files (every capability dropped, no privilege
+            # escalation). The device plugin hands /dev/dri to the pod's own user.
             runAsUser: 0
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

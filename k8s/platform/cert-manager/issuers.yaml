@@ -1,10 +1,10 @@
-# ACME issuers for the *.i.falconindy.com wildcard (K3S_MIGRATION.md, section 11.3).
-# Both solve DNS-01 through Cloudflare, with the token from cloudflare-token.yaml.
+# ACME issuers for the *.i.falconindy.com wildcard and the public names. Both solve DNS-01
+# through Cloudflare, with the token from cloudflare-token.yaml.
 #
-# Staging first: Let's Encrypt's staging CA has far higher rate limits and issues
-# certificates no browser trusts, so the whole chain (token, DNS-01, the wildcard, both
-# Traefik replicas) is proven before the production issuer is pointed at. Production is
-# a one-line change to the Certificate's issuerRef (see i-wildcard.yaml).
+# Staging: Let's Encrypt's staging CA has far higher rate limits and issues certificates no
+# browser trusts, so a change to the chain (token, DNS-01, the wildcard, both Traefik replicas)
+# can be proven before the production issuer is pointed at. Production is a one-line change to
+# the Certificate's issuerRef (see i-wildcard.yaml).
 #
 # No `email` on purpose: it is optional for ACME, and it would put a personal address in
 # this public repo and in Let's Encrypt's hands. cert-manager renews on its own, and

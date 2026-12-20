@@ -1,5 +1,4 @@
-# Default-deny baseline for every namespace except the ones labelled exempt
-# (K3S_MIGRATION.md, items 0.11 and H3).
+# Default-deny baseline for every namespace except the ones labelled exempt.
 #
 # OPT-OUT: it selects every pod EXCEPT those in a namespace carrying the label
 #     lab.home/network-policy: exempt
@@ -9,17 +8,16 @@
 # the label from its Namespace there. `lab.home/network-policy: baseline` on an app's
 # Namespace is still accepted and now redundant; new apps need no label at all.
 #
-# APPLY ORDER MATTERS. Apply exempt-namespaces.yaml FIRST (it only adds labels), then this
-# file. Doing it the other way round denies the cluster's own plumbing (CoreDNS, Cilium,
-# Traefik) the moment the policy lands. bin/k8s-netpol-check proves an unlabelled namespace
-# is denied and an exempt one is not.
+# ORDER MATTERS. The exempt labels (exempt-namespaces.yaml, which only adds labels) must be in
+# place before this file lands: otherwise the cluster's own plumbing (CoreDNS, Cilium, Traefik)
+# is denied the moment the policy is. bin/k8s-netpol-check proves an unlabelled namespace is
+# denied and an exempt one is not.
 #
 # For a selected pod this denies EVERYTHING in both directions, including traffic between
 # pods of the same namespace, except for one thing: DNS to the cluster resolver.
 # Everything else an app needs is stated by the app, in a CiliumNetworkPolicy next to its
-# manifests (the Cilium equivalent of a Consul intention): ingress from Traefik, egress to
-# a hub through the bridge, and so on. See k8s/README.md, "Network policy", for the
-# patterns.
+# manifests: ingress from Traefik, egress to the database or the broker, and so on. See
+# k8s/README.md, "Network policy", for the patterns.
 #
 # IPv6: the cluster is IPv4 only (k3s_cluster_cidr and k3s_service_cidr are v4, and the
 # Cilium chart values enable no IPv6), and the egress `except` lists in the app policies

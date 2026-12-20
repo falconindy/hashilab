@@ -1,23 +1,14 @@
-# mqtt-explorer (a web MQTT client) on Kubernetes: a port of jobs/mqtt-explorer.hcl (since deleted)
-# (K3S_MIGRATION.md, Phase 3). The first consumer of the hub bridge, so it is where the
-# bridge and its network policy got exercised. Mosquitto is on k3s now and the pod reaches it
-# directly (`mosquitto.mosquitto.svc:1883`, policy.yaml); until the mosquitto cutover it went
-# through a hub-bridge forwarder sidecar.
+# mqtt-explorer (a web MQTT client) on Kubernetes. It reaches mosquitto directly
+# (`mosquitto.mosquitto.svc:1883`, policy.yaml).
 #
-# The Deployment is committed at `replicas: 1` because it is running and git states what
-# runs. Until its handoff it was committed at 0: its settings (including the saved broker
-# connections and their credentials) live on the NFS share, and the Nomad copy had to be
-# stopped and verified gone first. bin/k8s-handoff did that:
-#   bin/nas-snapshot create pre-mqtt-explorer
-#   bin/k8s-handoff to-k3s mqtt-explorer mqtt-explorer/mqtt-explorer --snapshot
-# but its saved connections must be repointed first, while it is stopped (see below).
+# One writer: its settings (including the saved broker connections and their credentials) live on
+# the NFS share, hence `Recreate`.
 #
-# Mirrors the Nomad job: same image, one replica, user 1000:1000, every capability
-# dropped and no privilege escalation, /clusterdata/mqtt-explorer at /mqtt-explorer/config.
+# User 1000:1000, every capability dropped and no privilege escalation, /clusterdata/mqtt-explorer
+# at /mqtt-explorer/config.
 #
-# SAVED CONNECTIONS. The app's settings.json keeps the broker's address: the saved connections
-# say host `localhost`, port `1883` (the forwarder's loopback listener, which this pod no longer
-# has). Each must become host `mosquitto.mosquitto.svc`, port `1883`, plain MQTT, by hand, in the
+# SAVED CONNECTIONS. The app's settings.json keeps the broker's address, so each saved connection
+# must say host `mosquitto.mosquitto.svc`, port `1883`, plain MQTT. That is set by hand, in the
 # app's own UI (edit the connection and save; nothing here can change a file on the share).
 apiVersion: v1
 kind: Namespace

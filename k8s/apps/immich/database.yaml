@@ -1,44 +1,31 @@
-# immich's own PostgreSQL, a CloudNativePG cluster (K3S_MIGRATION.md, Phase 5; Phase 3.5, G2 for the
-# operator, TopoLVM and RustFS this rests on). It is NOT the shared `postgres` cluster: immich
-# needs the vectorchord extension and its own image, which the Phase 3.5 design keeps apart.
+# immich's own PostgreSQL, a CloudNativePG cluster. It is NOT the shared `postgres` cluster: immich
+# needs the vectorchord extension and its own image.
 #
 # THREE instances, one per node: the data is on each node's own disk, so the database layer is what
 # makes any node free to drain or lose (the app pod and the NFS-backed library follow wherever they
 # are scheduled; the database cannot). Replication is quorum-synchronous with one standby
-# (`synchronous` below, the shape the Phase 3.5 spikes proved for the shared cluster), so with all
-# three up a committed write is on two nodes before it is acknowledged, and with one node down (a
-# drain, a reboot) writes carry on with the other standby. The Nomad job ran one database task on
-# NFS and rescheduled in about 30 s; one local-disk instance could not match that, three can.
+# (`synchronous` below), so with all three up a committed write is on two nodes before it is
+# acknowledged, and with one node down (a drain, a reboot) writes carry on with the other standby.
 # Maintenance, one node at a time: if it holds the primary, switch over first (the primary's
 # PodDisruptionBudget refuses its eviction on purpose), then drain.
 #
-# The SAME image as the Nomad job (immich's own, ghcr.io/immich-app/postgres: Postgres 18.4,
-# pgvector 0.8.5, vchord 1.1.1), so the existing database restores with pg_restore and no extension
-# changes.
-# CloudNativePG runs any image that has the PostgreSQL executables and a locale, with no
+# The image is immich's own, ghcr.io/immich-app/postgres (Postgres 18.4, pgvector 0.8.5, vchord
+# 1.1.1). CloudNativePG runs any image that has the PostgreSQL executables and a locale, with no
 # entrypoint (it overrides it with its instance manager) and, since the Barman plugin does the
 # backups, no Barman tools. The image's postgres user is 999, hence postgresUID/GID. What the
-# image's entrypoint did under Nomad is done here instead: its SSD configuration template is the
-# `parameters` below, and shared_preload_libraries is set. (The job set DB_STORAGE_TYPE=HDD only
-# because its database sat on NFS; this one is on a local SATA SSD, so the SSD template is the
-# honest one.) Proved on
-# a scratch cluster 2026-12-17: it came up healthy, immich-server created every extension itself,
-# ran its migrations and answered its ping; the backup path is proved the same way (see the
-# handoff notes in K3S_MIGRATION.md, Phase 5).
+# image's entrypoint would do is done here instead: its SSD configuration template is the
+# `parameters` below, and shared_preload_libraries is set. (The image defaults to the HDD template,
+# for a database on NFS; this one is on a local SATA SSD, so the SSD template is the honest one.)
 #
-# The immich role is a SUPERUSER, as it was under Nomad (the job made it the bootstrap superuser):
-# immich creates and updates its own extensions (vchord, vector, cube, ...) at startup and its docs
-# say it "typically expects superuser permission". So nothing is pre-created here.
+# The immich role is a SUPERUSER: immich creates and updates its own extensions (vchord, vector,
+# cube, ...) at startup and its docs say it "typically expects superuser permission". So nothing is
+# pre-created here.
 #
 # The data lives on a TopoLVM volume per instance (storage class `local-lvm`, WaitForFirstConsumer,
-# Retain), not the NAS share: the Nomad job ran Postgres on NFS behind an IGNORE_DATABASE_FSTYPE
-# override, which is what this removes. Losing a node loses that instance's volume until the node
-# returns; the other two carry on, and the WAL archive and the nightly base backup in RustFS (taken
-# from a standby, CloudNativePG's default) are the recovery path if all of them are lost (the NAS
+# Retain), not the NAS share. Losing a node loses that instance's volume until the node returns;
+# the other two carry on, and the WAL archive and the nightly base backup in RustFS (taken from a
+# standby, CloudNativePG's default) are the recovery path if all of them are lost (the NAS
 # snapshot of the library is not a database backup).
-#
-# The data came from the Nomad database by pg_dump -Fc / pg_restore into `immich-db-rw` at the
-# handoff; see the handoff notes in K3S_MIGRATION.md, Phase 5.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -53,9 +40,9 @@ spec:
   storage:
     storageClass: local-lvm
     size: 8Gi # 303 MB of data today; grown by editing the claim
-  # Measured, not carried over from the Nomad job: the postgres container used 287 MiB working set
-  # and 15m CPU, with a 513 MiB peak that included a restore and a base backup. The limit is the
-  # ceiling (shared_buffers alone may fill 512 MB); the request is what the scheduler reserves.
+  # Measured: the postgres container used 287 MiB working set and 15m CPU, with a 513 MiB peak that
+  # included a restore and a base backup. The limit is the ceiling (shared_buffers alone may fill
+  # 512 MB); the request is what the scheduler reserves.
   resources:
     requests: { cpu: 100m, memory: 512Mi }
     limits: { memory: 1Gi }
@@ -79,8 +66,8 @@ spec:
       number: 1
       dataDurability: required
     # The image's postgresql.ssd.conf (DB_STORAGE_TYPE=SSD), minus what CloudNativePG sets itself.
-    # It differs from the HDD template the Nomad job used in exactly two settings, the last two
-    # here: the volume is a local SSD (`rotational=0` on all three nodes), not NFS.
+    # It differs from the HDD template in exactly two settings, the last two here: the volume is a
+    # local SSD (`rotational=0` on all three nodes), not NFS.
     parameters:
       max_wal_size: 5GB
       shared_buffers: 512MB
@@ -103,7 +90,7 @@ spec:
       database: immich
       owner: immich
       secret: { name: immich-db-app }
-      dataChecksums: true # as the Nomad job's POSTGRES_INITDB_ARGS
+      dataChecksums: true
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true

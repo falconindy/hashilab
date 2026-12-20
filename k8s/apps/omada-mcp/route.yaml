@@ -1,10 +1,4 @@
-# Route for omada-mcp on the internal Traefik: what the `traefik.enable=true` tag on the
-# Nomad job's service did. omada-mcp.i.falconindy.com reaches it through the static wildcard
-# and the front door (K3S_MIGRATION.md, section 11.3). The old name, omada-mcp.service.home, was retired once nothing had asked for it for days.
-#
-# Applied by hand in the cutover window, not by the kustomization: it goes in the same
-# step that deletes the front-door pass-through for this name, so two routes never claim
-# one host (bin/k8s-lint fails on that).
+# Route for omada-mcp on the internal Traefik, at omada-mcp.i.falconindy.com.
 #
 # The access gate is the entrypoint's `internal-only` allow-list, which applies to every
 # route on this Traefik (platform/traefik-internal/helmchart.yaml), so nothing is repeated

@@ -1,10 +1,8 @@
-# Network policy for the media clique (K3S_MIGRATION.md, Phase 2): the Cilium equivalent of the
-# Consul intentions in tofu/modules/consul/mesh. The namespace is default-deny in both directions
-# (the opt-out baseline), so this file states every flow, and nothing else is allowed.
+# Network policy for the media clique. The namespace is default-deny in both directions (the
+# opt-out baseline), so this file states every flow, and nothing else is allowed.
 #
 #   in:  Traefik reaches all five (the web UIs).
-#        sonarr and radarr reach deluge, jackett and jellyfin (the three intentions that
-#        existed), and nothing else reaches any of them.
+#        sonarr and radarr reach deluge, jackett and jellyfin, and nothing else reaches any of them.
 #   out: sonarr and radarr reach those same three. All five reach PUBLIC addresses only (indexers,
 #        trackers and peers, metadata providers, notification services), with the private,
 #        link-local and carrier-grade ranges excluded so a compromised app cannot reach the LAN,
@@ -14,9 +12,9 @@
 # the Service has been translated to the pod. The Service's port 80 for deluge, jackett and
 # jellyfin exists only so the addresses stored in Sonarr and Radarr keep working.
 #
-# Deluge's peer port (TCP 52520) is open to ONE peer: the public edge's pod (Phase 4.5, D2 and E8b),
-# whose TCP router carries the internet's inbound BitTorrent connections to it. Nothing else may
-# reach it, and nothing from the internet reaches it until the router forwards the port to the edge.
+# Deluge's peer port (TCP 52520) is open to ONE peer: the public edge's pod, whose TCP router
+# carries the internet's inbound BitTorrent connections to it. Nothing else may reach it, and
+# nothing from the internet reaches it unless the router forwards the port to the edge.
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -74,7 +72,7 @@ spec:
       toPorts:
         - ports:
             - { port: "8112", protocol: TCP }
-    # The peer port, from the public edge's pod only (platform/ingress-public; Phase 4.5, E8b). The
+    # The peer port, from the public edge's pod only (platform/ingress-public). The
     # edge's TCP router connects here, so every inbound BitTorrent peer arrives from that one pod.
     - fromEndpoints:
         - matchLabels:

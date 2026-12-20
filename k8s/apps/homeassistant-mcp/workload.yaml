@@ -1,25 +1,18 @@
-# homeassistant-mcp (ha-mcp: an MCP server that exposes Home Assistant to AI agents) on Kubernetes:
-# a port of jobs/homeassistant-mcp.hcl (since deleted; K3S_MIGRATION.md, Phase 6, the Home Assistant clique).
+# homeassistant-mcp (ha-mcp: an MCP server that exposes Home Assistant to AI agents) on Kubernetes.
+# It is useless without Home Assistant and keeps a small state directory that one writer at a time
+# should own.
 #
-# Committed at `replicas: 0`; it moves in the Home Assistant window, last, with Home Assistant,
-# zwave-js and nut (K3S_MIGRATION.md, section 6), because it is useless without Home Assistant
-# and keeps a small state directory that one writer at a time should own:
-#   bin/k8s-handoff to-k3s homeassistant-mcp homeassistant-mcp/homeassistant-mcp
+# It talks to Home Assistant at `homeassistant.homeassistant.svc:8123`, the Service apps/homeassistant
+# puts in front of Home Assistant's pod. HOMEASSISTANT_TOKEN is a long-lived access token held in
+# Home Assistant's own storage.
 #
-# It talks to Home Assistant at `homeassistant.homeassistant.svc:8123`, which is the Service
-# apps/homeassistant puts in front of Home Assistant's pod, where the Nomad job said homeassistant.virtual.home. HOMEASSISTANT_TOKEN is a
-# long-lived access token held in Home Assistant's own storage, so it stays valid across the move.
+# THE STATE, /clusterdata/ha-mcp (storage.yaml): the tool settings and usage log, and the backups of
+# every automation or script it edited. It is owned by 999:999, the image's own user, which is what
+# this pod runs as, so there is no chown step.
 #
-# THE STATE, /clusterdata/ha-mcp (storage.yaml), is the same directory the Nomad job mounts: the
-# tool settings and usage log, and the backups of every automation or script it edited. 204 KB.
-# It is owned by 999:999, the image's own user, which is what this pod runs as, so there is no
-# chown step.
-#
-# Mirrors the Nomad job: the same image, one replica, every capability dropped. Differences that
-# matter: it listens on all interfaces (the job bound 127.0.0.1 so that its Connect sidecar was the
-# only way in; here the policy is, admitting only Traefik); the root filesystem is read-only; and
-# there is no mesh, so no sidecar and no Envoy metrics. MCP_SECRET_PATH, the URL-path secret that is
-# the actual authentication, comes from Vault exactly as before.
+# Settings that matter: every capability dropped; it listens on all interfaces (the policy admits
+# only Traefik); the root filesystem is read-only; there is no mesh, so no sidecar and no Envoy
+# metrics. MCP_SECRET_PATH, the URL-path secret that is the actual authentication, comes from Vault.
 apiVersion: v1
 kind: Namespace
 metadata:

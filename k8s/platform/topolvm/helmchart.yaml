@@ -1,4 +1,4 @@
-# TopoLVM (K3S_MIGRATION.md, Phase 3.5, G2; decision 15): the CSI driver that turns the volume
+# TopoLVM: the CSI driver that turns the volume
 # group Ansible builds on each node's `sda4` (`vg_local`) into PersistentVolumes, so a database
 # gets a local disk instead of an NFS directory. It is a topology-aware provisioner: a volume
 # lives on one node, and the pod that uses it is scheduled there (storage capacity tracking,
@@ -15,8 +15,8 @@
 #   - reclaimPolicy Retain: deleting a PVC (or a CloudNativePG Cluster) never deletes the disk.
 #     The cost is a leftover volume to remove: delete its PV, then its `LogicalVolume` object
 #     (`kubectl delete logicalvolumes.topolvm.io <pv-name>`), and TopoLVM removes the disk.
-#   - one controller, not the chart's two: it only provisions, and Nomad had no equivalent
-#     (k8s/README.md: redundancy follows Nomad).
+#   - one controller, not the chart's two: it only provisions, so a restart delays new volumes,
+#     not running pods.
 #   - no webhook and no scheduler extension (the chart's defaults), so no certificates.
 #   - `spare-gb: 10` leaves 10 GB of the group unallocatable, a margin for LVM itself.
 #

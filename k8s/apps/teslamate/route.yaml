@@ -1,10 +1,4 @@
-# Route for teslamate on the internal Traefik: what the `traefik.enable=true` tag on the
-# Nomad job's service did. teslamate.i.falconindy.com reaches it through the static wildcard
-# and the front door (K3S_MIGRATION.md, section 11.3). The old name, teslamate.service.home, was retired once nothing had asked for it for days.
-#
-# Applied by hand in the cutover window, not by the kustomization: it goes in the same
-# step that deletes the front-door pass-through for this name, so two routes never claim
-# one host (bin/k8s-lint fails on that).
+# Route for teslamate on the internal Traefik, at teslamate.i.falconindy.com.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
