@@ -52,10 +52,20 @@ ssh-keygen -t ed25519 -N "" -C "vault-ssh-agent ephemeral" -f "$dir/id" -q
 
 # Sign the public half scoped to the login principal. ttl must be <= the role's
 # max_ttl (2h); SSH_CERT_TTL lets a long playbook run ask for more.
+# The role's default extensions apply (permit-pty and permit-port-forwarding, see
+# tofu/modules/vault/ssh). Do not pass `extensions`: naming any replaces the defaults.
 vault write -field=signed_key "$mount/sign/$role" \
   public_key=@"$dir/id.pub" \
   valid_principals="$principal" \
   ttl="$ttl" >"$dir/id-cert.pub"
+
+# Drop the identities an earlier run loaded. ssh offers them in agent order, so a
+# stale cert (say, one without port forwarding) would keep winning over this one.
+# Only ones this script made are touched, recognised by their comment.
+while IFS= read -r line; do
+  [[ $line == *' vault-ssh-agent ephemeral' ]] || continue
+  ssh-add -d <(printf '%s\n' "$line") >/dev/null 2>&1 || true
+done < <(ssh-add -L 2>/dev/null)
 
 # ssh-add pulls in the matching id-cert.pub alongside the key, into agent memory.
 # -t bounds the agent identity's life to the cert TTL so it can't outlive it.

@@ -21,7 +21,11 @@ resource "vault_ssh_secret_backend_ca" "this" {
 }
 
 # ── The signing role ─────────────────────────────────────────────────────────
-# permit-pty is the minimum for an interactive shell; forwarding is convenience.
+# permit-pty is the minimum for an interactive shell. permit-port-forwarding is a
+# default too: the principal is root on every host, so a tunnel adds nothing a
+# shell lacks, and bin/tofu-state reaches the state database through one.
+# permit-agent-forwarding stays allowed-but-opt-in: it would expose the caller's
+# other identities to the host.
 resource "vault_ssh_secret_backend_role" "admin" {
   backend                 = vault_mount.ssh.path
   name                    = "admin"
@@ -33,7 +37,8 @@ resource "vault_ssh_secret_backend_role" "admin" {
   default_user            = "root"
   allowed_extensions      = "permit-pty,permit-port-forwarding,permit-agent-forwarding"
   default_extensions = {
-    "permit-pty" = ""
+    "permit-pty"             = ""
+    "permit-port-forwarding" = ""
   }
   ttl     = "1800" # 30m
   max_ttl = "7200" # 2h

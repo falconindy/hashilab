@@ -557,7 +557,9 @@ by tofu: it has to exist first). The server listens on its unix socket only, and
 `bin/tofu-state` reaches it through `ssh -L` as `root`, so authentication is your
 SSH login (Vault-signed cert, or the break-glass key) and `pg_hba` maps it to the
 `tofu` role with `peer` auth: no password, no LAN port, no TLS cert. Run every
-tofu command through the wrapper:
+tofu command through the wrapper. It needs a cert that permits port forwarding,
+which the Vault SSH role grants by default (`bin/vault-ssh-agent`; the
+break-glass FIDO2 key needs nothing):
 
 ```bash
 bin/tofu-state plan
