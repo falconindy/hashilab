@@ -1,5 +1,5 @@
 {
-  "uid": "hashilab-public-edge",
+  "uid": "homelab-public-edge",
   "title": "Traefik — Public edge (k3s)",
   "tags": ["traefik", "ingress", "k3s", "public-edge"],
   "schemaVersion": 39,

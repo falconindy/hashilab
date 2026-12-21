@@ -64,7 +64,7 @@ data:
       # Dashboards live as standalone JSON in the repo (grafana/dashboards/*.json) and are rsynced to
       # /clusterdata/grafana/dashboards by bin/deploy-grafana-dashboards. Grafana polls the folder
       # and hot-reloads changes, so editing one needs no redeploy.
-      - name: hashilab
+      - name: homelab
         type: file
         allowUiUpdates: true
         updateIntervalSeconds: 30

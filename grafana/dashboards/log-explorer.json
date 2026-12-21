@@ -1,5 +1,5 @@
 {
-  "uid": "hashilab-log-explorer",
+  "uid": "homelab-log-explorer",
   "title": "Logs — Explorer",
   "tags": ["logs", "victorialogs", "nomad"],
   "schemaVersion": 39,
