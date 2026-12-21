@@ -1,0 +1,27 @@
+# Network policy for cloudflare-ddns. Everything not allowed here is denied by the namespace's
+# `lab.home/network-policy: baseline` label (which also carries the DNS rule).
+#
+#   in:  nothing; it serves nothing.
+#   out: HTTPS to the public internet, private ranges excluded: the Cloudflare API, and the
+#        address lookup (cloudflare.trace, 1.1.1.1:443).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cloudflare-ddns
+  namespace: cloudflare-ddns
+spec:
+  endpointSelector:
+    matchLabels:
+      app: cloudflare-ddns
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }

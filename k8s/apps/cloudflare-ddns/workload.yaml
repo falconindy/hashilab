@@ -1,0 +1,58 @@
+# cloudflare-ddns on Kubernetes: keeps scoot.falconindy.com pointed at the home WAN address
+# (Phase 8; the port of jobs/cloudflare-ddns.hcl). It keeps no state and serves nothing: it asks
+# Cloudflare what address it sees and updates the record when that changes. It needs no host
+# network on k3s: the pod's egress leaves through its node, which shares the WAN address.
+# IPv6 is off, as in the Nomad job.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudflare-ddns
+  labels:
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflare-ddns
+  namespace: cloudflare-ddns
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: cloudflare-ddns
+  template:
+    metadata:
+      labels:
+        app: cloudflare-ddns
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: updater
+          image: favonia/cloudflare-ddns:1.18.0
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - { name: DOMAINS, value: scoot.falconindy.com }
+            - { name: IP6_PROVIDER, value: none }
+          # CLOUDFLARE_API_TOKEN, delivered by the Vault Secrets Operator (vault.yaml).
+          envFrom:
+            - secretRef: { name: cloudflare-ddns }
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
