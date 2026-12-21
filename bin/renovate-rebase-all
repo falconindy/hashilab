@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-repo=falconindy/hashilab
+repo=falconindy/homelab
 unchecked='- [ ] <!-- rebase-all-open-prs -->'
 checked='- [x] <!-- rebase-all-open-prs -->'
 

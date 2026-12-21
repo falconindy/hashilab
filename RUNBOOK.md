@@ -786,7 +786,7 @@ git fetch origin && git log --oneline origin/main -1     # is the commit you exp
 
    ```bash
    flux create secret git flux-deploy-key --namespace=flux-system \
-     --url=ssh://git@github.com/falconindy/hashilab
+     --url=ssh://git@github.com/falconindy/homelab
    ```
 
    Add that public key on GitHub (repository, Settings, Deploy keys) with **"Allow write access"

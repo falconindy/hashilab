@@ -11,7 +11,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 1m
-  url: ssh://git@github.com/falconindy/hashilab
+  url: ssh://git@github.com/falconindy/homelab
   ref:
     branch: main
   secretRef:

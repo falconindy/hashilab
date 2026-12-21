@@ -1,4 +1,4 @@
-# hashilab
+# homelab
 
 A self-hosted homelab built on the **HashiCorp stack** — [Consul](https://www.consul.io/),
 [Nomad](https://www.nomadproject.io/), and [Vault](https://www.vaultproject.io/) — where
