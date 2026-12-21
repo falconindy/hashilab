@@ -549,3 +549,21 @@ Cross-cutting / human-facing policies only; a policy attached by a single module
 - `nomad_acl_policy.this` — one per `policies/nomad/*.hcl` (`for_each`; `admin`)
 
 (No `consul_acl_policy.this` — Consul has no root policy list; its admin is the built-in `global-management` and every other Consul policy is module-owned.)
+
+## State backend
+
+State lives in a Postgres on the bastion, provisioned by `roles/tofu_state` (not
+by tofu: it has to exist first). The server listens on its unix socket only, and
+`bin/tofu-state` reaches it through `ssh -L` as `root`, so authentication is your
+SSH login (Vault-signed cert, or the break-glass key) and `pg_hba` maps it to the
+`tofu` role with `peer` auth: no password, no LAN port, no TLS cert. Run every
+tofu command through the wrapper:
+
+```bash
+bin/tofu-state plan
+bin/tofu-state apply
+```
+
+A nightly `pg_dump` (`tofu-state-backup.timer`) writes to `/clusterdata/tofu-state`,
+30 days kept. To restore: `pg_restore --clean --dbname=tofu_state <dump>` as the
+`postgres` user on the bastion.

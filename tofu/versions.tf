@@ -35,20 +35,16 @@ terraform {
   #     plan   { method = method.aes_gcm.m }
   #   }
   #
-  # State lives in Consul KV at kv path `tofu/hashilab`. It is NOT encrypted (see
-  # the encryption block above if you change your mind) — the state holds the
-  # Consul management token and daemon secret_ids in plaintext, so the
-  # `tofu/hashilab` KV prefix MUST be locked down to management tokens only.
-  #
-  # The backend reads CONSUL_HTTP_TOKEN from the environment for both the KV
-  # writes and the Consul session it takes for state locking — a *management*
-  # token (bin/supercow) covers both key:write and session:write. ca_file is
-  # pinned here because CONSUL_CACERT isn't always exported; the backend also
-  # honours CONSUL_CACERT / CONSUL_HTTP_TOKEN from the environment.
-  backend "consul" {
-    address = "consul.service.home:8501"
-    scheme  = "https"
-    path    = "tofu/hashilab"
-    ca_file = "/etc/ssl/certs/home.pem"
+  # State lives in a Postgres on the bastion (roles/tofu_state), which listens on a
+  # unix socket only. Run tofu through `bin/tofu-state`, which opens an SSH tunnel
+  # to that socket on 127.0.0.1:15432 (keep the port in step with the wrapper) and
+  # closes it afterwards. There is no database password: the server maps your SSH
+  # login to the `tofu` role, so the credential is your SSH cert (or the
+  # break-glass key) and the tunnel is the encryption. The state is NOT encrypted
+  # at rest (see the encryption block above if you change your mind) and holds
+  # secret_ids, so the database and its nightly dump to the NAS
+  # (tofu-state-backup) are the only copies there should be.
+  backend "pg" {
+    conn_str = "postgres://tofu@127.0.0.1:15432/tofu_state?sslmode=disable"
   }
 }
