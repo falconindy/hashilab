@@ -62,16 +62,6 @@ listener "tcp" {
   }
 }
 
-# The same certificate on a second port. Only while the Vault Secrets Operator and the snapshot
-# jobs move back to :8200, so they never see a Vault that does not match their configuration; then
-# this listener, its firewall rule and vault_acme_listener_port go.
-listener "tcp" {
-  address                  = "{{ ansible_host }}:{{ vault_acme_listener_port }}"
-  tls_disable_client_certs = "true"
-  tls_cert_file            = "{{ vault_acme_install_dir }}/tls.crt"
-  tls_key_file             = "{{ vault_acme_install_dir }}/tls.key"
-}
-
 seal "gcpckms" {
   project     = "stunning-chain-397719"
   region      = "global"
