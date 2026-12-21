@@ -1,26 +1,20 @@
 #!/usr/bin/env python3
 #
-# supercow — break-glass into *both* Consul and Nomad management tokens.
+# supercow — break-glass into a Consul management token.
 #
 # "This APT has Super Cow Powers." Mints a short-lived, lease-bound management
-# token from each of Vault's Consul (`consul/creds/mgmt`) and Nomad
-# (`nomad/creds/mgmt`) secrets engines, drops you into a single subshell wired to
-# use both, and revokes both leases the moment that subshell exits. Vault's lease
-# TTLs are the backstop if this process dies without cleaning up.
+# token from Vault's Consul secrets engine (`consul/creds/mgmt`), drops you into
+# a subshell wired to use it, and revokes the lease the moment that subshell
+# exits. Vault's lease TTL is the backstop if this process dies without cleaning
+# up. The token's lease is renewed to --ttl after minting (Vault caps the grant at
+# the engine's max_ttl), because the role sets no TTL of its own and inherits the
+# mount default, which is much longer. The prompt chip counts down that expiry.
 #
-# The two engines don't agree on a lease TTL out of the box (the Nomad engine
-# pins config/lease at 1h; the Consul role sets none and inherits the mount
-# default, which is much longer). So after minting, we renew each lease to a
-# common --ttl increment — Vault caps the grant at each engine's max_ttl — so the
-# two tokens share one expiry, which also reins in the over-long Consul token.
-# The single prompt chip counts down that shared expiry.
-#
-# Day-to-day access is a scoped pocket-id login for each (Consul client token /
-# Nomad `admin` policy). ACL administration (tokens/policies/auth-methods/
-# binding-rules) requires management tokens no ACL policy can grant — this fills
-# exactly that gap for both at once. It's also how you seed CONSUL_HTTP_TOKEN for
-# the tofu Consul modules. See the modules/vault/{consul,nomad} engines that
-# issue these.
+# Day-to-day access is a scoped pocket-id login. ACL administration (tokens/
+# policies/auth-methods/binding-rules) requires a management token no ACL policy
+# can grant — this fills exactly that gap. It's also how you seed
+# CONSUL_HTTP_TOKEN for the tofu Consul modules. See the modules/vault/consul
+# engine that issues it.
 #
 # Auth: uses your Vault operator token from $VAULT_TOKEN, falling back to the
 # CLI token helper file ~/.vault-token. If neither yields a *valid* token (none
@@ -41,15 +35,13 @@ import hvac
 VAULT_ADDR = "https://vault.i.falconindy.com:8200"
 
 # Rendered into the subshell's rcfile. It stashes both tokens, sources ~/.bashrc
-# (which would otherwise clobber CONSUL_HTTP_TOKEN and NOMAD_TOKEN), restores
-# them, then installs a prompt chip that recomputes remaining lease time each
+# (which would otherwise clobber CONSUL_HTTP_TOKEN), restores
+# it, then installs a prompt chip that recomputes remaining lease time each
 # render: green H:MM:SS while valid, blinking red EXPIRED once the TTL lapses.
 RCFILE = r"""
 __consul_tok=$CONSUL_HTTP_TOKEN
-__nomad_tok=$NOMAD_TOKEN
 source ~/.bashrc
 export CONSUL_HTTP_TOKEN=$__consul_tok; unset __consul_tok
-export NOMAD_TOKEN=$__nomad_tok; unset __nomad_tok
 __supercow_chip() {
   local left=$(( SUPERCOW_EXPIRY - $(date +%s) ))
   if (( left > 0 )); then
@@ -146,7 +138,7 @@ def renew_to(client: hvac.Client, lease_id: str, ttl: int) -> int | None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Break-glass into a joint Consul+Nomad management token subshell."
+        description="Break-glass into a Consul management token subshell."
     )
     parser.add_argument(
         "--consul-mount", default="consul", help="Vault Consul engine mount"
@@ -155,16 +147,10 @@ def main() -> None:
         "--consul-role", default="mgmt", help="Consul secrets engine role"
     )
     parser.add_argument(
-        "--nomad-mount", default="nomad", help="Vault Nomad engine mount"
-    )
-    parser.add_argument(
-        "--nomad-role", default="mgmt", help="Nomad secrets engine role"
-    )
-    parser.add_argument(
         "--ttl",
         type=int,
         default=3600,
-        help="Shared lease TTL in seconds to renew both tokens to (default 3600)",
+        help="Lease TTL in seconds to renew the token to (default 3600)",
     )
     args = parser.parse_args()
 
@@ -176,23 +162,12 @@ def main() -> None:
     consul_tok, consul_lease, consul_ttl = mint(
         client, args.consul_mount, args.consul_role, "token"
     )
-    nomad_tok, nomad_lease, nomad_ttl = mint(
-        client, args.nomad_mount, args.nomad_role, "secret_id"
-    )
     print(f"supercow: minted Consul management token (lease {consul_lease})")
-    print(f"supercow: minted Nomad management token (lease {nomad_lease})")
 
-    # Align both leases onto a common TTL so the pair shares one expiry.
-    consul_ttl = renew_to(client, consul_lease, args.ttl) or consul_ttl
-    nomad_ttl = renew_to(client, nomad_lease, args.ttl) or nomad_ttl
-    if consul_ttl != nomad_ttl:
-        print(
-            f"supercow: WARNING TTLs differ after renew "
-            f"(consul {consul_ttl}s, nomad {nomad_ttl}s); using the shorter"
-        )
-    ttl = min(consul_ttl, nomad_ttl)
+    # Renew the lease toward --ttl; Vault caps it at the engine's max_ttl.
+    ttl = renew_to(client, consul_lease, args.ttl) or consul_ttl
     expiry = int(time.time()) + ttl
-    print(f"supercow: both tokens valid for {ttl}s")
+    print(f"supercow: token valid for {ttl}s")
 
     # A temp rcfile drives the interactive subshell. The tokens themselves are
     # passed via the environment, never written to the rcfile.
@@ -204,8 +179,7 @@ def main() -> None:
 
     env = os.environ.copy()
     env["CONSUL_HTTP_TOKEN"] = consul_tok
-    env["NOMAD_TOKEN"] = nomad_tok
-    env["SUPERCOW_LEASE"] = f"{consul_lease},{nomad_lease}"
+    env["SUPERCOW_LEASE"] = consul_lease
     env["SUPERCOW_EXPIRY"] = str(expiry)
 
     try:
@@ -213,14 +187,13 @@ def main() -> None:
     finally:
         os.unlink(rcpath)
 
-    # Back from the subshell, however it exited: revoke both leases, which tells
-    # Vault to delete the two management tokens immediately.
-    for name, lease_id in (("Consul", consul_lease), ("Nomad", nomad_lease)):
-        print(f"supercow: revoking {name} lease {lease_id}")
-        try:
-            client.sys.revoke_lease(lease_id=lease_id)
-        except Exception as e:
-            print(f"supercow: WARNING revoke failed ({e}); token expires with its TTL")
+    # Back from the subshell, however it exited: revoke the lease, which tells
+    # Vault to delete the management token immediately.
+    print(f"supercow: revoking lease {consul_lease}")
+    try:
+        client.sys.revoke_lease(lease_id=consul_lease)
+    except Exception as e:
+        print(f"supercow: WARNING revoke failed ({e}); token expires with its TTL")
 
 
 if __name__ == "__main__":
