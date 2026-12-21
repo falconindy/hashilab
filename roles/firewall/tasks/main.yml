@@ -54,9 +54,9 @@
         cmd: |
           set -o pipefail
           {
-            echo 'table inet hashilab'
-            echo 'delete table inet hashilab'
-            nft -s list table inet hashilab 2>/dev/null || true
+            echo 'table inet homelab'
+            echo 'delete table inet homelab'
+            nft -s list table inet homelab 2>/dev/null || true
           } > {{ firewall_rollback_snapshot }}
           nft -c -f {{ firewall_rollback_snapshot }}
         executable: /bin/bash
@@ -77,7 +77,7 @@
           - >-
             if nft -f {{ firewall_rollback_snapshot }}; then
             cp {{ firewall_rollback_snapshot }} /etc/nftables.conf;
-            else nft delete table inet hashilab; fi
+            else nft delete table inet homelab; fi
       changed_when: true
 
     - name: Load ruleset

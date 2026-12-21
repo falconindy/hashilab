@@ -4,7 +4,7 @@
 # accept, and anything that falls off the end of the chain is logged as
 # "nft-would-drop: " instead of dropped. Review with
 # `journalctl -k --grep nft-would-drop` and the per-rule counters
-# (`nft list table inet hashilab`) before turning enforcement back on -- e.g.
+# (`nft list table inet homelab`) before turning enforcement back on -- e.g.
 # for a new host, or after adding services whose ports aren't covered yet.
 firewall_enforce: true
 
@@ -15,7 +15,7 @@ firewall_rollback_seconds: 90
 
 # Where that snapshot lives. /run is tmpfs, like the transient timer that reads
 # it, so neither outlives a reboot.
-firewall_rollback_snapshot: /run/nftables-hashilab.rollback
+firewall_rollback_snapshot: /run/nftables-homelab.rollback
 
 # Client/LAN subnets allowed to reach service ports (SSH, UIs, APIs).
 #

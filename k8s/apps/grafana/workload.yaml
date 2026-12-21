@@ -181,7 +181,7 @@ spec:
               }
             - {
                 name: provisioning,
-                mountPath: /etc/grafana/provisioning/dashboards/hashilab.yml,
+                mountPath: /etc/grafana/provisioning/dashboards/homelab.yml,
                 subPath: dashboards.yml,
                 readOnly: true,
               }

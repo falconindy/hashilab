@@ -3,7 +3,7 @@
 {% set enforce = firewall_enforce | bool %}
 # {{ ansible_managed }}
 #
-# Host firewall. This file owns ONLY `table inet hashilab`: Docker, Nomad's CNI
+# Host firewall. This file owns ONLY `table inet homelab`: Docker, Nomad's CNI
 # plugins and Tailscale manage their own tables, so never `flush ruleset` here.
 # Declare-then-delete makes the reload atomic and idempotent.
 #
@@ -20,10 +20,10 @@
 {% set container_cidrs = firewall_container_cidrs + ([k3s_cluster_cidr] if 'k3s_servers' in group_names else []) %}
 {% set k3s_nodes = groups['k3s_servers'] | default([]) | map('extract', hostvars, 'ansible_host') | unique | sort %}
 
-table inet hashilab
-delete table inet hashilab
+table inet homelab
+delete table inet homelab
 
-table inet hashilab {
+table inet homelab {
   # Every managed host, incl. the NAS (Consul client gossip).
   set cluster_v4 {
     type ipv4_addr

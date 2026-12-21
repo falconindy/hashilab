@@ -620,7 +620,7 @@ metadata:
 data:
   alerts.yml: |
     groups:
-      - name: hashilab
+      - name: homelab
         rules:
           # --- Raft leadership: Consul, Nomad, Vault ---
           - alert: ConsulNoLeader
