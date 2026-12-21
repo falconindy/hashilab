@@ -61,17 +61,6 @@
       ]
     },
     {
-      "description": "Update CNI plugins version in Nomad role defaults",
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "containernetworking/plugins",
-      "extractVersionTemplate": "^v(?<version>.+)$",
-      "managerFilePatterns": ["/roles/nomad/defaults/main\\.yml$/"],
-      "matchStrings": [
-        "nomad_cni_plugins_version:\\s*\"(?<currentValue>[^\"]+)\""
-      ]
-    },
-    {
       "description": "Update k3s version in k3s role defaults (tags look like v1.36.7+k3s1)",
       "customType": "regex",
       "datasourceTemplate": "github-releases",

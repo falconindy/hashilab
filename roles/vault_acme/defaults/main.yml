@@ -15,6 +15,7 @@ vault_acme_domain: vault.i.falconindy.com
 # Stay on the 4.x line, whose flags the units and tasks use. The sha256s are the release's own
 # (lego_<version>_checksums.txt), per architecture: the issuer is the bastion, an aarch64 host.
 vault_acme_lego_version: "4.35.2"
+vault_acme_lego_release_url: "https://github.com/go-acme/lego/releases/download/v{{ vault_acme_lego_version }}"
 vault_acme_lego_arch_map:
   x86_64:
     name: amd64

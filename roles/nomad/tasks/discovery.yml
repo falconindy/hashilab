@@ -1,8 +1,0 @@
-- name: Initialize capability list
-  ansible.builtin.set_fact:
-    nomad_hardware_capabilities: []
-
-- name: Detect Intel Quicksync
-  ansible.builtin.set_fact:
-    nomad_hardware_capabilities: "{{ nomad_hardware_capabilities + ['quicksync'] }}"
-  when: "'Intel(R) N100' in ansible_facts['processor']"

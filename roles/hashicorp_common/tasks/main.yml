@@ -24,7 +24,7 @@
         state: present
       register: hashicorp_common_repo
 
-    # Inline, not a handler: the consul/nomad/vault roles that depend on this one
+    # Inline, not a handler: the consul/vault roles that depend on this one
     # apt-install straight after, so on a fresh host the cache must be refreshed
     # now, not at end-of-play handler flush.
     - name: Refresh apt cache when the HashiCorp repo changed # noqa: no-handler

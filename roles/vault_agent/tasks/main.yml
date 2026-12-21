@@ -53,17 +53,6 @@
   when: "'consul_clients' in group_names or 'consul_servers' in group_names"
   notify: Restart vault-agent
 
-- name: Deploy nomad vault-agent config
-  ansible.builtin.copy:
-    src: "os/etc/vault-agent.d/{{ item }}"
-    dest: "/etc/vault-agent.d/{{ item }}"
-    mode: "0644"
-  loop:
-    - nomad-tls.hcl
-    - nomad-server.tpl
-  when: "'nomad_clients' in group_names or 'nomad_servers' in group_names"
-  notify: Restart vault-agent
-
 - name: Deploy vault vault-agent config
   ansible.builtin.copy:
     src: "os/etc/vault-agent.d/{{ item }}"

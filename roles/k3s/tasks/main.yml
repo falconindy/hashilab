@@ -1,5 +1,4 @@
-# Layout mirrors how the nomad role handles CNI plugins: a versioned directory
-# per release and a symlink for the active one, so an upgrade lands in a clean
+# Layout: a versioned directory per release and a symlink for the active one, so an upgrade lands in a clean
 # directory and the cutover is atomic. We download the release binary and check
 # it against the published checksums instead of piping the install script to sh.
 

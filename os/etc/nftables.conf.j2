@@ -13,7 +13,7 @@
 #
 # Mode: {{ 'ENFORCE (policy drop)' if enforce else 'AUDIT (policy accept, unmatched traffic logged as nft-would-drop)' }}
 {% set cluster = groups['all'] | map('extract', hostvars, 'ansible_host') | unique | sort %}
-{% set servers = (groups['consul_servers'] + groups['nomad_servers'] + groups['vault_servers']) | unique | map('extract', hostvars, 'ansible_host') | unique | sort %}
+{% set servers = (groups['consul_servers'] + groups['vault_servers']) | unique | map('extract', hostvars, 'ansible_host') | unique | sort %}
 {% set verdict_drop = 'drop' if enforce else '' %}
 {# Pods reach the host's own sockets (k3s API, Consul, Vault, the DNS stub) just
    like Docker/Nomad containers, so on k3s servers their CIDR counts as one. #}
@@ -98,18 +98,6 @@ table inet homelab {
 {% endif %}
 
 {% endif %}
-    # --- nomad --------------------------------------------------------------
-{% if 'nomad_clients' in group_names or 'nomad_servers' in group_names %}
-    tcp dport 4646 ip saddr @trusted_v4 counter accept comment "nomad http api"
-{% endif %}
-{% if 'nomad_servers' in group_names %}
-    tcp dport 4647 ip saddr @cluster_v4 counter accept comment "nomad rpc"
-    meta l4proto { tcp, udp } th dport 4648 ip saddr @servers_v4 counter accept comment "nomad serf"
-{% endif %}
-{% if 'nomad_clients' in group_names %}
-    meta l4proto { tcp, udp } th dport {{ firewall_nomad_dynamic_ports }} ip saddr @trusted_v4 counter accept comment "nomad dynamic ports"
-{% endif %}
-
     # --- vault --------------------------------------------------------------
 {% if 'vault_servers' in group_names %}
     tcp dport 8200 ip saddr @trusted_v4 counter accept comment "vault api"

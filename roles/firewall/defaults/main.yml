@@ -30,16 +30,10 @@ firewall_lan_cidrs:
   - 10.0.1.0/24
   - 10.0.100.0/24
 
-# Docker's default bridge (docker0) and Nomad's CNI bridge (`nomad`). Containers
-# reaching the host's own IPs (Prometheus scrapes, CoreDNS -> Consul DNS, Vault on
-# 172.17.0.1) arrive from here.
+# Docker's default bridge (docker0). Containers reaching the host's own IPs (Prometheus scrapes,
+# CoreDNS -> Consul DNS, Vault on 172.17.0.1) arrive from here.
 firewall_container_cidrs:
   - 172.17.0.0/16
-  - 172.26.64.0/20
-
-# Nomad's default dynamic port range: host-network and raw_exec/exec2 tasks bind
-# their dynamic ports here directly on the host.
-firewall_nomad_dynamic_ports: 20000-32000
 
 # Static ports of host-network jobs, set per datacenter in group_vars since jobs
 # float between that DC's nodes. Each entry: port (number or "a-b" range),

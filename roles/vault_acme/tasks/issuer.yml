@@ -22,7 +22,7 @@
 
 - name: Download the lego release
   ansible.builtin.get_url:
-    url: "https://github.com/go-acme/lego/releases/download/v{{ vault_acme_lego_version }}/lego_v{{ vault_acme_lego_version }}_linux_{{ vault_acme_lego_arch.name }}.tar.gz"
+    url: "{{ vault_acme_lego_release_url }}/lego_v{{ vault_acme_lego_version }}_linux_{{ vault_acme_lego_arch.name }}.tar.gz"
     dest: "/opt/lego/lego_{{ vault_acme_lego_version }}_linux_{{ vault_acme_lego_arch.name }}.tar.gz"
     checksum: "sha256:{{ vault_acme_lego_arch.sha256 }}"
     owner: root

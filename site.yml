@@ -25,14 +25,11 @@
     - role: consul
       tags: ["consul"]
 
-    - role: nomad
-      tags: ["nomad"]
-
     - role: vault
       tags: ["vault"]
       when: "'vault_servers' in group_names"
 
-    # Kubernetes alongside Nomad: k3s with embedded etcd, Cilium as the CNI.
+    # Kubernetes: k3s with embedded etcd, Cilium as the CNI.
     - role: k3s
       tags: ["k3s"]
       when: "'k3s_servers' in group_names"
@@ -67,7 +64,7 @@
       tags: ["coredns"]
       when: "'k3s_servers' in group_names and (coredns_host_enabled | default(false) | bool)"
 
-# Config/package changes to consul, nomad, and vault deliberately do NOT restart
+# Config/package changes to consul and vault deliberately do NOT restart
 # the daemon in place — that would risk quorum on a three-node control plane.
 # Each role instead flags its host (the *_restart_needed facts, set by handlers).
 # This play collects those flags and prints the health-aware `nom rollingrestart`
@@ -95,7 +92,6 @@
           }}
       loop:
         - consul
-        - nomad
         - vault
         - k3s
 
