@@ -273,15 +273,6 @@ const CERT_TYPES = [
     probeJob: "vault",
     warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
   },
-  {
-    // Same vault-agent ttl=45d/0.667 lease as the three types above (see
-    // os/etc/vault-agent.d/omada-controller.tpl); lives on the bastion (dc2)
-    // and is probed the same way as Vault.
-    key: "omadaController",
-    label: "Omada Controller",
-    probeJob: "omada-controller",
-    warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
-  },
 ];
 
 // The CA cert for each PKI issuing mount, rendered to disk by

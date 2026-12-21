@@ -1,11 +1,10 @@
 # omada-exporter (Prometheus metrics for the Omada controller) on Kubernetes. It only talks to the
-# Omada controller on the bastion (which stays there) and is scraped by Prometheus. It keeps no
+# Omada controller on the bastion (which stays there), by its address and is scraped by Prometheus. It keeps no
 # state: one replica, user 1000:1000, every capability dropped and no privilege escalation.
 #
-# TRUST. The controller serves a certificate from the home PKI (vault-agent on the bastion). The
-# `home-ca` ConfigMap (platform/home-ca) holds the home root, and SSL_CERT_FILE points Go at it.
-# That replaces the system roots, which is all this app needs: it talks to one host, the
-# controller, and nothing else.
+# TRUST. It reaches the controller through the internal Traefik, at omada.i.falconindy.com
+# (k8s/apps/omada), whose Let's Encrypt wildcard the image's own CA roots verify. The controller's
+# self-signed certificate never reaches it.
 #
 # METRICS. Prometheus finds the exporter as a pod through the Kubernetes API (its `omada` job,
 # platform/observability/prometheus.yaml), and the network policy admits it.
@@ -60,14 +59,9 @@ spec:
               drop: ["ALL"]
           env:
             - { name: LOG_LEVEL, value: warn }
-            - {
-                name: OMADA_HOST,
-                value: "https://omada-controller.service.home:8043",
-              }
+            - { name: OMADA_HOST, value: "https://omada.i.falconindy.com" }
             - { name: OMADA_USER, value: exporter }
             - { name: OMADA_PORT, value: "9202" }
-            # Trust the home CA (see TRUST above).
-            - { name: SSL_CERT_FILE, value: /etc/home-ca/home.pem }
           # OMADA_PASS, OMADA_CLIENT_ID and OMADA_SECRET_ID, delivered by the Vault Secrets
           # Operator (vault.yaml).
           envFrom:
@@ -91,13 +85,6 @@ spec:
               memory: 64Mi
             limits:
               memory: 256Mi
-          volumeMounts:
-            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
-      volumes:
-        - name: home-ca
-          configMap:
-            name: home-ca
-            items: [{ key: home.pem, path: home.pem }]
 ---
 apiVersion: v1
 kind: Service

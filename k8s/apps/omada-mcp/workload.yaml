@@ -12,9 +12,9 @@
 # to every route), the network policy that lets only Traefik reach the pod, and
 # the read-only tool set below. Do not add a write category without adding real auth first.
 #
-# TRUST. The `home-ca` ConfigMap (platform/home-ca) holds the home root, and
-# NODE_EXTRA_CA_CERTS adds it to Node's own roots so the controller's certificate (issued by
-# the home PKI) verifies.
+# TRUST. It reaches the controller through the internal Traefik, at omada.i.falconindy.com
+# (k8s/apps/omada), whose Let's Encrypt wildcard Node's own roots verify. The controller's
+# self-signed certificate never reaches it.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -65,11 +65,7 @@ spec:
             capabilities:
               drop: ["ALL"]
           env:
-            - {
-                name: OMADA_BASE_URL,
-                value: "https://omada-controller.service.home:8043",
-              }
-            - { name: NODE_EXTRA_CA_CERTS, value: /etc/home-ca/home.pem }
+            - { name: OMADA_BASE_URL, value: "https://omada.i.falconindy.com" }
             # Read-only by default across dashboard/client-insights/clients/devices. No
             # write categories are enabled; the only write tools this server ships today
             # (setClientRateLimit, setClientRateLimitProfile, disableClientRateLimit) live
@@ -105,13 +101,6 @@ spec:
               memory: 256Mi
             limits:
               memory: 256Mi
-          volumeMounts:
-            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
-      volumes:
-        - name: home-ca
-          configMap:
-            name: home-ca
-            items: [{ key: home.pem, path: home.pem }]
 ---
 apiVersion: v1
 kind: Service

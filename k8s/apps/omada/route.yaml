@@ -1,0 +1,60 @@
+# The Omada controller's admin UI at omada.i.falconindy.com, from the k3s Traefik. The controller
+# is not a pod: it runs on the bastion (roles/omada_controller) at 10.0.1.99, where its devices
+# are adopted, so the Service has no selector and its one endpoint is written by hand, as the NAS
+# route does. The controller serves HTTPS on 8043 with the self-signed certificate it makes for
+# itself, so Traefik connects over TLS without verifying it (a ServersTransport): the only trusted
+# name is this one, and the Let's Encrypt wildcard on it is Traefik's.
+#
+# This is also the controller's address for everything in the cluster that talks to its API (the
+# exporter, the MCP server), so they verify the wildcard and need no home CA. Devices talk to the
+# controller directly, on its own ports at the bastion's address.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: omada
+  namespace: omada
+spec:
+  ports:
+    - { name: https, port: 8043, targetPort: 8043, protocol: TCP }
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: omada
+  namespace: omada
+  labels:
+    kubernetes.io/service-name: omada
+addressType: IPv4
+ports:
+  - { name: https, port: 8043, protocol: TCP }
+endpoints:
+  - addresses: ["10.0.1.99"]
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: omada
+  namespace: omada
+spec:
+  insecureSkipVerify: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: omada
+  namespace: omada
+  annotations:
+    lab.home/dashboard: "true"
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`omada.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: omada
+          port: 8043
+          scheme: https
+          serversTransport: omada
+  tls: {}

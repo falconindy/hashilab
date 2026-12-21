@@ -4,10 +4,8 @@
 #   in:  Prometheus, on the metrics port: as a pod in `observability` (the second rule), and from
 #        `host`, `remote-node` and `world` (the first rule: what a node or a Nomad container looks
 #        like to Cilium, k8s/README.md, "How Cilium classifies traffic").
-#   out: the Omada controller on the bastion, BY NAME, on its HTTPS port and nothing else.
-#        Two rules, both needed: the DNS rule makes Cilium proxy this pod's lookups so it
-#        learns the name's address (10.0.1.99), and toFQDNs then allows exactly that. This
-#        needs the node firewall to admit Cilium's DNS proxy (already in place).
+#   out: DNS, and the internal Traefik on its HTTPS port, nothing else: the controller (on the
+#        bastion) is reached through it at omada.i.falconindy.com (k8s/apps/omada).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -39,11 +37,13 @@ spec:
       toPorts:
         - ports:
             - { port: "53", protocol: ANY }
-          rules:
-            dns:
-              - matchName: omada-controller.service.home
-    - toFQDNs:
-        - matchName: omada-controller.service.home
+    # The controller, through the internal Traefik (omada.i.falconindy.com resolves to its address):
+    # the pods, on the websecure entrypoint's container port.
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+            "k8s:app.kubernetes.io/instance": traefik-internal-traefik
       toPorts:
         - ports:
-            - { port: "8043", protocol: TCP }
+            - { port: "8443", protocol: TCP }

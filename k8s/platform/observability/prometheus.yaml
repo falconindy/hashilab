@@ -118,7 +118,7 @@ data:
           - server: consul.service.home:8501
             datacenter: global
             scheme: https
-            services: [omada-controller, vault]
+            services: [vault]
         # A relabeling config that lets us scrape target through the Blackbox Exporter,
         # while labeling the resulting metrics with the probed target's URL.
         relabel_configs:
