@@ -1,0 +1,31 @@
+# The registry's data: the directory the Nomad `docker-registry` job used, on the NAS share (mounted
+# on every node as /clusterdata, k8s/README.md "Storage"), reused in place so no image is copied and
+# every `@sha256:` reference keeps resolving. It is OWNED BY ROOT from the Nomad days; this pod
+# runs as 10002, so the cutover is (after the Nomad job is stopped, because two writers on one
+# directory is the data-loss case this repository avoids):
+#
+#   ssh root@nomad0.node.home 'chown -R 10002:10002 /clusterdata/docker-registry && chmod 750 /clusterdata/docker-registry'
+#
+# Retain: deleting the claim must never delete the directory.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: registry-data
+spec:
+  capacity: { storage: 20Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: registry, name: registry-data }
+  hostPath: { path: /clusterdata/docker-registry, type: Directory }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: registry-data
+  namespace: registry
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: registry-data
+  resources: { requests: { storage: 20Gi } }

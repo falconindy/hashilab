@@ -16,7 +16,7 @@
 # THE IMAGE is built by hand (falconindy/rtl_433@mqtt-dead-broker-detection, which fixes the
 # MQTT client hanging forever on a broker that accepts the TCP connection and never answers,
 # as a restarting Mosquitto can) with ~/code/rtl_433/Dockerfile.local, and pushed
-# to docker-registry.service.home:5000. k3s pulls from it with no extra configuration. The tag
+# to registry.i.falconindy.com. k3s pulls from it with no extra configuration. The tag
 # is rebuilt in place, so the pod pins the DIGEST: a rebuild changes nothing until the digest
 # here is changed, which is a commit.
 #
@@ -66,7 +66,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: docker-registry.service.home:5000/rtl_433@sha256:70d9d9fcdcdb7427cdaec65d26a665be9158e76103ff0543babcdb3003839c5f # 25.12-mqttfix
+          image: registry.i.falconindy.com/rtl_433@sha256:70d9d9fcdcdb7427cdaec65d26a665be9158e76103ff0543babcdb3003839c5f # 25.12-mqttfix
           args:
             - -c
             - /etc/rtl_433/rtl_433.conf

@@ -1,0 +1,23 @@
+# Network policy for the registry. The namespace carries `lab.home/network-policy: baseline`,
+# so everything not allowed here is denied:
+#
+#   in:  the k3s Traefik, on the registry's port, and nothing else: every push and pull,
+#        from the nodes' containerd and from `docker push` on the LAN, goes through it.
+#   out: nothing. Its data is mounted by the kubelet, and it needs no API server and no DNS.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: registry
+  namespace: registry
+spec:
+  endpointSelector:
+    matchLabels:
+      app: registry
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "5000", protocol: TCP }

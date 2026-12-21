@@ -1,0 +1,19 @@
+# Route for the registry on the internal Traefik: `registry.i.falconindy.com`, the name
+# `docker push` and the nodes' containerd use. The access gate is the entrypoint's `internal-only`
+# allow-list, which applies to every route on this Traefik (platform/traefik-internal/helmchart.yaml).
+# Image layers are large, so there is no body-size limit here and none on Traefik's side.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: registry
+  namespace: registry
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`registry.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: registry
+          port: 5000
+  tls: {}

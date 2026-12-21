@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REPO = "docker-registry.service.home:5000/geofence"
+REPO = "registry.i.falconindy.com/geofence"
 MANIFEST = ROOT / "k8s/platform/geofence/workload.yaml"
 
 
@@ -60,7 +60,7 @@ def main() -> int:
     if args.pin:
         text = MANIFEST.read_text()
         new, n = re.subn(
-            r"image: docker-registry\.service\.home:5000/geofence@sha256:\S+",
+            r"image: registry\.i\.falconindy\.com/geofence@sha256:\S+",
             f"image: {digest}",
             text,
         )

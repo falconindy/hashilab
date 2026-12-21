@@ -1,0 +1,104 @@
+# The private image registry (distribution): the one `docker push` goes to for the images this
+# lab builds itself (maramon, rtl_433, geofence), all referenced by digest. It is the
+# registry:3 image that ran as the Nomad `docker-registry` job, on the same data directory
+# (storage.yaml). TLS and the public name belong to the internal Traefik (route.yaml), so the
+# registry itself speaks plain HTTP inside the pod network and only needs to know the URL it is
+# reached at, to build its Location headers.
+#
+# One instance on one directory, so the Deployment is `Recreate`: two registries on the same files
+# is the two-writers problem this repository treats as data loss.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: registry-config
+  namespace: registry
+data:
+  config.yml: |
+    version: 0.1
+    http:
+      addr: :5000
+      # What clients are told to use in Location headers, behind Traefik's TLS.
+      host: https://registry.i.falconindy.com
+      headers:
+        X-Content-Type-Options: [nosniff]
+    log:
+      level: info
+      fields:
+        service: registry
+    storage:
+      cache:
+        blobdescriptor: inmemory
+      filesystem:
+        rootdirectory: /var/lib/registry
+      delete:
+        enabled: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: registry
+  namespace: registry
+  labels:
+    app: registry
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: registry
+  template:
+    metadata:
+      labels:
+        app: registry
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10002
+        runAsGroup: 10002
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: registry
+          image: registry:3.1.4
+          env:
+            # No OTLP collector here.
+            - { name: OTEL_TRACES_EXPORTER, value: none }
+          ports:
+            - { name: http, containerPort: 5000 }
+          readinessProbe:
+            httpGet: { path: /v2/, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /v2/, port: http }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: config, mountPath: /etc/distribution, readOnly: true }
+            - { name: data, mountPath: /var/lib/registry }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: registry-config }
+        - name: data
+          persistentVolumeClaim: { claimName: registry-data }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: registry
+  namespace: registry
+spec:
+  selector:
+    app: registry
+  ports:
+    - { name: http, port: 5000, targetPort: http }

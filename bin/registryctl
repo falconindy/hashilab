@@ -16,7 +16,7 @@ import sys
 
 import requests
 
-DEFAULT_BASE_URL = "https://docker-registry.service.home:5000"
+DEFAULT_BASE_URL = "https://registry.i.falconindy.com"
 PAGE_SIZE = 100
 
 # Manifest media types we ask for when resolving a tag to a digest. Covering
