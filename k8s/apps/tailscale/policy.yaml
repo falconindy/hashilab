@@ -7,6 +7,10 @@
 #        port and protocol: the nodes among them are `host` and `remote-node` to Cilium, not
 #        CIDRs, so they are named as entities too; and (2) the public internet on any port and
 #        protocol (the exit node's traffic, the control plane, relays, STUN and direct peers).
+#        (3) The k3s Traefik, by pod: a LAN address that is a LoadBalancer Service (the ingress
+#        address 10.0.100.200, which `i.falconindy.com` resolves to) is translated to its
+#        backend pods BEFORE policy is checked, so the CIDR rule never matches it and the pod
+#        has to be admitted as an endpoint, on the container ports (8443 for 443, 8000 for 80).
 #        Private ranges outside the three LANs stay closed, which keeps the pod away from the
 #        pod and service networks (10.42/16, 10.43/16).
 apiVersion: cilium.io/v2
@@ -24,6 +28,15 @@ spec:
         - cidr: 10.0.20.0/24
         - cidr: 10.0.100.0/24
     - toEntities: [host, remote-node]
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+            "k8s:app.kubernetes.io/instance": traefik-internal-traefik
+      toPorts:
+        - ports:
+            - { port: "8443", protocol: TCP }
+            - { port: "8000", protocol: TCP }
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
