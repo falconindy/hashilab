@@ -1,4 +1,4 @@
-nomad_cni_plugins_version: "1.9.1"
+nomad_cni_plugins_version: "1.10.0"
 
 nomad_cni_arch_map:
   x86_64: amd64
