@@ -1,5 +1,4 @@
 const CONSUL_ADDR = "https://consul.service.home:8501";
-const NOMAD_ADDR = "https://nomad.service.home:4646";
 const PROM_ADDR = "https://prometheus.i.falconindy.com";
 // The tiles come from the cluster's IngressRoutes, listed through a read-only Kubernetes API proxy that
 // the same nginx serves under /k8s/ (k8s/apps/static-www): the browser cannot call the API server itself.
@@ -8,8 +7,6 @@ const PROM_ADDR = "https://prometheus.i.falconindy.com";
 const K8S_API = "/k8s";
 const TILE_ANNOTATION = "lab.home/dashboard";
 const TILE_REFRESH_MS = 30000;
-// The front-door routes of services that still run on Nomad all point at this Service.
-const NOMAD_FRONT_DOOR_SERVICE = "nomad-traefik";
 // Headlamp signs in from its .i.falconindy.com name only, so links use that one.
 const HEADLAMP_ADDR = "https://headlamp.i.falconindy.com";
 const HEADLAMP_CLUSTER = "main";
@@ -17,11 +14,8 @@ const HEADLAMP_CLUSTER = "main";
 // A tile per annotated IngressRoute. Pure (no DOM, no network) so it can be tested against a real list.
 //   url       the route's `.i.falconindy.com` host (else its first host) plus the optional
 //             `lab.home/dashboard-uri`; the host's first label is the tile's name.
-//   kind      "nomad" if the route forwards to the front door's Nomad Traefik, else "k8s".
-//   workload  (k8s) the Deployment: `lab.home/dashboard-workload`, else the route's Service name. Its
+//   workload  the Deployment: `lab.home/dashboard-workload`, else the route's Service name. Its
 //             namespace is the Service's. Health and the Headlamp link both use it.
-//   nomadJob  (nomad) `lab.home/dashboard-nomad-job`, for the link to the Nomad UI; absent for services
-//             that are not Nomad jobs (the NAS).
 function tilesFromRoutes(items) {
   const tiles = [];
   for (const item of items ?? []) {
@@ -35,28 +29,21 @@ function tilesFromRoutes(items) {
     if (!host) continue;
     const service = routes.flatMap((r) => r.services ?? [])[0];
     const ns = item.metadata.namespace;
-    const nomad = service?.name === NOMAD_FRONT_DOOR_SERVICE;
     tiles.push({
       key: `${ns}/${item.metadata.name}`,
       name: host.split(".")[0],
       url: `https://${host}${ann[`${TILE_ANNOTATION}-uri`] ?? ""}`,
-      kind: nomad ? "nomad" : "k8s",
       namespace: service?.namespace ?? ns,
-      workload: nomad
-        ? null
-        : (ann[`${TILE_ANNOTATION}-workload`] ?? service?.name ?? null),
-      nomadJob: nomad ? (ann[`${TILE_ANNOTATION}-nomad-job`] ?? null) : null,
+      workload: ann[`${TILE_ANNOTATION}-workload`] ?? service?.name ?? null,
     });
   }
   return tiles.sort((x, y) => x.name.localeCompare(y.name));
 }
 
-// Health from Prometheus, which the page already polls: a k3s workload by its Deployment's replicas, a
-// Nomad service by the worst of its Consul checks (the consul-exporter in the Prometheus pod).
+// Health from Prometheus, which the page already polls: a workload by its Deployment's replicas.
 // "unknown" is what a tile shows when Prometheus has no answer for it; it is never shown as healthy.
 function tileStatus(tile, health) {
   if (!health) return "unknown";
-  if (tile.kind === "nomad") return health.consul.get(tile.name) ?? "unknown";
   const d = health.k8s.get(`${tile.namespace}/${tile.workload}`);
   if (!d || d.desired == null || d.available == null) return "unknown";
   if (d.desired === 0) return "unknown";
@@ -64,7 +51,7 @@ function tileStatus(tile, health) {
   return d.available < d.desired ? "warning" : "passing";
 }
 
-function healthFromVectors(available, desired, consul) {
+function healthFromVectors(available, desired) {
   const k8s = new Map();
   for (const s of available)
     k8s.set(`${s.metric.namespace}/${s.metric.deployment}`, {
@@ -74,16 +61,7 @@ function healthFromVectors(available, desired, consul) {
     const key = `${s.metric.namespace}/${s.metric.deployment}`;
     k8s.set(key, { ...(k8s.get(key) ?? {}), desired: Number(s.value[1]) });
   }
-  const rank = { passing: 0, warning: 1, critical: 2 };
-  const worst = new Map();
-  for (const s of consul) {
-    const status = s.metric.status;
-    if (!(status in rank)) continue;
-    const name = s.metric.service_name;
-    if (!worst.has(name) || rank[status] > rank[worst.get(name)])
-      worst.set(name, status);
-  }
-  return { k8s, consul: worst };
+  return { k8s };
 }
 
 async function promVector(query) {
@@ -232,10 +210,10 @@ function renderAlerts() {
 }
 
 // Cert types sourced from probe_ssl_earliest_cert_expiry (absolute unix
-// timestamps, from the blackbox tls_connect probe) vs. the consul/nomad agent
+// timestamps, from the blackbox tls_connect probe) vs. agent
 // metrics, which are already seconds-remaining gauges. Both kinds get
 // normalized to seconds-remaining in loadInfra().
-// Consul and Nomad's are issued by vault-agent with ttl=45d and renewed at
+// Consul's is issued by vault-agent with ttl=45d and renewed at
 // the global lease_renewal_threshold = 0.667 (os/etc/vault-agent.d/agent.hcl.j2),
 // i.e. vault-agent should renew each one while ~1/3 of the 45d ttl (~15d)
 // still remains. Less than that means a renewal that should already have
@@ -260,12 +238,6 @@ const CERT_TYPES = [
     key: "consul",
     label: "Consul",
     probeJob: "consul-tls",
-    warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
-  },
-  {
-    key: "nomad",
-    label: "Nomad",
-    query: "nomad_agent_tls_cert_expiration_seconds",
     warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
   },
   {
@@ -580,8 +552,7 @@ function renderTraefikCerts() {
 
 // ---- HashiCorp versions ----
 // Running versions come straight from each product's own API (all readable
-// without a token): Consul's LAN members carry `Tags.build`, Nomad's node list
-// carries `Version`, and each Vault server reports `version` on the
+// without a token): Consul's LAN members carry `Tags.build`, and Vault reports `version` on the
 // unauthenticated /v1/sys/health. Vault has no version metric and Consul's
 // consul_version is servers-only, so Prometheus isn't a usable source here.
 // The latest release comes from HashiCorp's releases API, which sends
@@ -589,7 +560,6 @@ function renderTraefikCerts() {
 // Vault's /latest can be an enterprise build like 2.2.1+ent.hsm.fips1403.
 const RELEASES_API = "https://api.releases.hashicorp.com/v1/releases";
 const VERSION_PRODUCTS = [
-  { key: "nomad", label: "Nomad" },
   { key: "consul", label: "Consul" },
   { key: "vault", label: "Vault" },
 ];
@@ -618,13 +588,6 @@ async function loadConsulVersions() {
       // build is "<version>:<short sha>"
       .map((m) => ({ host: m.Name, version: m.Tags?.build?.split(":")[0] }))
   );
-}
-
-async function loadNomadVersions() {
-  const nodes = await fetchJson(`${NOMAD_ADDR}/v1/nodes`);
-  return nodes
-    .filter((n) => n.Status !== "down")
-    .map((n) => ({ host: n.Name, version: n.Version }));
 }
 
 // The Vault certificate is Let's Encrypt's, for vault.i.falconindy.com, and carries no server's
@@ -673,7 +636,6 @@ async function loadLatestVersions() {
 
 async function loadVersions() {
   const loaders = {
-    nomad: loadNomadVersions,
     consul: loadConsulVersions,
     vault: loadVaultVersions,
   };
@@ -828,12 +790,11 @@ async function refreshTiles() {
     }
   }
   try {
-    const [available, desired, consul] = await Promise.all([
+    const [available, desired] = await Promise.all([
       promVector("kube_deployment_status_replicas_available"),
       promVector("kube_deployment_spec_replicas"),
-      promVector("consul_health_service_status == 1"),
     ]);
-    tileHealth = healthFromVectors(available, desired, consul);
+    tileHealth = healthFromVectors(available, desired);
   } catch (err) {
     console.error("Tile health error:", err);
     tileHealth = null;
@@ -867,7 +828,6 @@ function render() {
 
       card.innerHTML = `
                 <div class="status-indicator"></div>
-                <span class="nomad-link hidden" title="Nomad job"></span>
                 <span class="k8s-link hidden" title="Kubernetes workload (Headlamp)"></span>
                 <span class="service-name"></span>
                 <span class="service-url"></span>
@@ -897,19 +857,11 @@ function render() {
     };
     card.querySelector(".status-label").textContent = labels[status];
 
-    // One backend per tile: showing one icon retires the other.
-    const nomadLink = card.querySelector(".nomad-link");
     const k8sLink = card.querySelector(".k8s-link");
-    const nomadUrl = tile.nomadJob
-      ? `${NOMAD_ADDR}/ui/jobs/${tile.nomadJob}@default`
+    const k8sUrl = tile.workload
+      ? headlampDeploymentUrl(tile.namespace, tile.workload)
       : null;
-    const k8sUrl =
-      tile.kind === "k8s" && tile.workload
-        ? headlampDeploymentUrl(tile.namespace, tile.workload)
-        : null;
-    nomadLink.dataset.href = nomadUrl ?? "";
     k8sLink.dataset.href = k8sUrl ?? "";
-    nomadLink.classList.toggle("hidden", !nomadUrl);
     k8sLink.classList.toggle("hidden", !k8sUrl);
 
     seen.add(tile.key);
@@ -1019,7 +971,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("dashboard").addEventListener("click", (e) => {
-  const link = e.target.closest(".nomad-link, .k8s-link");
+  const link = e.target.closest(".k8s-link");
   if (link?.dataset.href) {
     e.preventDefault();
     e.stopPropagation();

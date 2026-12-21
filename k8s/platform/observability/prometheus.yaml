@@ -17,7 +17,7 @@
 #                  lifecycle API (`--web.enable-lifecycle`) stays OFF: it would put /-/quit on the route.
 #
 # Go verifies certificates against /etc/home-ca/home.pem only (SSL_CERT_FILE, in the home-ca ConfigMap
-# below): every HTTPS target it scrapes or discovers through (Consul, Nomad, Vault, Traefik, the Omada
+# below): every HTTPS target it scrapes or discovers through (Consul, Vault, Traefik, the Omada
 # controller) is issued by the home CA. The k3s targets name their own CA, the ServiceAccount's.
 #
 # Notes on the configuration:
@@ -25,10 +25,10 @@
 #     (k8s/README.md) says a k3s workload does not get.
 #   - the k3s jobs use in-cluster discovery and the ServiceAccount's own token and CA.
 #   - `omada` is found as a pod.
-#   - the Nomad-side jobs discover through Consul (`consul.service.home:8501`, anonymous); each goes
-#     away with the Nomad service it watches. Each names `datacenter: global` (the one Consul
-#     datacenter, bastion included): without it Prometheus asks the agent for its datacenter
-#     (/v1/agent/self), which needs `agent:read` and so a token, and the anonymous one is refused.
+#   - the Consul agents' certificate probe discovers through Consul (`consul.service.home:8501`,
+#     anonymous) and goes away with Consul. It names `datacenter: global` (the one Consul
+#     datacenter): without it Prometheus asks the agent for its datacenter (/v1/agent/self), which
+#     needs `agent:read` and so a token, and the anonymous one is refused.
 #
 # Reached as `https://prometheus.i.falconindy.com` (the route below); in-cluster as
 # `prometheus.observability.svc:9090`. The route carries a local copy of the
@@ -76,24 +76,6 @@ data:
       - /etc/prometheus/alerts.yml
 
     scrape_configs:
-      - job_name: nomad
-        scheme: https
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [nomad-client]
-        metrics_path: /v1/metrics
-        params:
-          format: [prometheus]
-        relabel_configs:
-          - source_labels: [__meta_consul_dc]
-            target_label:  dc
-          - source_labels: [__meta_consul_service]
-            target_label:  job
-          - source_labels: [__meta_consul_node]
-            target_label:  host
-
       # The Vault servers, as the name vault.i.falconindy.com expands to (the nodes' CoreDNS answers
       # it with every server, k8s/platform/coredns-custom): a standby serves its own metrics (the
       # listener's unauthenticated_metrics_access), and the TLS name has to be the one the
@@ -149,8 +131,8 @@ data:
 
       # The Consul agents' own certificates, probed rather than read from the agent's metrics:
       # /v1/agent/metrics needs a Consul token, which a Prometheus on k3s will not have (the Consul
-      # freeze), while a TLS handshake needs nothing. Every Nomad-running node runs a Consul agent,
-      # which is how the `consul` job above finds them too. The probe sees the certificate the HTTPS
+      # freeze), while a TLS handshake needs nothing. The servers are found as the `consul` service, so
+      # the clients (the bastion, the NAS) are not probed. The probe sees the certificate the HTTPS
       # listener serves, the one a client sees. ProbedCertExpiringSoon covers it with no rule of its
       # own, and the dashboard's Consul row reads this job. Not `consul`, which `up` and the agent
       # metrics already use.
@@ -162,7 +144,7 @@ data:
           - server: consul.service.home:8501
             datacenter: global
             scheme: https
-            services: [nomad-client]
+            services: [consul]
         relabel_configs:
           - source_labels: [__meta_consul_address]
             target_label: __param_target
@@ -644,7 +626,7 @@ data:
     groups:
       - name: homelab
         rules:
-          # --- Raft leadership: Consul, Nomad, Vault ---
+          # --- Raft leadership: Consul, Vault ---
           - alert: ConsulNoLeader
             # From the anonymous consul-exporter (consul-health), not the agents' own
             # metrics, which need a Consul token.
@@ -656,17 +638,6 @@ data:
               summary: "Consul has no elected leader"
               description: "No Consul server has reported itself as leader for at least 2 minutes."
 
-          - alert: NomadNoLeader
-            # nomad_nomad_autopilot_healthy is only emitted by the
-            # current Nomad leader (autopilot state is leader-computed),
-            # so its absence means no leader is elected.
-            expr: absent(nomad_nomad_autopilot_healthy)
-            for: 2m
-            labels:
-              severity: critical
-            annotations:
-              summary: "Nomad has no elected leader"
-              description: "No Nomad server has reported autopilot health (leader-only metric) for at least 2 minutes."
 
           - alert: VaultNoActiveNode
             expr: max(vault_core_active) == 0 or absent(vault_core_active)
@@ -677,13 +648,6 @@ data:
               summary: "Vault has no active node"
               description: "No Vault server has reported itself as active (unsealed leader) for at least 2 minutes."
 
-          - alert: NomadLeaderFlapping
-            expr: sum(increase(nomad_raft_state_leader[1h])) > 3
-            labels:
-              severity: warning
-            annotations:
-              summary: "Nomad leadership is flapping"
-              description: "Nomad has elected more than 3 leaders in the last hour."
 
           - alert: VaultLeaderFlapping
             expr: sum(increase(vault_raft_state_leader[1h])) > 3
@@ -693,31 +657,6 @@ data:
               summary: "Vault leadership is flapping"
               description: "Vault has elected more than 3 active nodes in the last hour."
 
-          # --- Nomad jobs ---
-          - alert: NomadJobHardDown
-            # 0 running, plus either stuck unplaceable (queued > 0, e.g.
-            # a constraint no node satisfies) or a recent failure. This
-            # still doesn't fire for a clean `job stop` or a
-            # periodic/batch job idling between runs: both leave
-            # running=0, queued=0, and no recent failed increase.
-            expr: nomad_nomad_job_summary_running == 0 and (nomad_nomad_job_summary_queued > 0 or increase(nomad_nomad_job_summary_failed[10m]) > 0)
-            for: 5m
-            labels:
-              severity: critical
-            annotations:
-              summary: "Nomad job {{ $labels.exported_job }}/{{ $labels.task_group }} is down"
-              description: "Task group has 0 running and 0 queued allocations after recent placement failures."
-
-          - alert: NomadAllocationsRestartingFrequently
-            # nomad_client_allocations_restart is host-level only (no
-            # job/task_group label on this Nomad version), so this
-            # points at a node, not a specific job.
-            expr: increase(nomad_client_allocations_restart_count[10m]) > 3
-            labels:
-              severity: warning
-            annotations:
-              summary: "Allocations restarting frequently on {{ $labels.host }}"
-              description: "More than 3 allocation restarts on this Nomad client in the last 10 minutes."
 
           # --- Consul health checks ---
           - alert: ConsulCheckCritical
@@ -767,13 +706,6 @@ data:
               summary: "{{ $labels.job }} TLS cert expiring soon: {{ $labels.instance }}"
               description: "Certificate served by {{ $labels.job }}, probed via blackbox_exporter, expires in under 14 days."
 
-          - alert: NomadAgentCertExpiringSoon
-            expr: nomad_agent_tls_cert_expiration_seconds < 14 * 86400
-            labels:
-              severity: warning
-            annotations:
-              summary: "Nomad agent TLS cert expiring soon: {{ $labels.host }}"
-              description: "Nomad agent cert on this node expires in under 14 days."
 
           - alert: X509WatchedCertExpiringSoon
             expr: (x509_cert_not_after - time()) < 14 * 86400
