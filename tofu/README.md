@@ -25,7 +25,7 @@ Four PKI engines:
   the self-signed root, `config/cluster`, `config/urls`, and the `servers` role.
 - `modules/vault/pki_int` — the `*.service.home` intermediate: the `pki_int`
   mount, the CSR → root-sign → import chain, `config/cluster`, `config/urls`,
-  and its one role, `registry` (the two docker-registry names only, `no_store`),
+  and its one role, `registry` (`docker-registry.service.home` only, `no_store`),
   which the docker-registry job's `pkiCert` template issues from. `config/acme` is
   kept only to hold ACME **disabled** — the provider's delete is a no-op, so
   removing the resource would leave ACME on in Vault.

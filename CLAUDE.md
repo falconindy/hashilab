@@ -84,7 +84,7 @@ The `firewall` role (Debian hosts) manages an nftables ruleset rendered from `os
 Vault runs four PKI secret engines:
 
 - `pki` — self-signed root CA (`home`, 10-year TTL)
-- `pki_int` — intermediate CA for `*.service.home`; the docker-registry job issues its two registry certs from the `registry` role (its only role; Nomad WI role `docker-registry`, policy `registry-certs`). ACME is disabled (tofu holds `config/acme` at `enabled = false`)
+- `pki_int` — intermediate CA for `*.service.home`; the docker-registry job issues its registry cert from the `registry` role (its only role; Nomad WI role `docker-registry`, policy `registry-certs`). ACME is disabled (tofu holds `config/acme` at `enabled = false`)
 - `pki_int_internal` — intermediate CA for internal client certs (no ACME, no storage)
 - `pki_int_connect` — intermediate CA for the Consul Connect mesh CA. Unlike the others, **Consul** (not tofu) generates the intermediate, has `pki` sign it, and rotates every mesh leaf cert; tofu (`modules/vault/pki_int_connect`) only reserves the mount and grants the Consul servers a keyless AppRole (`consul-connect-ca`, role_id in Vault KV `kv/consul/connect-ca`) scoped by the `consul-connect-ca` policy. Consul's server config points at it via `connect { ca_provider = "vault" }` in `server.hcl`
 

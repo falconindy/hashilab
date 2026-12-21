@@ -93,15 +93,6 @@
   diff: false
   notify: Flag k3s restart
 
-# Point containerd at the same pull-through cache Docker uses. k3s falls back to
-# the upstream registry itself if the mirror endpoint is unreachable.
-- name: Update k3s registry mirror config
-  ansible.builtin.template:
-    src: os/etc/rancher/k3s/registries.yaml.j2
-    dest: /etc/rancher/k3s/registries.yaml
-    mode: "0644"
-  notify: Flag k3s restart
-
 - name: Install k3s systemd unit
   ansible.builtin.template:
     src: os/etc/systemd/system/k3s.service.j2

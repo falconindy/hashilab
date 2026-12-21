@@ -9,18 +9,6 @@
   notify:
     - Flag nomad restart
 
-# Point the Docker daemon at our registry running in pull-through-cache mode so
-# docker.io image pulls are cached locally. registry-mirrors is a reload-safe
-# daemon option, so the handler reloads (SIGHUP) rather than restarting Docker —
-# no running containers are disrupted.
-- name: Configure Docker registry mirror (Docker Hub pull-through cache)
-  ansible.builtin.copy:
-    src: os/etc/docker/daemon.json
-    dest: /etc/docker/daemon.json
-    mode: "0644"
-  notify:
-    - Reload docker
-
 - name: Perform hardware discovery
   ansible.builtin.include_tasks: discovery.yml
 

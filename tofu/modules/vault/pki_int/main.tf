@@ -66,7 +66,7 @@ resource "vault_pki_secret_backend_config_urls" "this" {
 }
 
 # ── Registry role ────────────────────────────────────────────────────────────
-# The docker-registry job (both its groups) terminates its own TLS on a static
+# The docker-registry job terminates its own TLS on a static
 # port, bypassing Traefik, and issues its cert via pkiCert (Nomad WI role
 # `docker-registry`). Exact names only: this role can't sign anything else.
 # no_store because every alloc start and every renewal mints a fresh cert;
@@ -78,7 +78,6 @@ resource "vault_pki_secret_backend_role" "registry" {
 
   allowed_domains = [
     "docker-registry.service.home",
-    "docker-registry-cache.service.home",
   ]
   allow_bare_domains          = true
   allow_subdomains            = false
