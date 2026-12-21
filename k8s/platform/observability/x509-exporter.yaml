@@ -1,5 +1,5 @@
-# x509-exporter: watches the CA certificate of each Vault PKI mount (`pki`, `pki_int`,
-# `pki_int_internal`, `pki_int_connect`) and exports how long each has left
+# x509-exporter: watches the CA certificate of each Vault PKI mount (`pki`, `pki_int_internal`,
+# `pki_int_connect`) and exports how long each has left
 # (`x509_cert_not_after`), which the dashboard's Infrastructure tab and the
 # X509WatchedCertExpiringSoon alert read. One instance covers the whole cluster, since the
 # certificates come from Vault and not from any host.
@@ -50,27 +50,6 @@ spec:
   destination:
     create: true
     name: x509-ca-pki
-    transformation:
-      excludeRaw: true
-      excludes: [".*"]
-      templates:
-        pem:
-          text: '{{ get .Secrets "certificate" }}'
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultDynamicSecret
-metadata:
-  name: x509-ca-pki-int
-  namespace: observability
-spec:
-  vaultAuthRef: x509-exporter
-  mount: pki_int
-  path: cert/ca
-  requestHTTPMethod: GET
-  refreshAfter: 6h
-  destination:
-    create: true
-    name: x509-ca-pki-int
     transformation:
       excludeRaw: true
       excludes: [".*"]
@@ -176,9 +155,6 @@ spec:
               - secret:
                   name: x509-ca-pki
                   items: [{ key: pem, path: pki.pem }]
-              - secret:
-                  name: x509-ca-pki-int
-                  items: [{ key: pem, path: pki_int.pem }]
               - secret:
                   name: x509-ca-pki-int-internal
                   items: [{ key: pem, path: pki_int_internal.pem }]

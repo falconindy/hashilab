@@ -289,7 +289,6 @@ const CERT_TYPES = [
 // and watched by x509-exporter under /certs/trust.
 const PKI_MOUNTS = [
   { key: "pki", label: "pki", filepath: "/certs/trust/pki.pem" },
-  { key: "pki_int", label: "pki_int", filepath: "/certs/trust/pki_int.pem" },
   {
     key: "pki_int_internal",
     label: "pki_int_internal",
