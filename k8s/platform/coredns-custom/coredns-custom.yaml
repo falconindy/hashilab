@@ -35,6 +35,35 @@ data:
             rcode NXDOMAIN
         }
     }
+  # Vault goes straight to its servers, not through Traefik: it is what k3s's own secrets come
+  # from, so its name must work with the ingress down. More specific than i.falconindy.com, so
+  # it wins. Keep in step with the Corefile of roles/coredns (the node resolvers).
+  vault-i-falconindy.server: |
+    vault.i.falconindy.com:53 {
+        errors
+        hosts {
+            10.0.100.100 vault.i.falconindy.com
+            10.0.100.101 vault.i.falconindy.com
+            10.0.100.102 vault.i.falconindy.com
+        }
+    }
+  # The machines, by name, never with TLS. Keep in step with the node resolvers' Corefile.
+  m-falconindy.server: |
+    m.falconindy.com:53 {
+        errors
+        file /etc/coredns/custom/m.falconindy.com.db
+    }
+  # The zone file for it. Bump the serial with a change: the `file` plugin reloads on it.
+  m.falconindy.com.db: |
+    $ORIGIN m.falconindy.com.
+    $TTL 60
+    @ IN SOA nomad0.m.falconindy.com. hostmaster.m.falconindy.com. 1 3600 600 86400 60
+    @ IN NS nomad0.m.falconindy.com.
+    bastion IN A 10.0.1.99
+    nasty IN A 10.0.100.50
+    nomad0 IN A 10.0.100.100
+    nomad1 IN A 10.0.100.101
+    nomad2 IN A 10.0.100.102
   home.server: |
     home:53 consul:53 {
         errors

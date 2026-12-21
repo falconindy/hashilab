@@ -1,7 +1,11 @@
 # {{ ansible_managed }}
 #
-# The LAN resolver on this node (roles/coredns). Three zones, no Consul template:
-#   i.falconindy.com  answered here, statically (every one-label name, and the apex)
+# The LAN resolver on this node (roles/coredns). Four zones, no Consul template:
+#   i.falconindy.com  answered here, statically (every one-label name, and the apex), except the
+#                     names below that must work with k3s down: they go straight to their hosts
+#   vault.i...        the three Vault servers (a more specific zone than i.falconindy.com, so it
+#                     wins). Not through Traefik: Vault is what k3s's secrets come from.
+#   m.falconindy.com  the machines, by name, never with TLS: <host>.m.falconindy.com
 #   home, consul      Consul DNS (the agents on the nodes): the infrastructure names (vault, the
 #                     nodes, the registry). No app name lives under service.home any more.
 #   everything else   AdGuard on k3s, or a public resolver when AdGuard does not answer
@@ -61,6 +65,33 @@ i.falconindy.com:{{ coredns_port }} {
     template IN ANY i.falconindy.com {
         rcode NXDOMAIN
     }
+
+    header {
+        response set ra
+    }
+}
+
+# Vault, straight to its servers (any one answers: a standby forwards to the active node).
+vault.i.falconindy.com:{{ coredns_port }} {
+    import common
+
+    hosts {
+{% for host in groups['vault_servers'] %}
+        {{ hostvars[host]['ansible_host'] }} vault.i.falconindy.com
+{% endfor %}
+    }
+
+    header {
+        response set ra
+    }
+}
+
+# The machines, from a zone file (a real zone, so a name that is not there is NXDOMAIN, which a
+# resolver search list needs; the `hosts` plugin answers SERVFAIL instead).
+m.falconindy.com:{{ coredns_port }} {
+    import common
+
+    file /etc/coredns/m.falconindy.com.zone
 
     header {
         response set ra

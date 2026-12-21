@@ -59,6 +59,14 @@
     group: root
     mode: "0644"
 
+- name: Install the machines zone
+  ansible.builtin.template:
+    src: os/etc/coredns/m.falconindy.com.zone.j2
+    dest: /etc/coredns/m.falconindy.com.zone
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Install the coredns unit
   ansible.builtin.template:
     src: os/etc/systemd/system/coredns.service.j2
@@ -92,7 +100,7 @@
     timeout: 30
   ignore_errors: "{{ ansible_check_mode }}"
 
-- name: Route home, consul and i.falconindy.com to this node's resolver
+- name: Route home, consul, i.falconindy.com and m.falconindy.com to this node's resolver
   ansible.builtin.copy:
     dest: /etc/systemd/resolved.conf.d/zz-lan-resolver.conf
     owner: root
@@ -103,5 +111,5 @@
       [Resolve]
       DNS=
       DNS=127.0.0.1
-      Domains=~i.falconindy.com
+      Domains=~i.falconindy.com ~m.falconindy.com
   notify: Restart systemd-resolved (coredns)

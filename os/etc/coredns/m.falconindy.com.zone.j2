@@ -1,0 +1,15 @@
+; {{ ansible_managed }}
+;
+; The machines, by name (roles/coredns): <host>.m.falconindy.com, from the inventory. They are
+; reached by SSH and the like, never with TLS. The serial is a hash of the records, so a change to
+; them reloads the zone and nothing else does.
+$ORIGIN m.falconindy.com.
+$TTL 60
+{% set records %}
+{% for host in groups['all'] | sort %}
+{{ host.split('.')[0] }} IN A {{ hostvars[host]['ansible_host'] }}
+{% endfor %}
+{% endset %}
+@ IN SOA {{ groups['all'] | sort | first | split('.') | first }}.m.falconindy.com. hostmaster.m.falconindy.com. {{ (records | hash('md5'))[:7] | int(base=16) }} 3600 600 86400 60
+@ IN NS {{ groups['all'] | sort | first | split('.') | first }}.m.falconindy.com.
+{{ records }}
