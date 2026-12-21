@@ -1,0 +1,22 @@
+---
+# Vault's certificate from Let's Encrypt (the reasoning is in defaults/main.yml): ONE host, the
+# issuer, obtains and renews it and pushes it to every Vault server over SSH.
+#
+# The order matters on a first run: the issuer makes its push key, the servers learn it and get the
+# receiving script, and only then does the issuer push.
+#
+# This role does not switch Vault's listener to the certificate. Vault keeps serving the one
+# vault-agent renders (os/etc/vault.d/vault.hcl.j2) until the listener is pointed at
+# /etc/vault.d/acme/tls.{crt,key}: a separate step, once the certificate is seen to be good.
+
+- name: Obtain and renew the certificate (the issuer)
+  ansible.builtin.include_tasks: issuer.yml
+  when: "'vault_acme_issuer' in group_names"
+
+- name: Receive the certificate (each Vault server)
+  ansible.builtin.include_tasks: receiver.yml
+  when: "'vault_servers' in group_names"
+
+- name: Push the certificate to the servers (the issuer)
+  ansible.builtin.include_tasks: push.yml
+  when: "'vault_acme_issuer' in group_names"

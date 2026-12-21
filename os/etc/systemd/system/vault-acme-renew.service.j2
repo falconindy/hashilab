@@ -1,0 +1,16 @@
+[Unit]
+Description=Renew Vault's Let's Encrypt certificate and push it to the Vault servers
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists={{ vault_acme_issuer_state_dir }}/certificates/{{ vault_acme_domain }}.crt
+
+[Service]
+Type=oneshot
+EnvironmentFile={{ vault_acme_cloudflare_env_file }}
+# lego renews only when fewer than the configured days are left; the push after it runs every time,
+# and a server that already has the certificate ignores it.
+ExecStart=/usr/local/bin/lego --accept-tos --email={{ vault_acme_email }} --server={{ vault_acme_server }} --path={{ vault_acme_issuer_state_dir }} --key-type=ec256 --dns=cloudflare --dns.resolvers={{ vault_acme_resolvers | join(',') }} --domains={{ vault_acme_domain }} renew --days={{ vault_acme_renew_days }}
+ExecStartPost=/usr/local/bin/vault-acme-push
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes

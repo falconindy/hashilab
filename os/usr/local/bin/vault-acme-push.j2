@@ -1,0 +1,33 @@
+#!/bin/sh
+# {{ ansible_managed }}
+#
+# On the issuer (roles/vault_acme): push the current certificate to every Vault server. The
+# server's vault-acme-receive installs it only when it differs from what it has and reloads Vault
+# then, so running this every day, after each renewal attempt, costs nothing when nothing changed.
+# It also brings a new or repaired server up to date within a day. One unreachable server does not
+# stop the others; the exit status says whether any failed.
+set -u
+
+crt="{{ vault_acme_issuer_state_dir }}/certificates/{{ vault_acme_domain }}.crt"
+key="{{ vault_acme_issuer_state_dir }}/certificates/{{ vault_acme_domain }}.key"
+[ -s "$crt" ] && [ -s "$key" ] || { echo "no certificate to push yet" >&2; exit 1; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+install -m 0600 "$crt" "$tmp/tls.crt"
+install -m 0600 "$key" "$tmp/tls.key"
+
+failed=0
+for host in{% for host in groups['vault_servers'] %} {{ hostvars[host]['ansible_host'] }}{% endfor %}; do
+
+  printf '%s: ' "$host"
+  if tar -C "$tmp" -cf - tls.crt tls.key | ssh -i {{ vault_acme_push_key }} -o IdentitiesOnly=yes \
+      -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new \
+      -o UserKnownHostsFile={{ vault_acme_push_known_hosts }} "root@$host"; then
+    :
+  else
+    echo "push failed" >&2
+    failed=1
+  fi
+done
+exit "$failed"

@@ -1,0 +1,40 @@
+---
+# A Vault server: the receiving end of the issuer's push. Nothing runs here on a schedule.
+
+- name: Create the directory Vault reads its certificate from
+  ansible.builtin.file:
+    path: "{{ vault_acme_install_dir }}"
+    state: directory
+    owner: root
+    group: vault
+    mode: "0750"
+
+- name: Install the receiving script
+  ansible.builtin.template:
+    src: os/usr/local/bin/vault-acme-receive.j2
+    dest: /usr/local/bin/vault-acme-receive
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Find the issuer's push key
+  ansible.builtin.set_fact:
+    vault_acme_issuer_host: "{{ groups['vault_acme_issuer'] | first }}"
+
+- name: Refuse to go on without the issuer's key
+  ansible.builtin.assert:
+    that: hostvars[vault_acme_issuer_host].vault_acme_push_pubkey is defined
+    fail_msg: "the issuer ({{ vault_acme_issuer_host }}) has not run yet in this play: include it, not just the Vault servers"
+
+# The key can run ONE command, only from the issuer's address, and nothing else (`restrict` turns
+# off a shell, forwarding and the rest). root, because the command writes into /etc/vault.d and
+# reloads Vault.
+- name: Authorize the issuer's push key for the receiving script only
+  ansible.builtin.lineinfile:
+    path: /root/.ssh/authorized_keys
+    regexp: 'command="/usr/local/bin/vault-acme-receive"'
+    line: >-
+      restrict,from="{{ hostvars[vault_acme_issuer_host].ansible_host }}",command="/usr/local/bin/vault-acme-receive"
+      {{ hostvars[vault_acme_issuer_host].vault_acme_push_pubkey }}
+    create: true
+    mode: "0600"

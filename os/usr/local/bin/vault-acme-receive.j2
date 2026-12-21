@@ -1,0 +1,37 @@
+#!/bin/sh
+# {{ ansible_managed }}
+#
+# On each Vault server (roles/vault_acme): the forced command of the issuer's push key. Reads a tar
+# of tls.crt and tls.key on stdin, and if they are a matching pair that differs from what is
+# installed, installs them for Vault and reloads it. Nothing else can be run with that key.
+set -eu
+
+dir={{ vault_acme_install_dir }}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tar -C "$tmp" --no-same-owner --no-same-permissions -xf - tls.crt tls.key
+
+cert_pub=$(openssl x509 -in "$tmp/tls.crt" -noout -pubkey)
+key_pub=$(openssl pkey -in "$tmp/tls.key" -pubout)
+if [ "$cert_pub" != "$key_pub" ]; then
+  echo "the pushed certificate and key do not match, not installing" >&2
+  exit 1
+fi
+
+if cmp -s "$tmp/tls.crt" "$dir/tls.crt" && cmp -s "$tmp/tls.key" "$dir/tls.key"; then
+  echo "up to date"
+  exit 0
+fi
+
+install -o root -g vault -m 0644 "$tmp/tls.crt" "$dir/tls.crt.new"
+install -o root -g vault -m 0640 "$tmp/tls.key" "$dir/tls.key.new"
+mv "$dir/tls.crt.new" "$dir/tls.crt"
+mv "$dir/tls.key.new" "$dir/tls.key"
+
+# SIGHUP: Vault reloads the listener's certificate, no restart and no unseal. Harmless while the
+# listener still names the vault-agent files.
+if systemctl is-active --quiet vault.service; then
+  systemctl reload vault.service
+fi
+echo "installed $(openssl x509 -in "$dir/tls.crt" -noout -subject -enddate | tr '\n' ' ')"

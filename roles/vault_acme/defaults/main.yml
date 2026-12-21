@@ -1,0 +1,61 @@
+---
+# Vault's TLS certificate from Let's Encrypt, so Vault needs no PKI of its own. The name is one
+# the nodes' CoreDNS answers with the Vault servers (os/etc/coredns/Corefile.j2), not the ingress.
+#
+# ONE host obtains it (the `vault_acme_issuer` inventory group: the bastion, which is not a Vault
+# server) and PUSHES it to every Vault server over SSH, reloading Vault there. So the number of
+# servers never changes how many certificates Let's Encrypt is asked for (a limit of 5 per week for
+# the same names), only the issuer holds the Cloudflare token, and the servers run nothing of their
+# own: no timer, no ACME account, no share to read from.
+
+vault_acme_domain: vault.i.falconindy.com
+
+# lego, from the upstream release, pinned like CoreDNS (roles/coredns): Debian's `lego` package
+# lists the Cloudflare provider in its help but does not register it ("unrecognized DNS provider").
+# Stay on the 4.x line, whose flags the units and tasks use. The sha256s are the release's own
+# (lego_<version>_checksums.txt), per architecture: the issuer is the bastion, an aarch64 host.
+vault_acme_lego_version: "4.35.2"
+vault_acme_lego_arch_map:
+  x86_64:
+    name: amd64
+    sha256: ee5be4bf457de8e3efa86a51651c75c87f0ee0e4e9f3ae14f6034d68365770f3
+  aarch64:
+    name: arm64
+    sha256: e1f153179098d27ce044aaaa168c0e323d50ae71b0f1a147aa8ae49ac6b14d89
+
+# Required: the address Let's Encrypt registers the account under (expiry notices). Set it in the
+# inventory (group_vars/all.yml); it is deliberately not in this role.
+vault_acme_email: ""
+
+# Production by default. For a rehearsal that spends no rate limit, run once with
+# `-e vault_acme_server=https://acme-staging-v02.api.letsencrypt.org/directory` (the cert it
+# issues is not trusted by anything).
+vault_acme_server: https://acme-v02.api.letsencrypt.org/directory
+
+# The Cloudflare API token for the DNS-01 challenge: Zone:DNS:Edit and Zone:Zone:Read on
+# falconindy.com, and nothing else. It lives in Vault KV for Ansible to read at deploy time, and as
+# a root-only file on the issuer afterwards, so renewal never needs Vault (which is what is being
+# renewed). Create it once:
+#   printf %s "$TOKEN" | vault kv put kv/vault/acme-cloudflare token=-
+vault_acme_cloudflare_kv_path: vault/acme-cloudflare
+
+# lego checks that the challenge record is visible before asking Let's Encrypt, and asks the
+# resolvers listed here, not the host's own: the nodes answer i.falconindy.com themselves, with
+# NXDOMAIN for a name below it.
+vault_acme_resolvers: ["1.1.1.1:53", "8.8.8.8:53"]
+
+# Renew when fewer than this many days are left. The timer runs daily.
+vault_acme_renew_days: 30
+
+# On the issuer: lego's state (the account key and the certificate's key), and the token file.
+vault_acme_issuer_state_dir: /var/lib/lego
+vault_acme_cloudflare_env_file: /etc/lego/cloudflare.env
+
+# The key the issuer pushes with. It is authorized on the Vault servers for ONE forced command
+# (vault-acme-receive) and only from the issuer's address, so it cannot open a shell.
+vault_acme_push_key: /etc/lego/push_key
+vault_acme_push_known_hosts: /etc/lego/known_hosts
+
+# On each Vault server: where the pushed certificate lands and Vault's listener reads it from (the
+# listener is pointed here separately, in vault.hcl).
+vault_acme_install_dir: /etc/vault.d/acme

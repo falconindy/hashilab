@@ -1,0 +1,147 @@
+---
+# The issuer: lego answers the DNS-01 challenge through Cloudflare, and a daily timer renews and
+# then pushes (push.yml) to the Vault servers.
+
+- name: Refuse to run without an account address
+  ansible.builtin.assert:
+    that: vault_acme_email | length > 0
+    fail_msg: "set vault_acme_email (the Let's Encrypt account address) in the inventory"
+
+- name: Pick the lego release for this architecture
+  ansible.builtin.set_fact:
+    vault_acme_lego_arch: "{{ vault_acme_lego_arch_map[ansible_facts['architecture']] }}"
+
+# The directory carries the architecture, so a binary of another one can never satisfy `creates`.
+- name: Create the lego release directory
+  ansible.builtin.file:
+    path: "/opt/lego/{{ vault_acme_lego_version }}-{{ vault_acme_lego_arch.name }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the lego release
+  ansible.builtin.get_url:
+    url: "https://github.com/go-acme/lego/releases/download/v{{ vault_acme_lego_version }}/lego_v{{ vault_acme_lego_version }}_linux_{{ vault_acme_lego_arch.name }}.tar.gz"
+    dest: "/opt/lego/lego_{{ vault_acme_lego_version }}_linux_{{ vault_acme_lego_arch.name }}.tar.gz"
+    checksum: "sha256:{{ vault_acme_lego_arch.sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  # In check mode the directory above was never created.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Unpack the lego binary
+  ansible.builtin.unarchive:
+    src: "/opt/lego/lego_{{ vault_acme_lego_version }}_linux_{{ vault_acme_lego_arch.name }}.tar.gz"
+    dest: "/opt/lego/{{ vault_acme_lego_version }}-{{ vault_acme_lego_arch.name }}"
+    remote_src: true
+    creates: "/opt/lego/{{ vault_acme_lego_version }}-{{ vault_acme_lego_arch.name }}/lego"
+    owner: root
+    group: root
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# A symlink, so the units never change with a version and the old binary stays for a rollback.
+- name: Point /usr/local/bin/lego at this version
+  ansible.builtin.file:
+    src: "/opt/lego/{{ vault_acme_lego_version }}-{{ vault_acme_lego_arch.name }}/lego"
+    dest: /usr/local/bin/lego
+    state: link
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# Controller-side lookup (the "Deploy All" play is become: true, which scrubs VAULT_TOKEN from a
+# delegated task; a lookup runs in the ansible-playbook process, where the login token is).
+- name: Read the Cloudflare token from Vault
+  ansible.builtin.set_fact:
+    vault_acme_cloudflare_token: >-
+      {{ lookup('community.hashi_vault.vault_kv2_get', vault_acme_cloudflare_kv_path,
+                engine_mount_point='kv', url=vault_addr).secret.token }}
+  no_log: true
+
+# lego's own state: the account key and the certificate's private key. Root only.
+- name: Create the private directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ vault_acme_issuer_state_dir }}"
+    - "{{ vault_acme_cloudflare_env_file | dirname }}"
+
+- name: Write the Cloudflare token where only root can read it
+  ansible.builtin.copy:
+    dest: "{{ vault_acme_cloudflare_env_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      CLOUDFLARE_DNS_API_TOKEN={{ vault_acme_cloudflare_token }}
+  no_log: true
+
+# The key the issuer pushes with. No passphrase: it is only usable from this host, for one forced
+# command on the servers (receiver.yml).
+- name: Create the push key
+  ansible.builtin.command:
+    cmd: ssh-keygen -q -t ed25519 -N "" -C vault-acme-push -f {{ vault_acme_push_key }}
+    creates: "{{ vault_acme_push_key }}"
+
+- name: Read the push key's public half
+  ansible.builtin.slurp:
+    src: "{{ vault_acme_push_key }}.pub"
+  register: vault_acme_push_pub
+
+- name: Remember it for the servers
+  ansible.builtin.set_fact:
+    vault_acme_push_pubkey: "{{ vault_acme_push_pub.content | b64decode | trim }}"
+
+- name: Install the push script
+  ansible.builtin.template:
+    src: os/usr/local/bin/vault-acme-push.j2
+    dest: /usr/local/bin/vault-acme-push
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the renewal unit and timer
+  ansible.builtin.template:
+    src: "os/etc/systemd/system/{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - vault-acme-renew.service
+    - vault-acme-renew.timer
+  notify: Reload systemd (vault_acme)
+
+- name: Pick up the units
+  ansible.builtin.meta: flush_handlers
+
+# First issue. A host that already has a certificate skips this, and the timer's `renew` handles it
+# from then on.
+- name: Obtain the certificate
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/lego
+      - --accept-tos
+      - --email={{ vault_acme_email }}
+      - --server={{ vault_acme_server }}
+      - --path={{ vault_acme_issuer_state_dir }}
+      - --key-type=ec256
+      - --dns=cloudflare
+      - --dns.resolvers={{ vault_acme_resolvers | join(',') }}
+      - --domains={{ vault_acme_domain }}
+      - run
+    creates: "{{ vault_acme_issuer_state_dir }}/certificates/{{ vault_acme_domain }}.crt"
+  environment:
+    CLOUDFLARE_DNS_API_TOKEN: "{{ vault_acme_cloudflare_token }}"
+  # No no_log: it would hide lego's error, and the token is only in the environment, which Ansible
+  # does not print.
+
+- name: Enable the renewal timer
+  ansible.builtin.systemd_service:
+    name: vault-acme-renew.timer
+    enabled: true
+    state: started

@@ -37,6 +37,12 @@
       tags: ["k3s"]
       when: "'k3s_servers' in group_names"
 
+    # Vault's certificate from Let's Encrypt: the issuer (the bastion) obtains and renews it, and
+    # each Vault server installs it. It does not switch the listener to it.
+    - role: vault_acme
+      tags: ["vault_acme"]
+      when: "'vault_acme_issuer' in group_names or 'vault_servers' in group_names"
+
     - role: vault_agent
       tags: ["vault_agent"]
 
