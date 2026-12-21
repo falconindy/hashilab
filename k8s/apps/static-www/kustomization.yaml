@@ -1,0 +1,16 @@
+# nginx's config is generated, so its name carries a hash of its content: a change to
+# default.conf renames the ConfigMap, the Deployment's volume follows, and the pod rolls. A
+# ConfigMap that keeps its name is only re-read by nginx when the pod restarts, and nothing
+# restarts it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - workload.yaml
+  - rbac.yaml
+  - policy.yaml
+  - route.yaml
+configMapGenerator:
+  - name: nginx-conf
+    namespace: static-www
+    files:
+      - default.conf
