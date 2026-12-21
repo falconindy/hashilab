@@ -51,7 +51,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: ghcr.io/immich-app/immich-server:v4.0.0
+          image: ghcr.io/immich-app/immich-server:v4.0.1
           ports:
             - name: http
               containerPort: 2283
@@ -109,7 +109,7 @@ spec:
             # pod to one node. It survives container restarts, not a reschedule.
             - { name: server-cache, mountPath: /cache }
         - name: machine-learning
-          image: ghcr.io/immich-app/immich-machine-learning:v4.0.0-openvino
+          image: ghcr.io/immich-app/immich-machine-learning:v4.0.1-openvino
           ports:
             - { name: ml, containerPort: 3003 }
           securityContext:
