@@ -71,12 +71,12 @@ The Vault Consul secrets engine:
 The Consul ACL layer (Consul provider — needs a Consul **management** token):
 
 - `modules/consul/acl` — the baseline ACL identities, and it **owns the baseline
-  policies** they carry (`policies/*.hcl` — `anonymous` plus the five daemon
+  policies** they carry (`policies/*.hcl` — `anonymous` plus the three daemon
   policies — since nothing outside this module consumes them). Attaches the
   `anonymous` policy to Consul's built-in anonymous token (what an unauthenticated
   request gets under `default_policy = "deny"` — keeps DNS, the dashboard, and
-  Prometheus SD working with no token), and mints the four **non-expiring daemon
-  tokens** (`consul-agent`, `consul-config-services`, `nomad-agent`,
+  Prometheus SD working with no token), and mints the three **non-expiring daemon
+  tokens** (`consul-agent`, `consul-config-services`,
   `vault-registration` — the `daemon_token_policy_files` default), stashing each
   in **Vault KV** (`kv/consul/tokens/<name>`) for the Ansible roles to template
   into config.
@@ -279,7 +279,7 @@ tofu import 'module.vault_consul.vault_consul_secret_backend_role.mgmt'   consul
 
 # ── Consul ACL base (consul_acl) ──
 # The module owns its baseline policies — import ID is the policy *ID* (UUID):
-for p in anonymous consul-agent consul-config-services nomad-agent vault-registration; do
+for p in anonymous consul-agent consul-config-services vault-registration; do
   tofu import "module.consul_acl.consul_acl_policy.owned[\"$p.hcl\"]" \
     "$(consul acl policy read -name "$p" -format json | jq -r .ID)"
 done
@@ -290,7 +290,6 @@ tofu import 'module.consul_acl.consul_acl_token_policy_attachment.anonymous' \
 # sources and KV writes reconcile on the next apply:
 #   tofu import 'module.consul_acl.consul_acl_token.daemon["consul-agent"]'           <accessor-id>
 #   tofu import 'module.consul_acl.consul_acl_token.daemon["consul-config-services"]' <accessor-id>
-#   tofu import 'module.consul_acl.consul_acl_token.daemon["nomad-agent"]'            <accessor-id>
 #   tofu import 'module.consul_acl.consul_acl_token.daemon["vault-registration"]'     <accessor-id>
 
 # ── Consul mesh config entries (consul_mesh) ──
@@ -362,9 +361,9 @@ What each module manages. Resources marked _bootstrap_ only exist when
 
 ### modules/consul/acl
 
-- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`anonymous` + the five daemon policies)
+- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`anonymous` + the three daemon policies)
 - `consul_acl_token_policy_attachment` — the `anonymous` policy on the built-in anonymous token
-- `consul_acl_token.daemon` — the four non-expiring daemon tokens (`for_each`)
+- `consul_acl_token.daemon` — the three non-expiring daemon tokens (`for_each`)
 - `consul_acl_token_secret_id.daemon` (data) — reads each daemon token's SecretID
 - `vault_kv_secret_v2.daemon` — each token stashed at `kv/consul/tokens/<name>` (`for_each`)
 

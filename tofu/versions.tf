@@ -6,15 +6,9 @@ terraform {
       source  = "hashicorp/vault"
       version = ">= 5.7"
     }
-    # Used only by modules/vault/nomad, to own the dedicated Nomad management
-    # token the secrets engine is configured with.
-    nomad = {
-      source  = "hashicorp/nomad"
-      version = ">= 2.4"
-    }
-    # Drives the Consul ACL layer: policies, the anonymous-token attachment, the
-    # daemon tokens, and the nomad-workloads auth method + binding rules. Also
-    # owns the dedicated management token the Vault Consul secrets engine uses.
+    # Drives the Consul ACL layer: policies, the anonymous-token attachment and the
+    # daemon tokens. Also owns the dedicated management token the Vault Consul
+    # secrets engine uses.
     consul = {
       source  = "hashicorp/consul"
       version = ">= 2.20"
@@ -25,8 +19,7 @@ terraform {
   # state file contains secrets — treat it as one. The Consul *management* token
   # the Consul secrets engine uses (module.vault_consul), and the non-expiring
   # Consul daemon tokens (module.consul_acl, also mirrored into Vault KV) all
-  # land in state. The Nomad management token's secret_id is fetched ephemerally
-  # and never persisted. Use a secure backend and/or OpenTofu state encryption:
+  # land in state. Use a secure backend and/or OpenTofu state encryption:
   #
   #   encryption {
   #     key_provider "pbkdf2" "k" { passphrase = "..." }   # or a KMS/Vault provider

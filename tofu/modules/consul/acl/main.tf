@@ -37,7 +37,6 @@ resource "consul_acl_token" "daemon" {
   for_each = { for f in [
     "consul-agent.hcl",
     "consul-config-services.hcl",
-    "nomad-agent.hcl",
     "vault-registration.hcl",
   ] : trimsuffix(f, ".hcl") => f }
 

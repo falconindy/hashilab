@@ -8,22 +8,10 @@
 # No credentials are hardcoded here on purpose.
 provider "vault" {}
 
-# The Nomad provider reads NOMAD_ADDR and NOMAD_TOKEN from the environment. Nothing is
-# configured with it any more: it stays only so the apply that destroys what Nomad owned (the
-# OIDC auth method, the ACL policies, the Vault engine's management token) can reach the API,
-# which needs a Nomad *management* token:
-#
-#   export NOMAD_ADDR=https://nomad.service.home:4646
-#   export NOMAD_TOKEN=<a Nomad management token>
-#
-# It goes, with its entry in versions.tf, once that apply is done.
-provider "nomad" {}
-
 # The Consul provider reads CONSUL_HTTP_ADDR, CONSUL_HTTP_TOKEN and CONSUL_CACERT
 # from the environment. It drives the Consul ACL layer (policies, the anonymous-
-# token attachment, the daemon tokens, the nomad-workloads auth method + binding
-# rules) and mints the dedicated management token the Vault Consul secrets engine
-# uses. Creating tokens / auth-methods / binding-rules is ACL administration, so
+# token attachment and the daemon tokens) and mints the dedicated management token
+# the Vault Consul secrets engine uses. Creating tokens / auth-methods / binding-rules is ACL administration, so
 # CONSUL_HTTP_TOKEN must be a *management* token (bin/supercow, or the
 # bootstrap token during initial bring-up):
 #
