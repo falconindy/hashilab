@@ -9,3 +9,5 @@ firewall_job_ports:
   - { port: 19810, proto: udp, comment: "omada olt" }
   - { port: 27001, proto: udp, comment: "omada app discovery" }
   - { port: 29810, proto: udp, comment: "omada discovery" }
+  # node_exporter (roles/node_exporter), scraped by Prometheus on k3s
+  - { port: 9100, proto: tcp, comment: "node exporter" }

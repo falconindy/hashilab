@@ -1,0 +1,71 @@
+# node_exporter on every k3s node: CPU, memory, disk, network and the host's textfile
+# collector (the smartmon_* and k3s snapshot-copy metrics that host timers write). It replaces the
+# Nomad `node-exporter` system job. The bastion and the NAS are not k3s nodes: the bastion runs the
+# Debian package (roles/node_exporter), the NAS its own exporter, and both are static targets in
+# prometheus.yaml (job `node-exporter-external`, relabelled to job="node-exporter").
+#
+# It has to see the host, so the pod is host-network and host-PID with the host's root mounted
+# read-only at /host (the `observability` namespace is exempt from Pod Security for this, like the
+# log shipper's hostPath). Port 9100 is on the node address: the host firewall admits only the
+# scrapers (os/etc/nftables.conf.j2). The *.prom files are read from /var/lib/node_exporter/textfile_collector
+# (the `base` role creates it); writers rename a finished file into place.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter
+  namespace: observability
+spec:
+  selector:
+    matchLabels: { app: node-exporter }
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 1 }
+  template:
+    metadata:
+      labels: { app: node-exporter }
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      hostPID: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # Every node, tainted or not: a node that drops out of monitoring is the one to look at.
+      tolerations:
+        - { operator: Exists }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: node-exporter
+          image: prom/node-exporter:v1.13.1
+          args:
+            - --web.listen-address=:9100
+            - --path.rootfs=/host
+            - --collector.textfile.directory=/host/var/lib/node_exporter/textfile_collector
+            - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+)($|/)
+          ports:
+            - { name: metrics, containerPort: 9100, hostPort: 9100 }
+          readinessProbe:
+            httpGet: { path: /, port: metrics }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: metrics }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: rootfs
+              mountPath: /host
+              readOnly: true
+              # So filesystems mounted on the host after the pod started (the NFS share) show up.
+              mountPropagation: HostToContainer
+      volumes:
+        - name: rootfs
+          hostPath: { path: / }

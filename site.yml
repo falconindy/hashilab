@@ -45,6 +45,11 @@
       tags: ["tofu_state"]
       when: "'tofu_state' in group_names"
 
+    # node_exporter as a Debian package, on the hosts that are not k3s nodes (the bastion).
+    - role: node_exporter
+      tags: ["node_exporter"]
+      when: "'node_exporter' in group_names"
+
     # The LAN resolver on each node (Phase 8), on the dc1 nodes: `coredns_host_enabled` is set in
     # inventory/group_vars/dc1.yml.
     - role: coredns

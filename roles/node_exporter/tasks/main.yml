@@ -1,0 +1,28 @@
+---
+# node_exporter on a host that is not a k3s node (the bastion): the Debian package, as a plain
+# service. The k3s nodes run it as a DaemonSet instead (k8s/platform/observability/node-exporter.yaml);
+# Prometheus scrapes this one by its address (job `node-exporter-external`).
+- name: Install node_exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+
+# Same textfile directory the DaemonSet reads (the `base` role creates it), so a timer on this
+# host can publish a metric the same way. Listens on 9100, which the firewall admits
+# (firewall_job_ports in inventory/group_vars/dc2.yml).
+- name: Configure node_exporter
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/node_exporter).
+      ARGS="--web.listen-address=:9100 --collector.textfile.directory=/var/lib/node_exporter/textfile_collector"
+  notify: Restart node_exporter
+
+- name: Enable and start node_exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter.service
+    enabled: true
+    state: started

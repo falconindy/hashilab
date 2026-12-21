@@ -13,7 +13,7 @@
     name: editor
     path: /usr/bin/vim.basic
 
-# node-exporter (jobs/node-exporter.hcl) reads *.prom files from here, so a timer or
+# node_exporter (the k3s DaemonSet, or roles/node_exporter on the bastion) reads *.prom files from here, so a timer or
 # script on the host can publish a metric without running a server of its own, e.g.
 # k3s-snapshot-copy's freshness. Writers must rename a finished file into place.
 - name: Create the node-exporter textfile collector directory
