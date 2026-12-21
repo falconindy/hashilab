@@ -7,8 +7,8 @@
 # plugins and Tailscale manage their own tables, so never `flush ruleset` here.
 # Declare-then-delete makes the reload atomic and idempotent.
 #
-# Scope: INPUT only (the host's own sockets). Bridge-mode job ports (traefik,
-# coredns, Envoy sidecars, ...) are DNAT'd to containers and traverse the
+# Scope: INPUT only (the host's own sockets). Bridge-mode job ports (Envoy
+# sidecars, ...) are DNAT'd to containers and traverse the
 # forward hook, which is untouched.
 #
 # Mode: {{ 'ENFORCE (policy drop)' if enforce else 'AUDIT (policy accept, unmatched traffic logged as nft-would-drop)' }}
@@ -72,8 +72,7 @@ table inet homelab {
     udp dport 5353 ip6 daddr ff02::fb counter accept comment "mdns"
     tcp dport 22 ip saddr @trusted_v4 counter accept comment "ssh"
     # systemd-resolved's DNSStubListenerExtra=172.17.0.1, the DNS server jobs
-    # are pointed at. On dc1 CoreDNS's static port 53 DNATs this away first;
-    # where CoreDNS doesn't run (bastion) resolved answers it here.
+    # are pointed at; resolved answers it here.
     meta l4proto { tcp, udp } th dport 53 ip daddr 172.17.0.1 ip saddr @containers_v4 counter accept comment "resolved stub for containers"
 
     # --- consul (every agent) -----------------------------------------------
