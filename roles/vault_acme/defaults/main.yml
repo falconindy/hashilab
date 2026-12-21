@@ -59,3 +59,7 @@ vault_acme_push_known_hosts: /etc/lego/known_hosts
 # On each Vault server: where the pushed certificate lands and Vault's listener reads it from (the
 # listener is pointed here separately, in vault.hcl).
 vault_acme_install_dir: /etc/vault.d/acme
+
+# The port of the second Vault listener, the one that serves this certificate while the first
+# (8200, the home CA's certificate) still has clients. 8201 is Vault's cluster port.
+vault_acme_listener_port: 8202

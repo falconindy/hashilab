@@ -62,6 +62,16 @@ listener "tcp" {
   }
 }
 
+# HTTPS listener with the Let's Encrypt certificate (roles/vault_acme), for the name
+# vault.i.falconindy.com. A listener serves one certificate, so this runs beside the one above while
+# the clients move over; the old listener goes when the last of them has.
+listener "tcp" {
+  address                  = "{{ ansible_host }}:{{ vault_acme_listener_port }}"
+  tls_disable_client_certs = "true"
+  tls_cert_file            = "{{ vault_acme_install_dir }}/tls.crt"
+  tls_key_file             = "{{ vault_acme_install_dir }}/tls.key"
+}
+
 seal "gcpckms" {
   project     = "stunning-chain-397719"
   region      = "global"

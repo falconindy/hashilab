@@ -113,6 +113,7 @@ table inet homelab {
     # --- vault --------------------------------------------------------------
 {% if 'vault_servers' in group_names %}
     tcp dport 8200 ip saddr @trusted_v4 counter accept comment "vault api"
+    tcp dport {{ vault_acme_listener_port }} ip saddr @trusted_v4 counter accept comment "vault api (Let's Encrypt cert)"
     tcp dport 8201 ip saddr @servers_v4 counter accept comment "vault cluster"
 {% endif %}
 {% if 'k3s_servers' in group_names %}
