@@ -20,3 +20,8 @@ base_local_volume_group:
 # in k8s/platform/observability/prometheus.yaml). The bastion has none.
 base_smart_devices:
   - /dev/sda
+
+# The LAN resolver is CoreDNS on each node (roles/coredns, Phase 8). Both flags must change
+# together and stay set: dropping firewall_dns_forwarder on a later firewall run closes port 53.
+coredns_host_enabled: true
+firewall_dns_forwarder: true
