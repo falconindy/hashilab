@@ -1,0 +1,43 @@
+# Tailscale's auth key, from Vault (k8s/README.md, "Secrets from Vault"): the pod's ServiceAccount
+# logs in to `jwt-k8s` and may read kv/default/tailscale, the path the Nomad job read. With the
+# state directory in place the key is only used if the node has to register again.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tailscale
+  namespace: tailscale
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: default
+  namespace: tailscale
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/default
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-workloads
+    serviceAccount: tailscale
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: tailscale
+  namespace: tailscale
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: default/tailscale
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: tailscale
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        TS_AUTHKEY:
+          text: '{{ get .Secrets "auth_key" }}'

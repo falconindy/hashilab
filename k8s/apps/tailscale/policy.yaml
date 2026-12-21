@@ -1,0 +1,34 @@
+# Network policy for tailscale. Everything not allowed here is denied by the namespace's
+# `lab.home/network-policy: baseline` label (which also carries the DNS rule).
+#
+#   in:  nothing but the kubelet's health probe (a node's own traffic to a pod it runs is always
+#        admitted). Peers connect outward through NAT, or through a relay.
+#   out: as a subnet router and exit node it has to reach (1) the three advertised LANs, on any
+#        port and protocol: the nodes among them are `host` and `remote-node` to Cilium, not
+#        CIDRs, so they are named as entities too; and (2) the public internet on any port and
+#        protocol (the exit node's traffic, the control plane, relays, STUN and direct peers).
+#        Private ranges outside the three LANs stay closed, which keeps the pod away from the
+#        pod and service networks (10.42/16, 10.43/16).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: tailscale
+  namespace: tailscale
+spec:
+  endpointSelector:
+    matchLabels:
+      app: tailscale
+  egress:
+    - toCIDRSet:
+        - cidr: 10.0.1.0/24
+        - cidr: 10.0.20.0/24
+        - cidr: 10.0.100.0/24
+    - toEntities: [host, remote-node]
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10

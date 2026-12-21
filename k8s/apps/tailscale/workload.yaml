@@ -1,0 +1,95 @@
+# Tailscale on Kubernetes: the home subnet router and exit node (Phase 8; the port of
+# jobs/tailscale.hcl). Remote access, so it is reached from outside whenever something is
+# wrong at home. Moving it into the cluster makes it depend on k3s being healthy; the plan
+# first meant a host service (decision 18) and the owner chose a pod on 2026-12-20.
+#
+# USERSPACE, as under Nomad: no TUN device, no capabilities, no host network. The node name
+# (`homelab`), tag, advertised routes and exit node are the Nomad job's, and the identity is the
+# same directory (storage.yaml), so nothing changes in the Tailscale admin console.
+#
+# ONE WRITER. The pod and the Nomad job must never run together: they share one identity. The
+# handoff is stop-then-start: stop the Nomad job, then scale this to 1.
+#
+# ROOT. The state directory is root:root mode 700 on the share, so the pod runs as root with
+# every capability dropped (the namespace is Pod Security `baseline`, as immich's is).
+#
+# DIRECT PATHS. Under Nomad the container shared the host's network, so the router saw the
+# node's own UDP port. A pod's outbound UDP is source-NATed by its node, which can make direct
+# peer connections fall back to a DERP relay: slower, not broken.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tailscale
+  labels:
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tailscale
+  namespace: tailscale
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      app: tailscale
+  template:
+    metadata:
+      labels:
+        app: tailscale
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: tailscale
+          image: tailscale/tailscale:v1.106.6
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - { name: TS_USERSPACE, value: "true" }
+            - { name: TS_STATE_DIR, value: /var/lib/tailscale/tailscaled.state }
+            # Never the Kubernetes Secret state store containerboot picks inside a cluster.
+            - { name: TS_KUBE_SECRET, value: "" }
+            - {
+                name: TS_EXTRA_ARGS,
+                value: "--advertise-exit-node --advertise-tags=tag:homelab",
+              }
+            - { name: TS_HOSTNAME, value: homelab }
+            - {
+                name: TS_ROUTES,
+                value: "10.0.1.0/24,10.0.20.0/24,10.0.100.0/24",
+              }
+            - { name: TS_LOCAL_ADDR_PORT, value: "0.0.0.0:9002" }
+            - { name: TS_ENABLE_HEALTH_CHECK, value: "true" }
+            # No UPnP/NAT-PMP/PCP: the router offers none.
+            - { name: TS_DISABLE_PORTMAPPER, value: "true" }
+          # TS_AUTHKEY, delivered by the Vault Secrets Operator (vault.yaml).
+          envFrom:
+            - secretRef: { name: tailscale }
+          ports:
+            - { name: health, containerPort: 9002 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: state, mountPath: /var/lib/tailscale }
+      volumes:
+        - name: state
+          persistentVolumeClaim: { claimName: tailscale-state }
