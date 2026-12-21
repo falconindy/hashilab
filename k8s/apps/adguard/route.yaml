@@ -1,0 +1,18 @@
+# Route for adguard's web interface on the internal Traefik, at adguard-ui.i.falconindy.com.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: adguard-ui
+  namespace: adguard
+  annotations:
+    lab.home/dashboard: "true"
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`adguard-ui.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: adguard
+          port: 80
+  tls: {}

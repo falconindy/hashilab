@@ -1,11 +1,5 @@
 # adguard as a kustomize unit. Every file here is listed, because Flux applies only what a
 # kustomization lists (bin/k8s-lint fails on one that is missing).
-#
-# There is no route.yaml yet, on purpose: `adguard-ui.i.falconindy.com` is still passed through to
-# the Nomad job by platform/front-door/routes/adguard-ui.yaml, and two IngressRoutes for one host
-# would fight. The cutover commit deletes that file and adds this unit's route (the Service is
-# `adguard`, port 80, with the same `lab.home/dashboard` annotation) and `adguard-ui`'s ingress rule
-# from Traefik is already in policy.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: adguard
@@ -13,3 +7,4 @@ resources:
   - workload.yaml
   - storage.yaml
   - policy.yaml
+  - route.yaml

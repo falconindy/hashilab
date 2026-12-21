@@ -643,6 +643,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-traefik-internal
   patches:
     - target:
         kind: Namespace
