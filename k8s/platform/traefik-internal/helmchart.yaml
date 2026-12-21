@@ -5,7 +5,6 @@
 # Test without changing DNS. Strict SNI leaves no fallback cert, so only names under
 # *.service.home (the certificate from Vault: verify it against the home CA) and
 # *.i.falconindy.com (Let's Encrypt) are answered:
-#   curl --cacert /etc/ssl/certs/home.pem --resolve prometheus.service.home:443:10.0.100.200 https://prometheus.service.home/
 #   curl --resolve grafana.i.falconindy.com:443:10.0.100.200 https://grafana.i.falconindy.com/
 # Or per node, on the NodePort:
 #   curl --resolve grafana.i.falconindy.com:30443:<node ip> https://grafana.i.falconindy.com:30443/

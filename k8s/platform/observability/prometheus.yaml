@@ -30,8 +30,8 @@
 #     datacenter, bastion included): without it Prometheus asks the agent for its datacenter
 #     (/v1/agent/self), which needs `agent:read` and so a token, and the anonymous one is refused.
 #
-# Reached as `https://prometheus.service.home` or `https://prometheus.i.falconindy.com` (the route
-# below); in-cluster as `prometheus.observability.svc:9090`. The route carries a local copy of the
+# Reached as `https://prometheus.i.falconindy.com` (the route below); in-cluster as
+# `prometheus.observability.svc:9090`. The route carries a local copy of the
 # CORS middleware because the homelab dashboard fetches cross-origin, and Traefik here does not
 # allow cross-namespace references.
 #
@@ -1598,7 +1598,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`prometheus.service.home`) || Host(`prometheus.i.falconindy.com`)
+    - match: Host(`prometheus.i.falconindy.com`)
       kind: Rule
       middlewares:
         - name: cors-allow-all
