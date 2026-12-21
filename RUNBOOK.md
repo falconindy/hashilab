@@ -15,7 +15,7 @@ lost, root is unrecoverable. Auto-unseal means you never otherwise touch these
 keys, so periodically confirm they still exist and are readable.
 
 ```bash
-export VAULT_ADDR=https://vault.service.home:8200
+export VAULT_ADDR=https://vault.i.falconindy.com:8200
 
 # 1. Start the ceremony. Note the printed Nonce and OTP.
 vault operator generate-root -init
@@ -145,7 +145,7 @@ Do this for the 5-year TTL running out, or a suspected intermediate-key
 compromise — not routine.
 
 ```bash
-export VAULT_ADDR=https://vault.service.home:8200
+export VAULT_ADDR=https://vault.i.falconindy.com:8200
 mount=pki_int_internal
 cn="home Vault Intermediate Authority [Internal]"  # match main.tf's common_name for the mount
 
@@ -224,7 +224,7 @@ sidecars trust whatever Consul's own Connect CA roots API serves them, not
 cleanup step forces and confirms it explicitly.
 
 ```bash
-export VAULT_ADDR=https://vault.service.home:8200
+export VAULT_ADDR=https://vault.i.falconindy.com:8200
 
 # 1. New root, in the SAME pki mount — multi-issuer, doesn't touch root-2026.
 #    Distinct common_name/issuer_name so the two are unmistakable side by side.

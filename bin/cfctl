@@ -121,9 +121,7 @@ class Manager:
 
 
 def get_cloudflare_secrets():
-    client = hvac.Client(
-        url="https://vault.service.home:8200", verify="/etc/ssl/certs/home.pem"
-    )
+    client = hvac.Client(url="https://vault.i.falconindy.com:8200")
 
     read_response = client.secrets.kv.v2.read_secret_version(
         mount_point="kv", path="cli/cfctl", raise_on_deleted_version=False

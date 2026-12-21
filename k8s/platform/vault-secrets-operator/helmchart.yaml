@@ -18,11 +18,10 @@ spec:
     # One shared connection to Vault, named `default` in the operator's namespace.
     # Every app namespace's VaultAuth points at it with
     # `vaultConnectionRef: vault-secrets-operator-system/default`. The name is answered by the
-    # nodes' CoreDNS with the three Vault servers (not through the ingress), and port 8202 is
-    # the listener that serves the Let's Encrypt certificate.
+    # nodes' CoreDNS with the three Vault servers (not through the ingress).
     defaultVaultConnection:
       enabled: true
-      address: https://vault.i.falconindy.com:8202
+      address: https://vault.i.falconindy.com:8200
       skipTLSVerify: false
 
     # One replica.

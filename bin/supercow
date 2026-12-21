@@ -38,8 +38,7 @@ import time
 
 import hvac
 
-VAULT_ADDR = "https://vault.service.home:8200"
-VAULT_CACERT = "/etc/ssl/certs/home.pem"
+VAULT_ADDR = "https://vault.i.falconindy.com:8200"
 
 # Rendered into the subshell's rcfile. It stashes both tokens, sources ~/.bashrc
 # (which would otherwise clobber CONSUL_HTTP_TOKEN and NOMAD_TOKEN), restores
@@ -82,12 +81,11 @@ def oidc_login() -> None:
 
     Delegates to the Vault CLI rather than reimplementing the browser round-trip;
     the CLI writes the token to the helper (~/.vault-token) on success, which
-    vault_token() then picks up. VAULT_ADDR/VAULT_CACERT are pinned so the CLI
+    vault_token() then picks up. VAULT_ADDR is pinned so the CLI
     targets the same Vault this script talks to.
     """
     env = os.environ.copy()
     env.setdefault("VAULT_ADDR", VAULT_ADDR)
-    env.setdefault("VAULT_CACERT", VAULT_CACERT)
     try:
         subprocess.run(["vault", "login", "-method=oidc"], env=env, check=True)
     except FileNotFoundError:
@@ -104,7 +102,7 @@ def authenticated_client() -> hvac.Client:
     """
     token = vault_token(allow_env=True)
     if token:
-        client = hvac.Client(url=VAULT_ADDR, verify=VAULT_CACERT, token=token)
+        client = hvac.Client(url=VAULT_ADDR, token=token)
         if client.is_authenticated():
             return client
         print("supercow: Vault token present but invalid/expired")
@@ -116,7 +114,7 @@ def authenticated_client() -> hvac.Client:
     token = vault_token(allow_env=False)
     if not token:
         sys.exit("supercow: no Vault token after OIDC login")
-    client = hvac.Client(url=VAULT_ADDR, verify=VAULT_CACERT, token=token)
+    client = hvac.Client(url=VAULT_ADDR, token=token)
     if not client.is_authenticated():
         sys.exit("supercow: Vault token still invalid after OIDC login")
     return client

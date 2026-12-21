@@ -7,7 +7,7 @@
 # URIs), not provider connection config — the vault/nomad providers still read
 # VAULT_ADDR / NOMAD_ADDR from the environment (see providers.tf).
 locals {
-  vault_address      = "https://vault.service.home:8200"
+  vault_address      = "https://vault.i.falconindy.com:8200"
   nomad_address      = "https://nomad.service.home:4646"
   oidc_discovery_url = "https://id.falconindy.com"
 

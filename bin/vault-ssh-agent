@@ -23,7 +23,7 @@
 
 set -euo pipefail
 
-export VAULT_ADDR=${VAULT_ADDR:-https://vault.service.home:8200}
+export VAULT_ADDR=${VAULT_ADDR:-https://vault.i.falconindy.com:8200}
 mount=${VAULT_SSH_MOUNT:-ssh-client-signer}
 role=${VAULT_SSH_ROLE:-admin}
 principal=${1:-root}

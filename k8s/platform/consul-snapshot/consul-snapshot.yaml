@@ -126,9 +126,8 @@ spec:
               env:
                 - {
                     name: VAULT_ADDR,
-                    value: "https://active.vault.service.home:8200",
+                    value: "https://vault.i.falconindy.com:8200",
                   }
-                - { name: VAULT_CACERT, value: /etc/home-ca/home.pem }
                 - { name: HOME, value: /tmp }
               resources:
                 requests: { cpu: 10m, memory: 32Mi }

@@ -179,7 +179,7 @@ The providers read the environment:
 
 ```bash
 vault login -method=oidc          # passkey -> admin token
-export VAULT_ADDR=https://vault.service.home:8200
+export VAULT_ADDR=https://vault.i.falconindy.com:8200
 ```
 
 The two OIDC modules each need their own Pocket-ID client credentials (the Vault

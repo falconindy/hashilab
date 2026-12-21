@@ -45,33 +45,6 @@ metadata:
   name: vault-snapshot
   namespace: vault-snapshot
 ---
-# The home Root CA (public), so the Vault CLI can verify the server's certificate.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: home-ca
-  namespace: vault-snapshot
-data:
-  home.pem: |
-    -----BEGIN CERTIFICATE-----
-    MIIDIDCCAgigAwIBAgIUUx8dnbRuU1+PgjLJe6bSGUIBU+YwDQYJKoZIhvcNAQEL
-    BQAwDzENMAsGA1UEAxMEaG9tZTAeFw0yNTA5MTUyMTMyMDFaFw0zNTA5MTMyMTMy
-    MzFaMA8xDTALBgNVBAMTBGhvbWUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
-    AoIBAQCVXsG2j3D7h7+vIn1KrVE5jWzNxOez2egx2vuMv0w/voW7LAAulYNuPeqI
-    +xrmHuVh1gdW53+BT6Afrx9LDBCoCBYkYb/KlSgzRHBQzck7NXS/FrLVucaLFKgu
-    5YTe62wJuQrAqV9/dzB6sJpM0VcH2dAj3FFu/DA9a2hEuYK0rkIBt9XS2FrJjlM8
-    Sw0aym3gDEi3D07nLRy7By+NlDwbxyivD+F9F71e1I0h1YYFNzYs8AyDcACjEb5w
-    NyJCftr0of8lTnpZAFGdZP6ByIWIzVzpV5Fo43ct34q0UJxOHzzl4e/AExFINo9b
-    Z+HywhnilXZHUf/T8a/jv86yyE79AgMBAAGjdDByMA4GA1UdDwEB/wQEAwIBBjAP
-    BgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRf24fitV0qncRNKQZx5ZrXRKeGHDAf
-    BgNVHSMEGDAWgBRf24fitV0qncRNKQZx5ZrXRKeGHDAPBgNVHREECDAGggRob21l
-    MA0GCSqGSIb3DQEBCwUAA4IBAQAbVQoHC84lQrAbKOsXttBvhP6sw9bweKnQz+Uw
-    S+NpJsv0O5vYRwiqz9NaR0xoqH38fYp6HROfr+GrioKwlimaNsrJu8ifXFqjTBax
-    WsRDyxyLMcjklHckf+ljJMs62YtstFmqzTPjV8l+3GNx7LvPIbWSyARyhZcpUw6b
-    VpxrAP7InZV1saO19T3z6xjf/G6lR54FNamUBFzLkIaqsTxZFjw+JDI8/cZMS7V+
-    /Xof915XGe1M/YyxGxunu/421ZcGY+XV+W3NNO8X1Dtg5l2OQAoDCkNw+Ubvf5Mj
-    Ihtv7mcx/P0T0Z48BqhkBZtCblt4+QolldJBTTngxRPwaEFo
-    -----END CERTIFICATE-----
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -142,12 +115,11 @@ spec:
                   echo "Deleting any snapshots older than 30 days"
                   find /snapshots -name 'vault-*.snap' -type f -mtime +30 -exec rm -v {} +
               env:
-                # The active node: a snapshot must come from the leader.
+                # Any server: a standby forwards the request to the leader.
                 - {
                     name: VAULT_ADDR,
-                    value: "https://active.vault.service.home:8200",
+                    value: "https://vault.i.falconindy.com:8200",
                   }
-                - { name: VAULT_CACERT, value: /etc/home-ca/home.pem }
                 - { name: HOME, value: /tmp }
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
@@ -165,7 +137,6 @@ spec:
                     mountPath: /var/run/secrets/vault,
                     readOnly: true,
                   }
-                - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
                 - { name: snapshots, mountPath: /snapshots }
                 - { name: tmp, mountPath: /tmp }
           volumes:
@@ -176,8 +147,6 @@ spec:
                       audience: vault
                       expirationSeconds: 600
                       path: token
-            - name: home-ca
-              configMap: { name: home-ca }
             - name: snapshots
               persistentVolumeClaim: { claimName: vault-snapshots }
             - name: tmp
