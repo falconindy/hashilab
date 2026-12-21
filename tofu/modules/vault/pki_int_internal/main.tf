@@ -8,7 +8,7 @@ locals {
 
 # ── The mount ────────────────────────────────────────────────────────────────
 # Equivalent to: `vault secrets enable -path=pki_int_internal pki` + the ttl tune.
-# No ACME on this engine, so none of the pki_int header tuning here.
+# No ACME on this engine.
 resource "vault_mount" "pki_int_internal" {
   path                      = "pki_int_internal"
   type                      = "pki"
@@ -18,8 +18,8 @@ resource "vault_mount" "pki_int_internal" {
 }
 
 # ── Intermediate CSR → root signs it → import the signed cert ────────────────
-# Same one-shot, key-generating chain as pki_int, gated behind var.bootstrap
-# (default false). See the pki_int module / README for the full rationale.
+# A one-shot, key-generating chain, gated behind var.bootstrap (default false) so a
+# normal plan/apply never re-signs an existing intermediate.
 resource "vault_pki_secret_backend_intermediate_cert_request" "csr" {
   count       = var.bootstrap ? 1 : 0
   backend     = vault_mount.pki_int_internal.path

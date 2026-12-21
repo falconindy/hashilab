@@ -19,18 +19,12 @@ _secrets engine_ (`modules/vault/consul`) vs. the Consul-provider ACL modules
 
 ## Modules
 
-Four PKI engines:
+Three PKI engines:
 
 - `modules/vault/pki` — the self-signed root CA (`home`, 10y): the `pki` mount,
   the self-signed root, `config/cluster`, `config/urls`, and the `servers` role.
-- `modules/vault/pki_int` — the `*.service.home` intermediate: the `pki_int`
-  mount, the CSR → root-sign → import chain, `config/cluster`, `config/urls`,
-  and its one role, `registry` (`docker-registry.service.home` only, `no_store`),
-  which the docker-registry job's `pkiCert` template issues from. `config/acme` is
-  kept only to hold ACME **disabled** — the provider's delete is a no-op, so
-  removing the resource would leave ACME on in Vault.
-- `modules/vault/pki_int_internal` — the internal-client-cert intermediate: same
-  shape as `pki_int` but no ACME, and its `intermediate` role sets
+- `modules/vault/pki_int_internal` — the internal-client-cert intermediate:
+  signed by the root, with no ACME, and its `intermediate` role sets
   `no_store=true` with a longer `max_ttl` (4380h).
 - `modules/vault/pki_int_connect` — the Consul Connect mesh CA. **Different shape
   from the other intermediates: Consul, not tofu, generates the intermediate,
@@ -94,7 +88,7 @@ The Nomad workload-identity flow into Vault:
 
 - `modules/vault/nomad-wi` — the Vault-side twin of `modules/consul/nomad-wi`.
   The `jwt-nomad` JWT auth method and its roles (`nomad-workloads`, the default
-  every bare `vault{}` block resolves to, plus `raft-snapshotter` and `docker-registry`). This is an
+  every bare `vault{}` block resolves to, plus `raft-snapshotter`). This is an
   auth method — **no key material, no `bootstrap` gate**. Must exist **before**
   Nomad's `vault{}` `default_identity` goes live (allocations begin their JWT
   login the moment a `vault{}` block deploys). Do not confuse with
@@ -109,9 +103,7 @@ The Nomad workload-identity flow into Vault:
   breaks silently when the mount is recreated. Roles opt in via
   `roles[*].include_templated_policy`. The module also owns the static
   `raft-snapshots` policy (`policies/raft-snapshots.hcl`, used only by the
-  `raft-snapshotter` role, which opts in via `roles[*].owned_policies`) and
-  `registry-certs` (used only by the `docker-registry` role, pinned to the
-  `docker-registry` job); other
+  `raft-snapshotter` role, which opts in via `roles[*].owned_policies`); other
   policies come from `policies.tf` by reference (`token_policies`).
 
 Nomad OIDC login:
@@ -295,14 +287,6 @@ tofu import 'module.vault_pki.vault_pki_secret_backend_config_cluster.this' pki/
 tofu import 'module.vault_pki.vault_pki_secret_backend_config_urls.this'    pki/config/urls
 tofu import 'module.vault_pki.vault_pki_secret_backend_role.servers'        pki/roles/servers
 
-# ── intermediate (pki_int) ──
-tofu import 'module.vault_pki_int.vault_mount.pki_int' pki_int
-tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_cluster.this' pki_int/config/cluster
-tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_urls.this'    pki_int/config/urls
-tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_acme.this'    pki_int/config/acme
-tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_auto_tidy.this' pki_int/config/auto-tidy
-tofu import 'module.vault_pki_int.vault_pki_secret_backend_role.registry'       pki_int/roles/registry
-
 # ── internal intermediate (pki_int_internal) ──
 tofu import 'module.vault_pki_int_internal.vault_mount.pki_int_internal' pki_int_internal
 tofu import 'module.vault_pki_int_internal.vault_pki_secret_backend_config_cluster.this' pki_int_internal/config/cluster
@@ -463,13 +447,6 @@ What each module manages. Resources marked _bootstrap_ only exist when
 - `vault_pki_secret_backend_root_cert` — self-signed root (_bootstrap_)
 - `vault_pki_secret_backend_config_cluster` / `..._config_urls` — AIA/cluster config
 - `vault_pki_secret_backend_role` — the `servers` role
-
-### modules/vault/pki_int
-
-- `vault_mount.pki_int` — the mount
-- `vault_pki_secret_backend_intermediate_cert_request` → `vault_pki_secret_backend_root_sign_intermediate` → `vault_pki_secret_backend_intermediate_set_signed` — the sign chain (_bootstrap_)
-- `vault_pki_secret_backend_config_cluster` / `..._config_urls` / `..._config_acme` (disabled) / `..._config_auto_tidy`
-- `vault_pki_secret_backend_role` — the `registry` role
 
 ### modules/vault/pki_int_internal
 

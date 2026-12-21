@@ -4,7 +4,7 @@ output "backend" {
 }
 
 output "issuer_name" {
-  description = "issuer_name of the root — feed this to the pki_int module's root_issuer_ref."
+  description = "issuer_name of the root — feed this to the pki_int_internal module's root_issuer_ref."
   value       = local.issuer_name
 }
 

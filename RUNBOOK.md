@@ -121,14 +121,13 @@ live primary and bound its history —
 `vault kv put kv/consul/gossip key=<current>` (likewise `kv/nomad/gossip`), then
 `vault kv metadata put -max-versions=3 kv/consul/gossip` (likewise Nomad).
 
-## Rotate the pki_int / pki_int_internal intermediate CAs
+## Rotate the pki_int_internal intermediate CA
 
 Rotates the intermediate CA certs themselves — the certs `pki` (the root)
-issues to `pki_int` and `pki_int_internal`. These are 5-year-TTL CA certs with
-no automatic renewal, so rotating one is a manual, live-cluster procedure.
-(Leaf certs issued _by_ those intermediates — Traefik's `*.service.home`
-certs, the Consul/Nomad/Vault/omada-controller daemon certs — already
-auto-rotate on their own and aren't covered here.)
+issues to `pki_int_internal`. This is a 5-year-TTL CA certs with
+no automatic renewal, so rotating it is a manual, live-cluster procedure.
+(Leaf certs issued _by_ the intermediate — the Consul/Nomad/Vault/omada-controller
+daemon certs — already auto-rotate on their own and aren't covered here.)
 
 The root (`pki`)'s own cert is a separate, larger-blast-radius operation —
 it's the trust anchor baked into `/etc/ssl/certs/home.pem` on every node, so
@@ -143,12 +142,11 @@ tofu only ever touches an intermediate's cert as a one-shot bootstrap action
 hand, against the mount's existing role/config which tofu still owns.
 
 Do this for the 5-year TTL running out, or a suspected intermediate-key
-compromise — not routine. Pick the mount and repeat for the other if needed;
-they're independent.
+compromise — not routine.
 
 ```bash
 export VAULT_ADDR=https://vault.service.home:8200
-mount=pki_int_internal   # or pki_int
+mount=pki_int_internal
 cn="home Vault Intermediate Authority [Internal]"  # match main.tf's common_name for the mount
 
 # Preflight: note the current default issuer so you can tell old from new.
@@ -209,7 +207,7 @@ flag day. Rare — a root nearing its 10-year TTL, or a suspected root-key
 compromise.
 
 `pki_int_connect` (Consul's mesh CA intermediate) isn't rotated by this
-procedure the way `pki_int`/`pki_int_internal` are — but it's not immune to
+procedure the way `pki_int_internal` is — but it's not immune to
 it either. Consul's Vault CA provider config (see [Migrate Consul Connect to
 the Vault CA provider](#migrate-consul-connect-to-the-vault-ca-provider)
 below) has no pinned `issuer_ref`: `RootPKIPath: "pki/"` means Consul always
@@ -219,7 +217,7 @@ is at request time. So flipping that default — the root mount's own
 Consul gets _the next time it rotates its own intermediate_, on Consul's
 own schedule, using Consul's own internal cross-sign (old intermediate →
 new intermediate) for sidecar continuity — a separate mechanism from the
-Vault-level cross-sign this procedure does for `pki_int`/`pki_int_internal`.
+Vault-level cross-sign this procedure does for `pki_int_internal`.
 Mesh trust itself is unaffected by the fleet trust-store staging below —
 sidecars trust whatever Consul's own Connect CA roots API serves them, not
 `/etc/ssl/certs/home.pem` — but don't leave the pickup to chance: the
@@ -237,9 +235,9 @@ vault write pki/issuers/generate/root/internal \
 ```
 
 ```bash
-# 2. Cross-sign each intermediate's EXISTING cert under the new root — same
-#    key (key_ref), same subject, just a second signature. Repeat per mount.
-mount=pki_int_internal   # or pki_int
+# 2. Cross-sign the intermediate's EXISTING cert under the new root — same
+#    key (key_ref), same subject, just a second signature.
+mount=pki_int_internal
 cn="home Vault Intermediate Authority [Internal]"   # main.tf's common_name — must match exactly
 
 old_issuer=$(vault read -field=default "$mount/config/issuers")
@@ -333,7 +331,7 @@ Only once that settles — the mesh no longer needs `root-2026` — is it safe
 to remove it:
 
 ```bash
-vault delete "$mount/issuer/$old_issuer"   # the pre-rotation pki_int/pki_int_internal cert
+vault delete "$mount/issuer/$old_issuer"   # the pre-rotation pki_int_internal cert
 vault delete pki/issuer/root-2026          # the old root itself
 ```
 

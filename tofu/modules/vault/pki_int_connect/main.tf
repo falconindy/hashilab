@@ -1,4 +1,4 @@
-# The Vault side of Consul Connect's CA. Unlike pki_int / pki_int_internal, this
+# The Vault side of Consul Connect's CA. Unlike pki_int_internal, this
 # module does NOT run the CSR → root-sign → import chain: Consul's Vault CA
 # provider generates the intermediate itself, has the root sign it, and rotates
 # every mesh leaf cert directly against Vault. So there's no key material born in

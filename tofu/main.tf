@@ -40,21 +40,6 @@ module "vault_pki" {
   bootstrap    = var.bootstrap
 }
 
-module "vault_pki_int" {
-  source = "./modules/vault/pki_int"
-
-  # Kept on the https/DNS endpoint from when the cluster path was also the ACME
-  # directory (now disabled); it backs OCSP. aia_base defaults to cluster_base,
-  # so the *.service.home leaf certs carry https/DNS AIA (current behavior).
-  # Set aia_base = local.vault_plaintext_base if you'd rather their AIA/CRL be
-  # loop-free http — at the cost of off-node CRL fetches not resolving.
-  cluster_base = local.vault_address
-  root_backend = module.vault_pki.backend
-  # Chain the intermediate's signing issuer to the root the pki module owns.
-  root_issuer_ref = module.vault_pki.issuer_name
-  bootstrap       = var.bootstrap
-}
-
 module "vault_pki_int_internal" {
   source = "./modules/vault/pki_int_internal"
 
@@ -134,15 +119,6 @@ module "vault_nomad_wi" {
       # bare parent name (exact, no glob needed).
       bound_claims = {
         nomad_job_id = "cluster-config-snapshotter"
-      }
-    }
-    "docker-registry" = {
-      # registry-certs lets it issue from pki_int/issue/registry (exact registry
-      # hostnames only). Pinned to the docker-registry job; reads no KV.
-      token_policies = []
-      owned_policies = ["registry-certs.hcl"]
-      bound_claims = {
-        nomad_job_id = "docker-registry"
       }
     }
   }
@@ -260,14 +236,6 @@ output "vault_pki_backend" {
 
 output "vault_pki_role" {
   value = module.vault_pki.role_name
-}
-
-output "vault_pki_int_backend" {
-  value = module.vault_pki_int.backend
-}
-
-output "vault_pki_int_role" {
-  value = module.vault_pki_int.role_name
 }
 
 output "vault_pki_int_internal_backend" {

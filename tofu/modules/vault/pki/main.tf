@@ -14,7 +14,7 @@ locals {
 
 # ── The mount ────────────────────────────────────────────────────────────────
 # Equivalent to: `vault secrets enable pki` + `vault secrets tune -max-lease-ttl=87600h`.
-# No ACME on the root, so none of the pki_int header tuning here.
+# No ACME on the root, so none of the ACME header tuning here.
 resource "vault_mount" "pki" {
   path                      = "pki"
   type                      = "pki"
