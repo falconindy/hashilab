@@ -8,6 +8,13 @@
 # This is also the controller's address for everything in the cluster that talks to its API (the
 # exporter, the MCP server), so they verify the wildcard and need no home CA. Devices talk to the
 # controller directly, on its own ports at the bastion's address.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omada
+  labels:
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: v1
 kind: Service
