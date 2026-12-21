@@ -8,6 +8,11 @@ omada_controller_data_dir: /clusterdata/omada-controller
 omada_controller_uid: 508
 omada_controller_gid: 508
 
+# The JVM's heap ceiling. Upstream's suggested 512m was enough for 6.3 and ran out of heap while
+# 6.4.0.53 loaded (java.lang.OutOfMemoryError at start, a restart loop). The container's own limit
+# (--memory in the quadlet, 4g) also holds MongoDB and the JVM's non-heap memory.
+omada_controller_java_max_heap: 1536m
+
 # application.properties tuning suggested by upstream (mbentley/docker-omada-controller), passed
 # to the container as APPLICATION_PROPERTIES.
 omada_controller_properties:

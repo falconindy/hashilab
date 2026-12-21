@@ -22,7 +22,7 @@ Environment=TZ=America/New_York
 Environment=SHOW_SERVER_LOGS=true
 Environment=SHOW_MONGODB_LOGS=false
 Environment=JAVA_MIN_HEAP_SIZE=128m
-Environment=JAVA_MAX_HEAP_SIZE=512m
+Environment=JAVA_MAX_HEAP_SIZE={{ omada_controller_java_max_heap }}
 Environment="MONGOD_EXTRA_ARGS=--wiredTigerCacheSizeGB 0.25"
 # Tuning suggested by upstream, one property per line.
 Environment="APPLICATION_PROPERTIES={{ omada_controller_properties | join('\\n') }}"
