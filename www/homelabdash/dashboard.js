@@ -235,12 +235,17 @@ function renderAlerts() {
 // timestamps, from the blackbox tls_connect probe) vs. the consul/nomad agent
 // metrics, which are already seconds-remaining gauges. Both kinds get
 // normalized to seconds-remaining in loadInfra().
-// All four of these are issued by vault-agent with ttl=45d and renewed at
+// Consul and Nomad's are issued by vault-agent with ttl=45d and renewed at
 // the global lease_renewal_threshold = 0.667 (os/etc/vault-agent.d/agent.hcl.j2),
 // i.e. vault-agent should renew each one while ~1/3 of the 45d ttl (~15d)
 // still remains. Less than that means a renewal that should already have
 // happened hasn't.
 const VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS = 45 * 86400 * (1 - 0.667);
+
+// Vault's is a Let's Encrypt certificate that the bastion renews when 30 days of its 90 are left
+// (roles/vault_acme, `lego renew --days=30`) and pushes to each server. Less than that means a
+// renewal or a push that should already have happened hasn't.
+const VAULT_ACME_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;
 
 // The k3s Traefik's *.i.falconindy.com wildcard is a Let's Encrypt certificate that cert-manager
 // issues (k8s/platform/traefik-internal/i-wildcard.yaml). It sets no `renewBefore`, so
@@ -266,12 +271,11 @@ const CERT_TYPES = [
   {
     // Probed (prometheus.yaml's tls-expiration job) rather than
     // file-watched, so this is the cert Vault is actually serving -- a
-    // vault-agent render whose `systemctl reload vault` didn't take still
-    // shows up here as the old cert.
+    // push whose reload didn't take still shows up here as the old cert.
     key: "vault",
     label: "Vault",
     probeJob: "vault",
-    warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
+    warnThresholdSeconds: VAULT_ACME_RENEWAL_THRESHOLD_SECONDS,
   },
 ];
 
@@ -623,29 +627,22 @@ async function loadNomadVersions() {
     .map((n) => ({ host: n.Name, version: n.Version }));
 }
 
-// The Vault server certs carry each node's IP as a SAN but not
-// <node>.node.home, so address each server the way the catalog registers it.
+// The Vault certificate is Let's Encrypt's, for vault.i.falconindy.com, and carries no server's
+// address, so a browser can only reach Vault by that name; the name answers with the three servers
+// and the browser uses one of them. That gives one version for the cluster rather than one per
+// server (a mismatch during a rolling upgrade does not show here).
 // The *code params make sys/health answer 200 regardless of HA/seal state, so
 // a standby (429 by default) or sealed (503) node still reports its version.
 // CORS comes from the listener's custom_response_headers
 // (os/etc/vault.d/vault.hcl.j2), not sys/config/cors, which only the active
 // node honors.
+const VAULT_ADDR = "https://vault.i.falconindy.com:8200";
+
 async function loadVaultVersions() {
-  const instances = await fetchJson(`${CONSUL_ADDR}/v1/catalog/service/vault`);
-  return Promise.all(
-    instances.map(async (svc) => {
-      const addr = svc.ServiceAddress || svc.Address;
-      try {
-        const health = await fetchJson(
-          `https://${addr}:${svc.ServicePort}/v1/sys/health?standbycode=200&perfstandbycode=200&sealedcode=200&uninitcode=200`,
-        );
-        return { host: svc.Node, version: health.version };
-      } catch (err) {
-        console.error(`Vault version fetch failed for ${svc.Node}:`, err);
-        return { host: svc.Node, version: null };
-      }
-    }),
+  const health = await fetchJson(
+    `${VAULT_ADDR}/v1/sys/health?standbycode=200&perfstandbycode=200&sealedcode=200&uninitcode=200`,
   );
+  return [{ host: "vault", version: health.version }];
 }
 
 async function loadLatestVersions() {

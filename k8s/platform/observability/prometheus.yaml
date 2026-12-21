@@ -94,49 +94,56 @@ data:
           - source_labels: [__meta_consul_node]
             target_label:  host
 
+      # The Vault servers, as the name vault.i.falconindy.com expands to (the nodes' CoreDNS answers
+      # it with every server, k8s/platform/coredns-custom): a standby serves its own metrics (the
+      # listener's unauthenticated_metrics_access), and the TLS name has to be the one the
+      # certificate carries.
+      # The certificate is Let's Encrypt's (roles/vault_acme) and the only root Go trusts in this
+      # pod is the home CA, so the chain is not verified: this is an unauthenticated read of
+      # metrics on the LAN, and the certificate's own health is the probe below.
       - job_name: vault
         metrics_path: /v1/sys/metrics
         scheme: https
         params:
           format: [prometheus]
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [vault]
+        tls_config:
+          insecure_skip_verify: true
+          server_name: vault.i.falconindy.com
+        dns_sd_configs:
+          - names: [vault.i.falconindy.com]
+            type: A
+            port: 8200
         relabel_configs:
-          - source_labels: [__meta_consul_dc]
-            target_label:  dc
-          - source_labels: [__meta_consul_node]
-            target_label:  host
+          # The name carries no node name; the servers are nomad0 to nomad2 at these addresses.
+          - source_labels: [__address__]
+            regex: 10\.0\.100\.10(\d):8200
+            replacement: nomad$1
+            target_label: host
 
+      # What each Vault server presents on :8200, probed so a push that did not reach a node (or a
+      # reload that did not take) shows as the old certificate. Not verified, for the reason above:
+      # this is for the expiry time. The dashboard's Vault row and ProbedCertExpiringSoon read it,
+      # under job="vault" like the metrics above.
       - job_name: tls-expiration
         metrics_path: /probe
         params:
-          module: [tls_connect]
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [vault]
-        # A relabeling config that lets us scrape target through the Blackbox Exporter,
-        # while labeling the resulting metrics with the probed target's URL.
+          module: [tls_connect_vault]
+        dns_sd_configs:
+          - names: [vault.i.falconindy.com]
+            type: A
+            port: 8200
         relabel_configs:
-          # Set the "target" HTTP parameter to the target URL that we want to probe.
-          - source_labels: [__meta_consul_address, __meta_consul_service_port]
+          # The name carries no node name; the servers are nomad0 to nomad2 at these addresses.
+          - source_labels: [__address__]
+            regex: 10\.0\.100\.10(\d):8200
+            replacement: nomad$1
+            target_label: host
+          - source_labels: [__address__]
             target_label: __param_target
-            separator: ':'
-            replacement: $1
-          # Set the "instance" label to the target URL that we want to probe.
           - source_labels: [__param_target]
             target_label: instance
-          # Vault registers one instance per server; keep the node name
-          # so the dashboard can label rows by host instead of ip:port.
-          - source_labels: [__meta_consul_node]
-            target_label: host
-          # Don't actually scrape the target itself, but the Blackbox Exporter.
-          - source_labels: [__meta_consul_service]
-            target_label: job
+          - target_label: job
+            replacement: vault
           - target_label: __address__
             replacement: 127.0.0.1:9115
 
@@ -1378,6 +1385,16 @@ data:
       # The public edge presents a Let's Encrypt certificate, and the only root this pod trusts is the
       # home CA, so the chain is not verified here: this probe is for liveness and the expiry time,
       # not for chain validity. server_name is the real SNI; the edge refuses a handshake without one.
+      # Vault presents a Let's Encrypt certificate too. server_name is the name it carries (the
+      # probe's target is a server's address, which the certificate does not).
+      tls_connect_vault:
+        prober: tcp
+        timeout: 5s
+        tcp:
+          tls: true
+          tls_config:
+            insecure_skip_verify: true
+            server_name: vault.i.falconindy.com
       tls_connect_public:
         prober: tcp
         timeout: 5s
