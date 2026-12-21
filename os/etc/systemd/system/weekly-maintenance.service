@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly host housekeeping (apt, journald, Docker)
+Documentation=file:///usr/local/bin/weekly-maintenance
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/weekly-maintenance
+Nice=10
+IOSchedulingClass=idle

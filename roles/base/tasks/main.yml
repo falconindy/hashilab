@@ -138,3 +138,36 @@
         state: started
       # In check mode on a fresh host the units above were never written.
       ignore_errors: "{{ ansible_check_mode }}"
+
+# Replaces the Nomad `weekly-maintenance` sysbatch job (K3S_MIGRATION.md, Phase 8): apt
+# autopurge, a journald vacuum and a Docker prune, Sundays 03:15 Eastern.
+- name: Install the weekly maintenance script
+  ansible.builtin.copy:
+    src: os/usr/local/bin/weekly-maintenance
+    dest: /usr/local/bin/weekly-maintenance
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the weekly maintenance units
+  ansible.builtin.copy:
+    src: "os/etc/systemd/system/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - weekly-maintenance.service
+    - weekly-maintenance.timer
+  notify: Reload systemd (base)
+
+- name: Pick up the weekly maintenance units before enabling the timer
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the weekly maintenance timer
+  ansible.builtin.systemd_service:
+    name: weekly-maintenance.timer
+    enabled: true
+    state: started
+  # In check mode on a fresh host the units above were never written.
+  ignore_errors: "{{ ansible_check_mode }}"

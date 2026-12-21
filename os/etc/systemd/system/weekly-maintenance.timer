@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly host housekeeping, Sundays at 03:15
+
+[Timer]
+OnCalendar=Sun *-*-* 03:15:00 America/New_York
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target
