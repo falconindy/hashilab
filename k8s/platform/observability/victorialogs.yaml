@@ -101,8 +101,7 @@ spec:
   ports:
     - { name: http, port: 9428, targetPort: http }
 ---
-# The route: victorialogs.service.home (what the Nomad Vector ships to) and
-# victorialogs.i.falconindy.com, on the internal Traefik.
+# The route: victorialogs.i.falconindy.com, on the internal Traefik.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -114,7 +113,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`victorialogs.service.home`) || Host(`victorialogs.i.falconindy.com`)
+    - match: Host(`victorialogs.i.falconindy.com`)
       kind: Rule
       services:
         - name: victorialogs
