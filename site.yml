@@ -50,6 +50,11 @@
       tags: ["node_exporter"]
       when: "'node_exporter' in group_names"
 
+    # The Omada controller, as a container on the bastion.
+    - role: omada_controller
+      tags: ["omada_controller"]
+      when: "'omada_controller' in group_names"
+
     # The LAN resolver on each node (Phase 8), on the dc1 nodes: `coredns_host_enabled` is set in
     # inventory/group_vars/dc1.yml.
     - role: coredns

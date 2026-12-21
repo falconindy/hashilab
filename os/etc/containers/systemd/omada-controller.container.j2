@@ -1,0 +1,40 @@
+# The TP-Link Omada SDN controller as a Podman Quadlet: systemd turns this into
+# omada-controller.service (roles/omada_controller). Host networking, because devices find the
+# controller by UDP broadcast and connect to its static ports (8088/8043/8843, 29810-29817,
+# 19810, 27001). It serves the self-signed certificate it makes for itself; nothing verifies it
+# (Traefik fronts the admin UI with its own, and the devices do not check).
+[Unit]
+Description=TP-Link Omada SDN controller
+Documentation=https://github.com/mbentley/docker-omada-controller
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Container]
+ContainerName=omada-controller
+Image={{ omada_controller_image }}
+Network=host
+PodmanArgs=--memory=4g --memory-reservation=2g
+StopTimeout=30
+
+Environment=PUID={{ omada_controller_uid }}
+Environment=PGID={{ omada_controller_gid }}
+Environment=TZ=America/New_York
+Environment=SHOW_SERVER_LOGS=true
+Environment=SHOW_MONGODB_LOGS=false
+Environment=JAVA_MIN_HEAP_SIZE=128m
+Environment=JAVA_MAX_HEAP_SIZE=512m
+Environment="MONGOD_EXTRA_ARGS=--wiredTigerCacheSizeGB 0.25"
+# Tuning suggested by upstream, one property per line.
+Environment="APPLICATION_PROPERTIES={{ omada_controller_properties | join('\\n') }}"
+
+Volume={{ omada_controller_data_dir }}/data:/opt/tplink/EAPController/data
+Volume={{ omada_controller_data_dir }}/logs:/opt/tplink/EAPController/logs
+
+[Service]
+Restart=always
+RestartSec=10
+# The first start pulls the image.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

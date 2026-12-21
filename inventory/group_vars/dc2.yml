@@ -1,7 +1,7 @@
 ---
 # Static ports of host-network jobs that can land on any dc2 node.
 firewall_job_ports:
-  # omada-controller (see jobs/omada-controller.hcl)
+  # omada-controller (roles/omada_controller)
   - { port: 8088, proto: tcp, comment: "omada http" }
   - { port: 8043, proto: tcp, comment: "omada manage https" }
   - { port: 8843, proto: tcp, comment: "omada portal https" }

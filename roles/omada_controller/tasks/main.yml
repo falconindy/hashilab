@@ -1,0 +1,42 @@
+---
+# The TP-Link Omada SDN controller, as a Podman container (a Quadlet) on the bastion. It was
+# the Nomad `omada-controller` job; it stays on this host because the devices it manages are
+# adopted against this address (10.0.1.99, on their VLAN) and find it by UDP discovery.
+#
+# TLS is the controller's own self-signed certificate, which nothing verifies: Traefik fronts the
+# admin UI (k8s/apps/omada) and the devices do not check.
+
+- name: Install Podman
+  ansible.builtin.apt:
+    name: podman
+    state: present
+
+- name: Create the data and log directories
+  ansible.builtin.file:
+    state: directory
+    path: "{{ omada_controller_data_dir }}/{{ item }}"
+    owner: "{{ omada_controller_uid }}"
+    group: "{{ omada_controller_gid }}"
+    mode: "0755"
+  loop: [data, logs]
+
+# Quadlet turns this into omada-controller.service at daemon-reload.
+- name: Install the Quadlet
+  ansible.builtin.template:
+    src: os/etc/containers/systemd/omada-controller.container.j2
+    dest: /etc/containers/systemd/omada-controller.container
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd (omada_controller)
+    - Restart omada-controller
+
+- name: Flush handlers so the generated unit exists before it is started
+  ansible.builtin.meta: flush_handlers
+
+# A Quadlet unit is generated, so it is not `enable`d: its [Install] section is what starts it at boot.
+- name: Start the controller
+  ansible.builtin.systemd_service:
+    name: omada-controller.service
+    state: started

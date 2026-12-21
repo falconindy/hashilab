@@ -43,6 +43,15 @@
   ],
   "customManagers": [
     {
+      "description": "The Omada controller image in its Ansible role defaults",
+      "customType": "regex",
+      "datasourceTemplate": "docker",
+      "managerFilePatterns": ["/^roles/omada_controller/defaults/main\\.yml$/"],
+      "matchStrings": [
+        "omada_controller_image:\\s*\"(?<depName>[^:\"]+):(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
       "description": "Update container images in Nomad Job (.hcl) files",
       "customType": "regex",
       "datasourceTemplate": "docker",

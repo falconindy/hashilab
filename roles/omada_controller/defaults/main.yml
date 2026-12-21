@@ -1,0 +1,22 @@
+---
+# The controller image, bumped by Renovate (renovate.json, the `omada_controller_image` rule).
+omada_controller_image: "docker.io/mbentley/omada-controller:6.3.0.112"
+
+# Where the controller keeps its database and logs: the NAS share, as the Nomad job did.
+omada_controller_data_dir: /clusterdata/omada-controller
+# The user the image's files are owned by (data/ already is).
+omada_controller_uid: 508
+omada_controller_gid: 508
+
+# application.properties tuning suggested by upstream (mbentley/docker-omada-controller), passed
+# to the container as APPLICATION_PROPERTIES.
+omada_controller_properties:
+  - server.tomcat.threads.max=50
+  - server.tomcat.threads.min-spare=5
+  - server.tomcat.accept-count=50
+  - spring.task.execution.pool.core-size=5
+  - spring.task.execution.pool.max-size=20
+  - spring.task.execution.pool.queue-capacity=100
+  - spring.task.scheduling.pool.size=2
+  - logging.level.root=WARN
+  - logging.level.com.tplink=INFO
