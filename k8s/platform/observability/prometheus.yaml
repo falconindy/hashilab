@@ -200,38 +200,6 @@ data:
         static_configs:
           - targets: ["127.0.0.1:9107"]
 
-      - job_name: envoy-consul
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-        relabel_configs:
-          - source_labels: [__meta_consul_service]
-            action: drop
-            regex: (.+)-sidecar-proxy
-          - source_labels: [__meta_envoy_cluster_name] # drop metrics for Envoy internal traffic
-            action: drop
-            regex: local_agent
-          - source_labels: [__meta_envoy_cluster_name]
-            action: drop
-            regex: local_app
-          - source_labels: [__meta_envoy_cluster_name]
-            action: drop
-            regex: self_admin
-          - source_labels: [__meta_consul_service_metadata_envoy_metrics_port]
-            action: keep
-            regex: (.+)
-          - source_labels: [__address__, __meta_consul_service_metadata_envoy_metrics_port]
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
-          - source_labels: [__meta_consul_node]
-            target_label:  host
-          - source_labels: [__meta_consul_service]
-            regex: "(.+)"
-            replacement: $1
-            target_label: "service_name"
-
       - job_name: 'node-exporter'
         consul_sd_configs:
           - server: consul.service.home:8501
@@ -243,24 +211,6 @@ data:
             target_label:  dc
           - source_labels: [__meta_consul_node]
             target_label:  instance
-
-      - job_name: coredns
-        metrics_path: /metrics
-        scheme: http
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [coredns]
-        relabel_configs:
-          - source_labels: [__meta_consul_dc]
-            target_label:  dc
-          - source_labels: [__meta_consul_node]
-            target_label:  host
-          - source_labels: [__address__, __meta_consul_service_metadata_coredns_metrics_port]
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
 
       # The Omada exporter, on k3s (k8s/apps/omada-exporter), found through the Kubernetes API; its
       # policy admits this pod (observability) on 9202.
