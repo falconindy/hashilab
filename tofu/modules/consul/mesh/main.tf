@@ -50,7 +50,6 @@ resource "consul_config_entry" "proxy_defaults" {
 locals {
   intentions = {
     "*" = [
-      { name = "traefik", action = "allow" },
       { name = "*", action = "deny" },
     ]
   }

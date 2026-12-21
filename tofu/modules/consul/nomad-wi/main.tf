@@ -51,7 +51,7 @@ resource "consul_acl_binding_rule" "service" {
 
 # ── ACL policies owned by this module ────────────────────────────────────────
 # The workload policies these roles attach (nomad-tasks + the task-identity ones:
-# traefik, coredns) live in policies/ here because this module
+# coredns) live in policies/ here because this module
 # is their only consumer — it creates both the policies and the roles/binding
 # rules that grant them. Same file-per-policy convention as the root policies.tf
 # (name = filename minus .hcl); Consul stores rules verbatim so no chomp().

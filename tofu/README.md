@@ -25,8 +25,8 @@ Four PKI engines:
   the self-signed root, `config/cluster`, `config/urls`, and the `servers` role.
 - `modules/vault/pki_int` — the `*.service.home` intermediate: the `pki_int`
   mount, the CSR → root-sign → import chain, `config/cluster`, `config/urls`,
-  and its one role, `traefik` (`*.service.home`-only, `no_store`), which the
-  traefik job's `pkiCert` template issues its wildcard from. `config/acme` is
+  and its one role, `registry` (the two docker-registry names only, `no_store`),
+  which the docker-registry job's `pkiCert` template issues from. `config/acme` is
   kept only to hold ACME **disabled** — the provider's delete is a no-op, so
   removing the resource would leave ACME on in Vault.
 - `modules/vault/pki_int_internal` — the internal-client-cert intermediate: same
@@ -94,7 +94,7 @@ The Nomad workload-identity flow into Vault:
 
 - `modules/vault/nomad-wi` — the Vault-side twin of `modules/consul/nomad-wi`.
   The `jwt-nomad` JWT auth method and its roles (`nomad-workloads`, the default
-  every bare `vault{}` block resolves to, plus `raft-snapshotter` and `traefik`). This is an
+  every bare `vault{}` block resolves to, plus `raft-snapshotter` and `docker-registry`). This is an
   auth method — **no key material, no `bootstrap` gate**. Must exist **before**
   Nomad's `vault{}` `default_identity` goes live (allocations begin their JWT
   login the moment a `vault{}` block deploys). Do not confuse with
@@ -110,8 +110,8 @@ The Nomad workload-identity flow into Vault:
   `roles[*].include_templated_policy`. The module also owns the static
   `raft-snapshots` policy (`policies/raft-snapshots.hcl`, used only by the
   `raft-snapshotter` role, which opts in via `roles[*].owned_policies`) and
-  `traefik-certs` (`policies/traefik-certs.hcl`, used only by the `traefik`
-  role, pinned to the `traefik` job); other
+  `registry-certs` (used only by the `docker-registry` role, pinned to the
+  `docker-registry` job); other
   policies come from `policies.tf` by reference (`token_policies`).
 
 Nomad OIDC login:
@@ -173,7 +173,7 @@ Policies:
   templated `nomad-workloads` + static `raft-snapshots` in `modules/vault/nomad-wi`,
   `internal-server-certs` in `modules/vault/approle`, the `anonymous` + daemon
   policies in `modules/consul/acl`, and the workload policies (`nomad-tasks`,
-  `traefik`, `coredns`) in `modules/consul/nomad-wi`. The
+  `coredns`) in `modules/consul/nomad-wi`. The
   only policy at the root is `admin` (a near-root policy for the solo sysadmin,
   attached to the OIDC login on both Vault and Nomad) — the one policy that is
   genuinely cross-cutting and not owned by a single module. There's **no root
@@ -301,7 +301,7 @@ tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_cluster.this' 
 tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_urls.this'    pki_int/config/urls
 tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_acme.this'    pki_int/config/acme
 tofu import 'module.vault_pki_int.vault_pki_secret_backend_config_auto_tidy.this' pki_int/config/auto-tidy
-tofu import 'module.vault_pki_int.vault_pki_secret_backend_role.traefik'        pki_int/roles/traefik
+tofu import 'module.vault_pki_int.vault_pki_secret_backend_role.registry'       pki_int/roles/registry
 
 # ── internal intermediate (pki_int_internal) ──
 tofu import 'module.vault_pki_int_internal.vault_mount.pki_int_internal' pki_int_internal
@@ -419,14 +419,14 @@ tofu import 'module.consul_acl.consul_acl_token_policy_attachment.anonymous' \
 # ── Consul Nomad workload identity (consul_nomad_wi) ──
 tofu import 'module.consul_nomad_wi.consul_acl_auth_method.nomad_workloads' nomad-workloads
 # The module owns its workload policies — import ID is the policy *ID* (UUID):
-for p in nomad-tasks traefik coredns; do
+for p in nomad-tasks coredns; do
   tofu import "module.consul_nomad_wi.consul_acl_policy.owned[\"$p.hcl\"]" \
     "$(consul acl policy read -name "$p" -format json | jq -r .ID)"
 done
 tofu import 'module.consul_nomad_wi.consul_acl_role.nomad_tasks' \
   "$(consul acl role read -name nomad-tasks -format json | jq -r .ID)"
 # The task-identity roles carry the like-named policy (import by role UUID):
-#   tofu import 'module.consul_nomad_wi.consul_acl_role.task_identity["traefik"]' <role-id>
+#   tofu import 'module.consul_nomad_wi.consul_acl_role.task_identity["coredns"]' <role-id>
 # Binding rules import by their UUID (from `consul acl binding-rule list -method nomad-workloads`):
 #   tofu import 'module.consul_nomad_wi.consul_acl_binding_rule.service' <rule-id>
 #   tofu import 'module.consul_nomad_wi.consul_acl_binding_rule.tasks'   <rule-id>
@@ -471,7 +471,7 @@ What each module manages. Resources marked _bootstrap_ only exist when
 - `vault_mount.pki_int` — the mount
 - `vault_pki_secret_backend_intermediate_cert_request` → `vault_pki_secret_backend_root_sign_intermediate` → `vault_pki_secret_backend_intermediate_set_signed` — the sign chain (_bootstrap_)
 - `vault_pki_secret_backend_config_cluster` / `..._config_urls` / `..._config_acme` (disabled) / `..._config_auto_tidy`
-- `vault_pki_secret_backend_role` — the `traefik` role
+- `vault_pki_secret_backend_role` — the `registry` role
 
 ### modules/vault/pki_int_internal
 
@@ -533,7 +533,7 @@ What each module manages. Resources marked _bootstrap_ only exist when
 
 ### modules/consul/nomad-wi
 
-- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`nomad-tasks` + the task-identity policies `traefik`, `coredns`)
+- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`nomad-tasks` + the task-identity policy `coredns`)
 - `consul_acl_auth_method` — the `nomad-workloads` JWT method
 - `consul_acl_role.nomad_tasks` — the `nomad-tasks` role (carries the owned `nomad-tasks` policy)
 - `consul_acl_role.task_identity` (`for_each`) — extra per-task-identity roles (each carries its owned `policy_file`)

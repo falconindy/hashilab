@@ -136,16 +136,6 @@ module "vault_nomad_wi" {
         nomad_job_id = "cluster-config-snapshotter"
       }
     }
-    "traefik" = {
-      # traefik-certs (modules/vault/nomad-wi/policies) lets it issue from
-      # pki_int/issue/traefik. Pinned to the internal traefik job; it reads no KV,
-      # so no templated policy.
-      token_policies = []
-      owned_policies = ["traefik-certs.hcl"]
-      bound_claims = {
-        nomad_job_id = "traefik"
-      }
-    }
     "docker-registry" = {
       # registry-certs lets it issue from pki_int/issue/registry (exact registry
       # hostnames only). Pinned to the docker-registry job; reads no KV.
@@ -175,19 +165,6 @@ module "vault_k8s_wi" {
       # The per-namespace KV policy is the module's accessor-templated one.
       include_templated_policy = true
       token_policies           = []
-    }
-
-    "k8s-traefik-certs" = {
-      # Lets the k3s internal Traefik issue its *.service.home wildcard from
-      # pki_int/issue/traefik (module-owned k8s-traefik-certs policy; the name is
-      # prefixed because the Nomad module owns a `traefik-certs` and Vault has one
-      # policy per name). Pinned to the one ServiceAccount the VaultPKISecret
-      # authenticates as; it reads no KV.
-      owned_policies = ["k8s-traefik-certs.hcl"]
-      token_policies = []
-      bound_claims = {
-        sub = "system:serviceaccount:traefik:traefik-certs"
-      }
     }
 
     "k8s-raft-snapshotter" = {
@@ -265,16 +242,12 @@ module "consul_nomad_wi" {
   # nomad-tasks and the task-identity policies below are owned by the module
   # (modules/consul/nomad-wi/policies) — it's their only consumer.
 
-  # Task identities that need more than the read-only nomad-tasks role. Traefik
-  # runs connect-aware and fetches its own Connect leaf cert (service:write on
-  # its service). (A `prometheus` identity, agent:read for the
-  # agents' own metrics, existed until Prometheus moved to k3s, where it has no
-  # Consul token: K3S_MIGRATION.md, Phase 4.)
+  # Task identities that need more than the read-only nomad-tasks role. (A
+  # `prometheus` identity, agent:read for the agents' own metrics, existed until
+  # Prometheus moved to k3s, where it has no Consul token: K3S_MIGRATION.md,
+  # Phase 4; a `traefik` one, service:write for its Connect leaf, until the Nomad
+  # Traefik was retired.)
   task_identity_roles = {
-    traefik = {
-      policy_file = "traefik.hcl"
-      selector    = "value.nomad_job_id == \"traefik\" and \"nomad_service\" not in value"
-    }
     # CoreDNS reads the per-name DNS flip list (dns/flip/*) from Consul KV when it
     # renders its Corefile; see policies/coredns.hcl.
     coredns = {

@@ -4,8 +4,8 @@ output "backend" {
 }
 
 output "role_name" {
-  description = "Name of the issuing role (the traefik job's pkiCert template issues from it)."
-  value       = vault_pki_secret_backend_role.traefik.name
+  description = "Name of the issuing role (the docker-registry job's pkiCert template issues from it)."
+  value       = vault_pki_secret_backend_role.registry.name
 }
 
 output "issuing_ca" {
