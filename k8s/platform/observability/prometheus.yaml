@@ -110,27 +110,6 @@ data:
           - source_labels: [__meta_consul_node]
             target_label:  host
 
-      - job_name: traefik
-        metrics_path: /metrics
-        scheme: https
-        tls_config:
-          server_name: traefik.service.home
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [traefik]
-        relabel_configs:
-          - source_labels: [__meta_consul_dc]
-            target_label:  dc
-          - source_labels: [__meta_consul_node]
-            target_label:  host
-          - source_labels: [__address__]
-            action: replace
-            regex: ([^:]+):.*
-            replacement: $1
-            target_label: __address__
-
       - job_name: tls-expiration
         metrics_path: /probe
         params:
@@ -853,20 +832,6 @@ data:
               summary: "PKI CA cert expiring soon: {{ $labels.filepath }}"
               description: "Root/intermediate CA cert watched by x509-exporter expires in under 14 days."
 
-          # Each internal Traefik instance issues its own *.service.home
-          # wildcard from pki_int via a ttl=100d pkiCert template
-          # (jobs/traefik.hcl), which re-issues at consul-template's
-          # default 0.9 lease threshold — ~10d left. Under 9d means
-          # that renewal should already have happened on this instance.
-          # max by serial for the same reason as the public cert below.
-          - alert: InternalWildcardCertExpiringSoon
-            expr: (max by (instance, host) (traefik_tls_certs_not_after{job="traefik", cn="*.service.home"}) - time()) < 9 * 86400
-            labels:
-              severity: warning
-            annotations:
-              summary: "Internal wildcard TLS cert expiring soon on {{ $labels.host }}"
-              description: "This Traefik instance's *.service.home wildcard (pkiCert from pki_int) expires in under 9 days, i.e. Nomad's template runner should already have re-issued it and hasn't."
-
           # --- Root filesystem space ---
           # nomad0-2 run on a ~99G root (the rest of the disk is the `vg_local` volume group that
           # TopoLVM serves local volumes from) that holds Consul/Nomad/Vault raft data, docker
@@ -1421,9 +1386,9 @@ data:
 
           # The k3s Traefik's wildcard is issued by the Vault Secrets
           # Operator, which renews at 10d left (expiryOffset in
-          # k8s/platform/traefik-internal/certificate.yaml), like Nomad's pkiCert.
-          # Same threshold and same "take the newest serial" reasoning as
-          # InternalWildcardCertExpiringSoon.
+          # k8s/platform/traefik-internal/certificate.yaml). Traefik never deletes a replaced
+          # cert's tls_certs_not_after series (one per serial), so take the newest serial per
+          # instance.
           - alert: K3sInternalWildcardCertExpiringSoon
             expr: (max by (instance, node) (traefik_tls_certs_not_after{job="k3s-traefik", cn="*.service.home"}) - time()) < 9 * 86400
             labels:
@@ -1690,8 +1655,8 @@ spec:
     accessControlMaxAge: 100
     addVaryHeader: true
 ---
-# The route: prometheus.service.home (Consul's metrics_proxy and the Nomad-side clients use it) and
-# prometheus.i.falconindy.com, on the internal Traefik. Reads only: the lifecycle and admin APIs
+# The route: prometheus.i.falconindy.com on the internal Traefik (the .service.home name no longer
+# resolves on the LAN, but the route still matches it). Reads only: the lifecycle and admin APIs
 # are off.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute

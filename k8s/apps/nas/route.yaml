@@ -1,0 +1,56 @@
+# The Synology NAS's web interface (DSM) at nas.i.falconindy.com, straight from the k3s Traefik:
+# nothing runs in this namespace. The NAS is not a pod, so the Service has no selector and its one
+# endpoint is written by hand (an EndpointSlice), the NAS's own address, not a name that Consul
+# or DNS has to answer. DSM serves plain HTTP on 5000 here (the port the `synology` role's Consul
+# service named); Traefik is the only TLS this name has. The Traefik namespace is not under the
+# network-policy baseline, so nothing else has to admit this hop.
+#
+# Health: a tile for a route with no Deployment has no answer, so the dashboard shows it UNKNOWN
+# (never healthy).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nas
+  labels:
+    lab.home/network-policy: baseline
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nas
+  namespace: nas
+spec:
+  ports:
+    - { name: http, port: 5000, targetPort: 5000, protocol: TCP }
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: nas
+  namespace: nas
+  labels:
+    kubernetes.io/service-name: nas
+addressType: IPv4
+ports:
+  - { name: http, port: 5000, protocol: TCP }
+endpoints:
+  - addresses: ["10.0.100.50"]
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: nas
+  namespace: nas
+  annotations:
+    lab.home/dashboard: "true"
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`nas.i.falconindy.com`)
+      kind: Rule
+      services:
+        - name: nas
+          port: 5000
+  tls: {}

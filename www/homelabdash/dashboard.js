@@ -242,12 +242,6 @@ function renderAlerts() {
 // happened hasn't.
 const VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS = 45 * 86400 * (1 - 0.667);
 
-// The internal Traefik's *.service.home wildcard (jobs/traefik.hcl) is a
-// ttl=2400h (100d) pkiCert rendered by Nomad's template runner, which
-// re-issues at consul-template's default VaultLeaseRenewalThreshold of 0.9
-// (Nomad doesn't expose it) — i.e. with ~10d left.
-const NOMAD_PKICERT_RENEWAL_THRESHOLD_SECONDS = 100 * 86400 * (1 - 0.9);
-
 // The k3s Traefik's *.i.falconindy.com wildcard is a Let's Encrypt certificate that cert-manager
 // issues (k8s/platform/traefik-internal/i-wildcard.yaml). It sets no `renewBefore`, so
 // cert-manager's default applies: renew with a third of the 90d lifetime left, i.e. 30d. Less
@@ -308,11 +302,8 @@ const PKI_MOUNTS = [
   },
 ];
 
-// Traefik's three wildcard certs, all read off its own
+// Traefik's two wildcard certs, both read off its own
 // traefik_tls_certs_not_after metric:
-//  - internal: *.service.home, which each jobs/traefik.hcl instance issues
-//    for itself straight from pki_int, so it's broken out per instance —
-//    one instance failing to renew is exactly what this is here to catch.
 //  - public: *.falconindy.com, Let's Encrypt. The public edge on k3s serves the one
 //    cert-manager issues (job k3s-ingress-public).
 //  - k3s: *.i.falconindy.com, which cert-manager issues once and both k3s
@@ -322,8 +313,6 @@ const PKI_MOUNTS = [
 // serial), so after an in-process renewal the old serial keeps exporting its
 // old expiry until restart. Take the newest serial per instance; for the
 // public cert, the Math.min in loadInfra() then picks the worst instance.
-const INTERNAL_WILDCARD_QUERY =
-  'max by (instance, host) (traefik_tls_certs_not_after{job="traefik", cn="*.service.home"}) - time()';
 const PUBLIC_WILDCARD_QUERY =
   'max by (instance) (traefik_tls_certs_not_after{job="k3s-ingress-public"}) - time()';
 const K3S_WILDCARD_QUERY =
@@ -333,7 +322,6 @@ let infraData = {
   uptime: [],
   certs: {},
   pki: {},
-  internalWildcard: [],
   publicWildcard: null,
   k3sWildcard: null,
 };
@@ -366,7 +354,6 @@ async function loadInfra() {
     boot,
     x509,
     probeCerts,
-    internalWildcardRows,
     publicWildcardRows,
     k3sWildcardRows,
     ...certResults
@@ -374,16 +361,12 @@ async function loadInfra() {
     promQuery("node_boot_time_seconds"),
     promQuery("x509_cert_not_after"),
     promQuery("probe_ssl_earliest_cert_expiry"),
-    promQuery(INTERNAL_WILDCARD_QUERY),
     promQuery(PUBLIC_WILDCARD_QUERY),
     promQuery(K3S_WILDCARD_QUERY),
     ...CERT_TYPES.filter((t) => t.query).map((t) => promQuery(t.query)),
   ]);
   const now = Date.now() / 1000;
 
-  infraData.internalWildcard = internalWildcardRows
-    .map((r) => ({ host: r.metric.host, seconds: Number(r.value[1]) }))
-    .sort((a, b) => a.host.localeCompare(b.host));
   infraData.publicWildcard = publicWildcardRows.length
     ? Math.min(...publicWildcardRows.map((r) => Number(r.value[1])))
     : null;
@@ -585,12 +568,6 @@ function renderTraefikCerts() {
       : [{ host: "i.falconindy.com", seconds: infraData.k3sWildcard }];
 
   container.innerHTML = [
-    certTypeCardHtml(
-      "internalWildcard",
-      "*.service.home",
-      infraData.internalWildcard,
-      NOMAD_PKICERT_RENEWAL_THRESHOLD_SECONDS,
-    ),
     certTypeCardHtml(
       "publicWildcard",
       "*.falconindy.com",
