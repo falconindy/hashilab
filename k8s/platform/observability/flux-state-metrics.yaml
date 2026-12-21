@@ -9,7 +9,7 @@
 # should not be able to take those down. The two share the chart, so this release is named
 # differently (its resources come out as `flux-state-metrics-kube-state-metrics`).
 #
-# Nothing else needs changing. Prometheus's `k3s-kube-state-metrics` job already keeps every pod in
+# Nothing else needs changing. Prometheus's `kube-state-metrics` job already keeps every pod in
 # this namespace named `kube-state-metrics` with a port called `http`, so it scrapes this one too.
 #
 # Only the Flux kinds this cluster installs are listed (source, kustomize and helm controllers:

@@ -8,7 +8,7 @@
 # Reached three ways:
 #   - pods: `victorialogs.observability.svc:9428`;
 #   - everything else (the Nomad Vector, Grafana, the browser): the route below;
-#   - Prometheus: pod discovery (the `k3s-victorialogs` job), as for kube-state-metrics.
+#   - Prometheus: pod discovery (the `victorialogs` job), as for kube-state-metrics.
 # Its dashboard tile is the route's `lab.home/dashboard` annotation (k8s/README.md).
 #
 # observability is exempt from Pod Security and the network baseline like the rest of monitoring

@@ -29,14 +29,14 @@
           "type": "prometheus",
           "uid": "${prometheus}"
         },
-        "query": "label_values(traefik_entrypoint_requests_total{job=\"k3s-ingress-public\"}, job)",
+        "query": "label_values(traefik_entrypoint_requests_total{job=\"ingress-public\"}, job)",
         "refresh": 2,
         "includeAll": false,
         "multi": false,
         "hide": 2,
         "current": {
-          "text": "k3s-ingress-public",
-          "value": "k3s-ingress-public"
+          "text": "ingress-public",
+          "value": "ingress-public"
         }
       },
       {

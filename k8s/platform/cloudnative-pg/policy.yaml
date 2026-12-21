@@ -14,7 +14,7 @@
 #
 # The API server is `toEntities`/`fromEntities: [kube-apiserver]`, limited to a port: the entity
 # is the nodes' own addresses on EVERY port unless limited (Consul's API lives there too).
-# Metrics (8080) accept Prometheus only (observability/prometheus.yaml, job k3s-cnpg-operator).
+# Metrics (8080) accept Prometheus only (observability/prometheus.yaml, job cnpg-operator).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

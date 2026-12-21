@@ -172,7 +172,7 @@ data:
       # The CA expiry exporter, on k3s (k8s/platform/observability/x509-exporter.yaml), found through
       # the Kubernetes API like kube-state-metrics. The dashboard and X509WatchedCertExpiringSoon read
       # the metric by its `filepath` label, not by this job's name.
-      - job_name: k3s-x509-exporter
+      - job_name: x509-exporter
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -238,7 +238,7 @@ data:
 
       # VictoriaLogs on k3s (k8s/platform/observability/victorialogs.yaml), found through the
       # Kubernetes API like kube-state-metrics.
-      - job_name: k3s-victorialogs
+      - job_name: victorialogs
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -257,32 +257,11 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
-      - job_name: vector
-        metrics_path: /metrics
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [vector]
-        relabel_configs:
-          # Scrape Vector's own pipeline metrics via the sidecar-exposed port.
-          - source_labels: [__meta_consul_service_metadata_vector_metrics_port]
-            action: keep
-            regex: (.+)
-          - source_labels: [__address__, __meta_consul_service_metadata_vector_metrics_port]
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
-          - source_labels: [__meta_consul_dc]
-            target_label:  dc
-          - source_labels: [__meta_consul_node]
-            target_label:  host
-
       # ── k3s ────────────────────────────────────────────────────────
       # Discovered through the Kubernetes API with this pod's ServiceAccount (`prometheus`,
       # k8s/platform/observability/access.yaml), not Consul: the k3s components are not in the
       # catalog. Node-level targets are reached by node address; pod targets by pod IP.
-      - job_name: k3s-apiserver
+      - job_name: apiserver
         scheme: https
         metrics_path: /metrics
         authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
@@ -296,7 +275,7 @@ data:
           - source_labels: [__meta_kubernetes_node_name]
             target_label: node
 
-      - job_name: k3s-kubelet
+      - job_name: kubelet
         scheme: https
         metrics_path: /metrics
         authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
@@ -310,7 +289,7 @@ data:
           - source_labels: [__meta_kubernetes_node_name]
             target_label: node
 
-      - job_name: k3s-cadvisor
+      - job_name: cadvisor
         scheme: https
         metrics_path: /metrics/cadvisor
         authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
@@ -325,7 +304,7 @@ data:
             target_label: node
 
       # etcd's own listener (etcd-expose-metrics), plain http, read-only.
-      - job_name: k3s-etcd
+      - job_name: etcd
         scheme: http
         metrics_path: /metrics
         kubernetes_sd_configs:
@@ -339,7 +318,7 @@ data:
 
       # Cilium agent (9962), Hubble (9965) and Envoy (9964) on every node,
       # and the operator (9963): all hostNetwork, so the pod IP is the node's.
-      - job_name: k3s-cilium
+      - job_name: cilium
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -363,7 +342,7 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
-      - job_name: k3s-coredns
+      - job_name: coredns
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -382,7 +361,7 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
-      - job_name: k3s-traefik
+      - job_name: traefik
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -405,7 +384,7 @@ data:
       # pod-internal `metrics` entrypoint that its Service does not publish. Its network policy admits
       # this pod on 9100 for exactly this. Router counters carry the `@file` router names (one per
       # public host); the certificate series is the file-provided Let's Encrypt one.
-      - job_name: k3s-ingress-public
+      - job_name: ingress-public
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -426,7 +405,7 @@ data:
 
       # The geo filter (platform/geofence): its own /metrics on 8080, which the policy admits Prometheus
       # to. Decision counts by reason, database load and build time.
-      - job_name: k3s-geofence
+      - job_name: geofence
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -451,7 +430,7 @@ data:
       # Prometheus on 9187 (apps/immich/policy.yaml is the example). `cluster` is the label the
       # CloudNativePG dashboard and rules group by; the exporter also sets it on a few series, which
       # keeps its own value as exported_cluster.
-      - job_name: k3s-cnpg
+      - job_name: cnpg
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -473,7 +452,7 @@ data:
 
       # The CloudNativePG operator (cnpg-system): reconcile and webhook counters, which the dashboard's
       # operator selector reads. Its policy admits Prometheus on 8080 (platform/cloudnative-pg).
-      - job_name: k3s-cnpg-operator
+      - job_name: cnpg-operator
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -521,7 +500,7 @@ data:
           - target_label: __address__
             replacement: 127.0.0.1:9115
 
-      - job_name: k3s-cert-manager
+      - job_name: cert-manager
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -545,7 +524,7 @@ data:
       # MetalLB serves metrics over https with its own certificate and
       # authorizes the bearer token (the /metrics rule in access.yaml), so
       # the token is what protects it; the self-signed cert is not verified.
-      - job_name: k3s-metallb
+      - job_name: metallb
         scheme: https
         metrics_path: /metrics
         authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
@@ -571,7 +550,7 @@ data:
 
       # The Vault Secrets Operator's metrics sit behind its kube-rbac-proxy
       # (8443, https, same token authorization as MetalLB).
-      - job_name: k3s-vault-secrets-operator
+      - job_name: vault-secrets-operator
         scheme: https
         metrics_path: /metrics
         authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
@@ -593,7 +572,7 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
-      - job_name: k3s-kube-state-metrics
+      - job_name: kube-state-metrics
         metrics_path: /metrics
         honor_labels: true
         kubernetes_sd_configs:
@@ -613,7 +592,7 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
 
-      - job_name: k3s-vector
+      - job_name: vector
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
@@ -904,12 +883,12 @@ data:
               description: "At the rate of the last 6 hours, the root filesystem on {{ $labels.instance }} runs out of space in under a day."
 
       # The public edge on k3s (platform/ingress-public). Written against the
-      # k3s-ingress-public scrape job and the public-edge-probe job.
+      # ingress-public scrape job and the public-edge-probe job.
       - name: public-edge
         rules:
           # `up == 0` cannot fire for a pod that does not exist, so alert on the job having no live target.
           - alert: PublicEdgeDown
-            expr: (sum(up{job="k3s-ingress-public"}) or vector(0)) < 1
+            expr: (sum(up{job="ingress-public"}) or vector(0)) < 1
             for: 3m
             labels:
               severity: critical
@@ -929,7 +908,7 @@ data:
           # A bad route file does not take the edge down: Traefik keeps serving the last good
           # configuration and logs the error, so the only symptom is a change that never took effect.
           - alert: PublicEdgeConfigReloadFailing
-            expr: traefik_config_last_reload_failure{job="k3s-ingress-public"} > traefik_config_last_reload_success{job="k3s-ingress-public"}
+            expr: traefik_config_last_reload_failure{job="ingress-public"} > traefik_config_last_reload_success{job="ingress-public"}
             for: 5m
             labels:
               severity: warning
@@ -941,10 +920,10 @@ data:
           # single failed request at 3 a.m. does not page.
           - alert: PublicEdgeServerErrors
             expr: |
-              sum by (router) (rate(traefik_router_requests_total{job="k3s-ingress-public", code=~"5.."}[10m]))
-                / clamp_min(sum by (router) (rate(traefik_router_requests_total{job="k3s-ingress-public"}[10m])), 0.001)
+              sum by (router) (rate(traefik_router_requests_total{job="ingress-public", code=~"5.."}[10m]))
+                / clamp_min(sum by (router) (rate(traefik_router_requests_total{job="ingress-public"}[10m])), 0.001)
                 > 0.1
-              and sum by (router) (rate(traefik_router_requests_total{job="k3s-ingress-public"}[10m])) > 0.02
+              and sum by (router) (rate(traefik_router_requests_total{job="ingress-public"}[10m])) > 0.02
             for: 10m
             labels:
               severity: warning
@@ -955,7 +934,7 @@ data:
           # The per-client rate limit answering 429 means one address exceeded 1,800 requests a minute
           # (a flood or a scanner), or the limit is too tight for a real client.
           - alert: PublicEdgeRateLimiting
-            expr: sum by (router) (increase(traefik_router_requests_total{job="k3s-ingress-public", code="429"}[10m])) > 50
+            expr: sum by (router) (increase(traefik_router_requests_total{job="ingress-public", code="429"}[10m])) > 50
             for: 5m
             labels:
               severity: warning
@@ -966,7 +945,7 @@ data:
           # cert-manager renews at two thirds of a 90-day lifetime, 30 days before expiry. 20 days left
           # means the renewal has been failing for 10: well before anyone sees an expired certificate.
           - alert: PublicEdgeCertExpiringSoon
-            expr: (max by (instance, sans) (traefik_tls_certs_not_after{job="k3s-ingress-public"}) - time()) < 20 * 86400
+            expr: (max by (instance, sans) (traefik_tls_certs_not_after{job="ingress-public"}) - time()) < 20 * 86400
             labels:
               severity: warning
             annotations:
@@ -979,7 +958,7 @@ data:
       - name: geofence
         rules:
           - alert: GeofenceDown
-            expr: (sum(up{job="k3s-geofence"}) or vector(0)) < 1
+            expr: (sum(up{job="geofence"}) or vector(0)) < 1
             for: 2m
             labels:
               severity: critical
@@ -988,7 +967,7 @@ data:
               description: "No geofence pod has been scraped for 2 minutes. The edge's forwardAuth call fails closed, so the three public names return errors until it is back (kubectl -n geofence get pods; logs; the policy admits Prometheus on 8080)."
 
           - alert: GeofenceNoDatabase
-            expr: min(geofence_database_loaded{job="k3s-geofence"}) < 1
+            expr: min(geofence_database_loaded{job="geofence"}) < 1
             for: 2m
             labels:
               severity: critical
@@ -999,7 +978,7 @@ data:
           # A refresh that does not open is rejected and the old database keeps serving, so the only
           # symptom is that the file you copied never took effect.
           - alert: GeofenceDatabaseReloadFailing
-            expr: increase(geofence_database_reloads_total{job="k3s-geofence", result="error"}[15m]) > 0
+            expr: increase(geofence_database_reloads_total{job="geofence", result="error"}[15m]) > 0
             for: 15m
             labels:
               severity: warning
@@ -1009,14 +988,14 @@ data:
 
           # MaxMind publishes GeoLite2 twice a week; the share's copy is refreshed by hand.
           - alert: GeofenceDatabaseStale
-            expr: (time() - max(geofence_database_build_timestamp_seconds{job="k3s-geofence"})) > 60 * 86400
+            expr: (time() - max(geofence_database_build_timestamp_seconds{job="geofence"})) > 60 * 86400
             labels:
               severity: warning
             annotations:
               summary: "The geo filter's database is over 60 days old"
               description: "Addresses move between countries and providers; refresh /clusterdata/geoip/GeoLite2-City.mmdb from MaxMind."
 
-      # k3s. Written against the k3s-* scrape
+      # k3s. Written against the k3s scrape
       # jobs; TargetDown above already covers any single target going dark.
       # CloudNativePG databases (apps/immich/database.yaml: three instances, one per node, a quorum of
       # one synchronous standby). The first alert is the one that matters most: with
@@ -1133,7 +1112,7 @@ data:
           # The operator performs failover and every Cluster change, so a database keeps serving
           # without it but cannot heal.
           - alert: CNPGOperatorDown
-            expr: (sum(up{job="k3s-cnpg-operator"}) or vector(0)) < 1
+            expr: (sum(up{job="cnpg-operator"}) or vector(0)) < 1
             for: 5m
             labels:
               severity: warning
@@ -1148,7 +1127,7 @@ data:
           # (all servers down, access revoked, discovery broken) there
           # is nothing for `up == 0` to fire on, so alert on the absence.
           - alert: K3sMetricsBlind
-            expr: absent(up{job="k3s-apiserver"} == 1)
+            expr: absent(up{job="apiserver"} == 1)
             for: 10m
             labels:
               severity: critical
@@ -1327,7 +1306,7 @@ data:
             # restarts, so a restart is the usual fix. The 30-day bucket's
             # le label is rendered "2.592e+06", not "2592000": a selector
             # on the integer silently matches nothing.
-            expr: sum by (node) (increase(apiserver_client_certificate_expiration_seconds_bucket{job="k3s-apiserver", le="2.592e+06"}[5m])) > 0
+            expr: sum by (node) (increase(apiserver_client_certificate_expiration_seconds_bucket{job="apiserver", le="2.592e+06"}[5m])) > 0
             labels:
               severity: warning
             annotations:
@@ -1340,7 +1319,7 @@ data:
           # cert's tls_certs_not_after series (one per serial), so take the newest serial per
           # instance.
           - alert: K3sInternalWildcardCertExpiringSoon
-            expr: (max by (instance, node) (traefik_tls_certs_not_after{job="k3s-traefik", cn="*.service.home"}) - time()) < 9 * 86400
+            expr: (max by (instance, node) (traefik_tls_certs_not_after{job="traefik", cn="*.service.home"}) - time()) < 9 * 86400
             labels:
               severity: warning
             annotations:

@@ -11,7 +11,7 @@
 #
 # The files must keep the PATHS /certs/trust/<mount>.pem: the exporter labels each series with
 # its file path, and the dashboard and the alert identify a certificate by that label.
-# Prometheus finds the pod through Kubernetes service discovery (the `k3s-x509-exporter` job),
+# Prometheus finds the pod through Kubernetes service discovery (the `x509-exporter` job),
 # the same way as kube-state-metrics.
 #
 # The namespace is `observability`, exempt from the network baseline like the rest of monitoring

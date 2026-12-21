@@ -411,7 +411,7 @@ if [ "$do_edge" -eq 1 ]; then
   expect blocked "a pod in another namespace cannot reach the edge" "$in" client "http://$edge_ip:8443/"
   # Only Prometheus (by its labels, in namespace observability) may reach the metrics port; nothing here
   # can impersonate it, so every pod of these namespaces is refused. The allowed case is checked live:
-  # `up{job="k3s-ingress-public"}` is 1.
+  # `up{job="ingress-public"}` is 1.
   expect blocked "a pod in an exempt namespace cannot scrape the edge's metrics (:9100)" "$out" stranger "http://$edge_ip:9100/"
   expect blocked "a pod in another namespace cannot scrape the edge's metrics (:9100)" "$in" client "http://$edge_ip:9100/"
   if [ "$do_nomad" -eq 1 ]; then

@@ -305,7 +305,7 @@ const PKI_MOUNTS = [
 // Traefik's two wildcard certs, both read off its own
 // traefik_tls_certs_not_after metric:
 //  - public: *.falconindy.com, Let's Encrypt. The public edge on k3s serves the one
-//    cert-manager issues (job k3s-ingress-public).
+//    cert-manager issues (job ingress-public).
 //  - k3s: *.i.falconindy.com, which cert-manager issues once and both k3s
 //    Traefik pods serve (the same serial), so it is one row: the worst pod,
 //    in case one has not yet picked up a renewed Secret.
@@ -314,9 +314,9 @@ const PKI_MOUNTS = [
 // old expiry until restart. Take the newest serial per instance; for the
 // public cert, the Math.min in loadInfra() then picks the worst instance.
 const PUBLIC_WILDCARD_QUERY =
-  'max by (instance) (traefik_tls_certs_not_after{job="k3s-ingress-public"}) - time()';
+  'max by (instance) (traefik_tls_certs_not_after{job="ingress-public"}) - time()';
 const K3S_WILDCARD_QUERY =
-  'max by (instance) (traefik_tls_certs_not_after{job="k3s-traefik", cn="*.i.falconindy.com"}) - time()';
+  'max by (instance) (traefik_tls_certs_not_after{job="traefik", cn="*.i.falconindy.com"}) - time()';
 
 let infraData = {
   uptime: [],
