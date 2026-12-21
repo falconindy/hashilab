@@ -1,0 +1,37 @@
+---
+# The LAN resolver on each node (K3S_MIGRATION.md, Phase 8): CoreDNS as a host service on the
+# node's own address. Built dark: site.yml runs this role only where `coredns_host_enabled` is
+# true, which nothing sets yet. Turn it on at the handoff, after stopping the Nomad `coredns` job
+# (its DNAT of host port 53 would otherwise shadow this listener).
+coredns_version: "1.15.0"
+# The release's published sha256 (coredns_<version>_linux_amd64.tgz.sha256).
+coredns_sha256: "2495c5b8f3fab6d0a336c397f1227b75406d86e6ec7125744a29df9e936ab8cd"
+
+# Where it listens: the node's LAN address, never 0.0.0.0, because systemd-resolved owns
+# 127.0.0.53 and 172.17.0.1 on port 53. Overridable for a rehearsal on another port
+# (`-e coredns_port=5353`).
+coredns_bind: "{{ ansible_host }}"
+coredns_port: 53
+
+# Tier 3: AdGuard on k3s, through the NodePort of k8s/apps/adguard (the node's own, on loopback).
+# Tried in order; the public resolvers (DoT) are the fallback whenever it does not answer. The
+# `tls_servername` covers the whole block, hence Google only.
+coredns_adguard: "127.0.0.1:30053"
+coredns_fallback_upstreams: ["tls://8.8.8.8", "tls://8.8.4.4"]
+coredns_fallback_servername: dns.google
+
+# `home` and `consul`: the Consul agents' DNS, the local one first and then the other nodes'.
+coredns_consul_dns: >-
+  {{ ['127.0.0.1:8600'] +
+     (groups['consul_servers'] | difference([inventory_hostname])
+      | map('extract', hostvars, 'ansible_host') | map('regex_replace', '$', ':8600') | list) }}
+
+# The k3s ingress (MetalLB), and the names under `service.home` that it answers instead of
+# Consul. Each is a route on the internal Traefik; they are the names that were flipped
+# (`dns/flip/*` in Consul KV, retired with Consul in Phase 9b). VERIFY against the live KV before
+# the handoff: `consul kv get -recurse dns/flip` (needs bin/supercow).
+coredns_ingress_address: 10.0.100.200
+coredns_ingress_service_names:
+  - homeassistant-mcp
+  - prometheus
+  - victorialogs

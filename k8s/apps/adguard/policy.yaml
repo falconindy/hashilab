@@ -1,0 +1,48 @@
+# Network policy for adguard. Everything not allowed here is denied by the namespace's
+# `lab.home/network-policy: baseline` label (which also carries the DNS rule for the pod itself).
+#
+#   in:  (1) the nodes, on port 53 (UDP and TCP): the forwarders' queries arrive through the
+#        NodePort, as `host` on the pod's own node and as `remote-node` from the others (without
+#        this, a query to another node's NodePort is dropped: tested 2026-12-20);
+#        (2) the k3s Traefik, on the web port.
+#   out: its upstream resolvers and filter lists, on the public internet only: plain DNS for the
+#        bootstrap addresses, DoT (853) and HTTPS/DoH (443, UDP as well for HTTP/3); nothing in
+#        a private range.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: adguard
+  namespace: adguard
+spec:
+  endpointSelector:
+    matchLabels:
+      app: adguard
+  ingress:
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "53", protocol: UDP }
+            - { port: "53", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+      toPorts:
+        - ports:
+            - { port: "80", protocol: TCP }
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 100.64.0.0/10
+      toPorts:
+        - ports:
+            - { port: "53", protocol: UDP }
+            - { port: "53", protocol: TCP }
+            - { port: "853", protocol: TCP }
+            - { port: "443", protocol: TCP }
+            - { port: "443", protocol: UDP }

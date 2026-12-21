@@ -45,3 +45,15 @@ firewall_nomad_dynamic_ports: 20000-32000
 # float between that DC's nodes. Each entry: port (number or "a-b" range),
 # proto (tcp|udp), comment, and optionally from: any (default: trusted subnets).
 firewall_job_ports: []
+
+# The node's own DNS resolver (roles/coredns), a host listener on port 53 that the INPUT hook now
+# sees: under Nomad CoreDNS was a DNAT'd bridge port on the forward hook, which this ruleset never
+# filtered. Off until the handoff; set `firewall_dns_forwarder: true` with `coredns_host_enabled`.
+#
+# Clients: the trusted LAN and the containers/pods, plus the local-only device VLAN, deliberately
+# for port 53 ONLY (it is never trusted for anything else): the RATGDO and cameras resolve names
+# through the LAN resolvers, which they reached through the DNAT before. The nodes also reach each
+# other's Consul DNS (8600), which the forwarders ask when their own agent is down.
+firewall_dns_forwarder: false
+firewall_dns_extra_cidrs:
+  - 10.0.20.0/24

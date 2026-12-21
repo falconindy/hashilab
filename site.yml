@@ -40,6 +40,12 @@
     - role: vault_agent
       tags: ["vault_agent"]
 
+    # The LAN resolver on each node (Phase 8). Dark: nothing sets coredns_host_enabled until the
+    # handoff from the Nomad `coredns` job, whose host-port DNAT would shadow this listener.
+    - role: coredns
+      tags: ["coredns"]
+      when: "'k3s_servers' in group_names and (coredns_host_enabled | default(false) | bool)"
+
 # Config/package changes to consul, nomad, and vault deliberately do NOT restart
 # the daemon in place — that would risk quorum on a three-node control plane.
 # Each role instead flags its host (the *_restart_needed facts, set by handlers).

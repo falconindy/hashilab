@@ -1,0 +1,81 @@
+# {{ ansible_managed }}
+#
+# The LAN resolver on this node (roles/coredns). Three zones, no Consul template:
+#   i.falconindy.com  answered here, statically (every one-label name, and the apex)
+#   home, consul      Consul DNS (the agents on the nodes), with the few names that now live on
+#                     the k3s ingress answered here
+#   everything else   AdGuard on k3s, or a public resolver when AdGuard does not answer
+# The `reload` plugin picks up edits to this file, so a change does not restart the resolver.
+
+(common) {
+    bind {{ coredns_bind }}
+    errors
+    reload
+}
+
+. {
+    import common
+
+    forward . {{ coredns_adguard }} {{ coredns_fallback_upstreams | join(' ') }} {
+        policy sequential
+        tls_servername {{ coredns_fallback_servername }}
+        health_check 5s
+    }
+
+    cache {
+        success 1000
+        prefetch 5 10m
+        serve_stale 1h immediate
+    }
+}
+
+home:{{ coredns_port }} consul:{{ coredns_port }} {
+    import common
+
+    # Names that moved to the k3s ingress. The second block gives every other query type an empty
+    # answer, so that a resolver does not discard the A record over a missing AAAA; `fallthrough`
+    # on both is required, or an ordinary name would be answered SERVFAIL here and never reach
+    # Consul.
+    template IN A service.home {
+        match "^({{ coredns_ingress_service_names | join('|') }})\.service\.home\.$"
+        answer "{% raw %}{{ .Name }}{% endraw %} 10 IN A {{ coredns_ingress_address }}"
+        fallthrough
+    }
+    template IN ANY service.home {
+        match "^({{ coredns_ingress_service_names | join('|') }})\.service\.home\.$"
+        rcode NOERROR
+        fallthrough
+    }
+
+    forward . {{ coredns_consul_dns | join(' ') }} {
+        policy sequential
+        health_check 5s
+    }
+
+    header {
+        response set ra
+    }
+}
+
+i.falconindy.com:{{ coredns_port }} {
+    import common
+
+    # Every one-label name and the apex are the k3s ingress. Anything deeper is NXDOMAIN.
+    template IN A i.falconindy.com {
+        match "^([^.]+\.)?i\.falconindy\.com\.$"
+        answer "{% raw %}{{ .Name }}{% endraw %} 60 IN A {{ coredns_ingress_address }}"
+        fallthrough
+    }
+    template IN ANY i.falconindy.com {
+        match "^([^.]+\.)?i\.falconindy\.com\.$"
+        rcode NOERROR
+        fallthrough
+    }
+    template IN ANY i.falconindy.com {
+        rcode NXDOMAIN
+    }
+
+    header {
+        response set ra
+    }
+}

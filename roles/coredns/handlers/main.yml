@@ -1,0 +1,10 @@
+---
+# Only the binary and the unit restart it; a Corefile edit is picked up by the `reload` plugin
+# within seconds, which is why it does not notify this.
+- name: Restart coredns
+  ansible.builtin.systemd_service:
+    name: coredns.service
+    daemon_reload: true
+    state: restarted
+  # In check mode on a fresh host the unit was never written.
+  ignore_errors: "{{ ansible_check_mode }}"

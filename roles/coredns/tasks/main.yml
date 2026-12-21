@@ -1,0 +1,80 @@
+---
+# CoreDNS as a host service, the LAN resolver on each node (Phase 8). See defaults/main.yml for
+# the design and for why the role is dark until `coredns_host_enabled`. Debian does not package
+# CoreDNS, so the pinned upstream release is installed, checked against its published sha256.
+- name: Create the coredns user
+  ansible.builtin.user:
+    name: coredns
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create the release and config directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /opt/coredns
+    - "/opt/coredns/{{ coredns_version }}"
+    - /etc/coredns
+
+- name: Download the CoreDNS release
+  ansible.builtin.get_url:
+    url: "https://github.com/coredns/coredns/releases/download/v{{ coredns_version }}/coredns_{{ coredns_version }}_linux_amd64.tgz"
+    dest: "/opt/coredns/coredns_{{ coredns_version }}_linux_amd64.tgz"
+    checksum: "sha256:{{ coredns_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  # In check mode the directory above was never created.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Unpack the CoreDNS binary
+  ansible.builtin.unarchive:
+    src: "/opt/coredns/coredns_{{ coredns_version }}_linux_amd64.tgz"
+    dest: "/opt/coredns/{{ coredns_version }}"
+    remote_src: true
+    creates: "/opt/coredns/{{ coredns_version }}/coredns"
+    owner: root
+    group: root
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# A symlink, so the unit never changes with a version and the old binary stays for a rollback.
+- name: Point /usr/local/bin/coredns at this version
+  ansible.builtin.file:
+    src: "/opt/coredns/{{ coredns_version }}/coredns"
+    dest: /usr/local/bin/coredns
+    state: link
+  notify: Restart coredns
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Install the Corefile
+  ansible.builtin.template:
+    src: os/etc/coredns/Corefile.j2
+    dest: /etc/coredns/Corefile
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the coredns unit
+  ansible.builtin.template:
+    src: os/etc/systemd/system/coredns.service.j2
+    dest: /etc/systemd/system/coredns.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart coredns
+
+- name: Pick up the unit before starting it
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start coredns
+  ansible.builtin.systemd_service:
+    name: coredns.service
+    enabled: true
+    state: started
+  # In check mode on a fresh host the unit above was never written.
+  ignore_errors: "{{ ansible_check_mode }}"

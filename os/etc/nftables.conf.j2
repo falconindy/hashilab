@@ -88,6 +88,17 @@ table inet hashilab {
     meta l4proto { tcp, udp } th dport 8302 ip saddr @servers_v4 counter accept comment "consul serf wan"
 {% endif %}
 
+{% if firewall_dns_forwarder %}
+    # --- LAN resolver (roles/coredns) ---------------------------------------
+    meta l4proto { tcp, udp } th dport 53 ip saddr @trusted_v4 counter accept comment "dns forwarder (lan, containers, pods)"
+{% if firewall_dns_extra_cidrs %}
+    meta l4proto { tcp, udp } th dport 53 ip saddr { {{ firewall_dns_extra_cidrs | join(', ') }} } counter accept comment "dns forwarder (local-only device VLAN, port 53 only)"
+{% endif %}
+{% if 'consul_clients' in group_names %}
+    meta l4proto { tcp, udp } th dport 8600 ip saddr @cluster_v4 counter accept comment "consul dns (peer forwarders)"
+{% endif %}
+
+{% endif %}
     # --- nomad --------------------------------------------------------------
 {% if 'nomad_clients' in group_names or 'nomad_servers' in group_names %}
     tcp dport 4646 ip saddr @trusted_v4 counter accept comment "nomad http api"
