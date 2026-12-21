@@ -38,6 +38,10 @@ data:
         location / {
             root /srv/www/homelabdash;
             index index.html;
+            # Revalidate every load (the ETag makes it a 304 when nothing changed). With no
+            # Cache-Control a browser reuses dashboard.js on a heuristic, so a change to the page
+            # does not reach one that already has a copy.
+            add_header Cache-Control "no-cache" always;
         }
 
         # The read-only API proxy (see the header of workload.yaml). GET only; the sidecar refuses
