@@ -20,17 +20,6 @@ variable "vault_oidc_client_secret" {
   sensitive   = true
 }
 
-variable "nomad_oidc_client_id" {
-  description = "Pocket-ID \"Nomad\" client ID (a DIFFERENT client from Vault's). Supply in secrets.auto.tfvars."
-  type        = string
-}
-
-variable "nomad_oidc_client_secret" {
-  description = "Pocket-ID \"Nomad\" client secret. Supply in secrets.auto.tfvars (gitignored)."
-  type        = string
-  sensitive   = true
-}
-
 module "vault_pki" {
   source = "./modules/vault/pki"
 
@@ -85,47 +74,8 @@ module "vault_approle" {
   token_bound_cidrs  = ["10.0.100.0/24", "10.0.1.99/32"]
 }
 
-module "vault_nomad" {
-  source = "./modules/vault/nomad"
-
-  nomad_address = local.nomad_address
-}
-
-# The Nomad workload-identity flow INTO Vault: the jwt-nomad auth method + its
-# roles. The Vault-side twin of module.consul_nomad_wi. NB module.vault_nomad
-# above is the OPPOSITE direction (Vault minting Nomad mgmt tokens); this is Nomad
-# allocs logging in to Vault. The accessor-templated nomad-workloads policy is
-# owned by the module (it must embed the mount accessor), as is raft-snapshots
-# (the raft-snapshotter role opts in via owned_policies). Must exist before
-# Nomad's vault{} default_identity goes live (see module).
-module "vault_nomad_wi" {
-  source = "./modules/vault/nomad-wi"
-
-  roles = {
-    "nomad-workloads" = {
-      # The per-workload KV policy is the module's accessor-templated one.
-      include_templated_policy = true
-      token_policies           = []
-    }
-    "raft-snapshotter" = {
-      # raft-snapshots is owned by the module (modules/vault/nomad-wi/policies) —
-      # only this role uses it.
-      token_policies = []
-      owned_policies = ["raft-snapshots.hcl"]
-      # This role hands out Consul + Nomad management tokens, so pin it to the one
-      # job that's meant to use it. Nomad's workload-identity nomad_job_id claim is
-      # the PARENT job id even for a periodic child — the timestamped child id shows
-      # up in the alloc's Job ID and in `sub`, but NOT in this claim — so match the
-      # bare parent name (exact, no glob needed).
-      bound_claims = {
-        nomad_job_id = "cluster-config-snapshotter"
-      }
-    }
-  }
-}
-
 # The Kubernetes workload-identity flow INTO Vault: the jwt-k8s auth method + its
-# roles, the k3s twin of module.vault_nomad_wi. Pods log in (through the Vault
+# roles. Pods log in (through the Vault
 # Secrets Operator) with a service-account token for audience `vault`, validated
 # offline against the cluster's public signing key, and get a token scoped to
 # kv/default/<their namespace>/*. See K3S_MIGRATION.md, item 0.2.
@@ -182,17 +132,8 @@ module "vault_k8s_wi" {
   }
 }
 
-module "nomad_oidc" {
-  source = "./modules/nomad/oidc"
-
-  nomad_address      = local.nomad_address
-  oidc_discovery_url = local.oidc_discovery_url
-  oidc_client_id     = var.nomad_oidc_client_id
-  oidc_client_secret = var.nomad_oidc_client_secret
-}
-
 # The Vault Consul secrets engine — mints break-glass Consul management tokens
-# (bin/supercow). Mirrors module.vault_nomad; needs a Consul management token
+# (bin/supercow). Needs a Consul management token
 # in CONSUL_HTTP_TOKEN (see providers.tf).
 module "vault_consul" {
   source = "./modules/vault/consul"
@@ -206,20 +147,6 @@ module "vault_consul" {
 # their only consumer; the daemon-token set and anonymous policy are its defaults.
 module "consul_acl" {
   source = "./modules/consul/acl"
-}
-
-# The Nomad workload-identity flow into Consul: the nomad-workloads JWT auth
-# method, the per-service + serviceless binding rules, and the nomad-tasks role.
-# Apply this BEFORE Nomad's consul{} gets its identity blocks (see the module).
-module "consul_nomad_wi" {
-  source = "./modules/consul/nomad-wi"
-
-  nomad_jwks_url = local.nomad_jwks_url
-  # nomad-tasks is owned by the module (modules/consul/nomad-wi/policies) — it's
-  # its only consumer.
-  #
-  # No task-identity roles are set: the ones that existed (prometheus, traefik,
-  # coredns) went with the workloads they served.
 }
 
 # The mesh config-entry layer: the Consul config entries that shape the Connect
@@ -276,26 +203,6 @@ output "vault_oidc_accessor" {
   value = module.vault_oidc.accessor
 }
 
-output "vault_nomad_backend" {
-  value = module.vault_nomad.backend
-}
-
-output "vault_nomad_role" {
-  value = module.vault_nomad.role_name
-}
-
-output "vault_nomad_wi_auth_method_path" {
-  value = module.vault_nomad_wi.auth_method_path
-}
-
-output "vault_nomad_wi_roles" {
-  value = module.vault_nomad_wi.role_names
-}
-
-output "nomad_oidc_auth_method" {
-  value = module.nomad_oidc.auth_method_name
-}
-
 output "vault_consul_backend" {
   value = module.vault_consul.backend
 }
@@ -309,6 +216,3 @@ output "consul_daemon_token_accessors" {
   value       = module.consul_acl.daemon_token_accessors
 }
 
-output "consul_nomad_wi_auth_method" {
-  value = module.consul_nomad_wi.auth_method_name
-}

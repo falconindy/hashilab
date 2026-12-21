@@ -1,19 +1,15 @@
-# tofu/ — declarative Vault + Nomad + Consul control plane
+# tofu/ — declarative Vault + Consul control plane
 
-OpenTofu configuration that manages the Vault, Nomad and Consul control plane
-declaratively: the PKI engines, the SSH client CA, OIDC login for both Vault and
-Nomad, the Vault→Nomad and Vault→Consul secrets-engine integrations, and the
-Consul ACL layer (policies, the anonymous/daemon tokens, and the Nomad
-workload-identity auth method). State tracking gives idempotence and drift
+OpenTofu configuration that manages the Vault and Consul control plane
+declaratively: the PKI engines, the SSH client CA, OIDC login for Vault, the
+Vault→Consul secrets-engine integration, and the Consul ACL layer (policies and
+the anonymous/daemon tokens). State tracking gives idempotence and drift
 detection; the key-generating steps are fenced behind a `bootstrap` flag so
 day-to-day runs can't regenerate a live CA.
 
 Modules are grouped by provider under `modules/<provider>/` and the block labels
 carry the same namespace (`module.vault_pki`, `module.vault_ssh`, …) so
-Nomad- and Consul-side modules don't collide with Vault ones. It's a real
-collision, not hypothetical: the Vault Nomad _secrets engine_ is
-`modules/vault/nomad`, while Nomad's own OIDC login is `modules/nomad/oidc` —
-without the namespace both would just be "nomad". Likewise the Vault Consul
+Consul-side modules don't collide with Vault ones: the Vault Consul
 _secrets engine_ (`modules/vault/consul`) vs. the Consul-provider ACL modules
 (`modules/consul/*`).
 
@@ -62,59 +58,15 @@ Vault-agent AppRole:
   render its TLS certs. Pinned to the live role; import to adopt the existing
   `role_id` (shipped to hosts as a static file out of band).
 
-The Vault Nomad secrets engine:
-
-- `modules/vault/nomad` — the `nomad` secrets engine + `mgmt` (management) creds
-  role, for minting break-glass Nomad management tokens. This is the one module
-  that also drives the **Nomad provider**: minting a dedicated management token
-  and pruning superseded ones is expressed as a single `nomad_acl_token` resource
-  whose lifecycle tofu owns (rotate = re-apply, prune = automatic). Two
-  consequences: it needs a Nomad **management** token in `NOMAD_TOKEN` (see
-  below), and its `secret_id` lands in **tofu state** — so this module is the
-  reason to protect state (encryption / secure backend; see `versions.tf`).
-
 The Vault Consul secrets engine:
 
 - `modules/vault/consul` — the `consul` secrets engine + `mgmt` creds role, for
   minting break-glass Consul management tokens (`vault read consul/creds/mgmt`,
-  consumed by `bin/supercow`). A near-exact mirror of `modules/vault/nomad`:
-  it owns a dedicated **Consul** management token (a `consul_acl_token` carrying
+  consumed by `bin/supercow`). It owns a dedicated **Consul** management token (a `consul_acl_token` carrying
   the built-in `global-management` policy) and points `consul/config/access` at
   it, so the bootstrap token can be retired. That token's `secret_id` lands in
   **tofu state** — another reason to protect state. Needs a Consul management
   token in `CONSUL_HTTP_TOKEN` (see below).
-
-The Nomad workload-identity flow into Vault:
-
-- `modules/vault/nomad-wi` — the Vault-side twin of `modules/consul/nomad-wi`.
-  The `jwt-nomad` JWT auth method and its roles (`nomad-workloads`, the default
-  every bare `vault{}` block resolves to, plus `raft-snapshotter`). This is an
-  auth method — **no key material, no `bootstrap` gate**. Must exist **before**
-  Nomad's `vault{}` `default_identity` goes live (allocations begin their JWT
-  login the moment a `vault{}` block deploys). Do not confuse with
-  `modules/vault/nomad` above, which is the opposite direction (Vault minting
-  Nomad tokens). Two things differ from the Consul method: Vault reads its
-  **node-local** Nomad agent's JWKS (`https://localhost:4646/...`) and embeds **no
-  CA** (validation rides the node's system trust store), where Consul uses the
-  cluster DNS name with the home CA embedded. The `nomad-workloads` policy is
-  **templated on the mount accessor** and owned by this module (rendered from
-  `templates/nomad-workloads.hcl.tftpl` with the accessor read off the live
-  resource), not a static policy file — a hand-copied accessor
-  breaks silently when the mount is recreated. Roles opt in via
-  `roles[*].include_templated_policy`. The module also owns the static
-  `raft-snapshots` policy (`policies/raft-snapshots.hcl`, used only by the
-  `raft-snapshotter` role, which opts in via `roles[*].owned_policies`); other
-  policies come from `policies.tf` by reference (`token_policies`).
-
-Nomad OIDC login:
-
-- `modules/nomad/oidc` — the `pocket-id` OIDC auth method + the binding rule that
-  maps everyone authenticating through it to the `admin` policy. Nomad-provider
-  only; like the Vault OIDC module it's pure config with **no bootstrap gate**.
-  Uses a **separate** Pocket-ID client from Vault (the "Nomad" client — different
-  id/secret). The `admin` policy the rule binds to is managed centrally (see
-  **Policies**). Applying it needs a Nomad **management** token (auth-method +
-  binding-rule creation is ACL administration).
 
 The Consul ACL layer (Consul provider — needs a Consul **management** token):
 
@@ -131,11 +83,6 @@ The Consul ACL layer (Consul provider — needs a Consul **management** token):
   Those are always-on daemon identities read once and never renewed, so they must
   not be leased — the dynamic/leased path is `modules/vault/consul`. Their
   `secret_id`s land in **tofu state** and KV.
-- `modules/consul/nomad-wi` — the Nomad workload-identity flow into Consul: the
-  `nomad-workloads` JWT auth method (trusts Nomad's JWKS, home CA embedded), the
-  per-service + serviceless binding rules, and the `nomad-tasks` role. Must exist
-  **before** Nomad's `consul{}` gets its `service_identity`/`task_identity`
-  blocks (allocations start their JWT login the moment those deploy).
 - `modules/consul/mesh` — the mesh **config entries**. Two things:
   - An empty `proxy-defaults/global`: the Connect/Envoy bootstrap path fetches
     `GET /v1/config/proxy-defaults/global` on every sidecar setup, and with no
@@ -154,24 +101,18 @@ The Consul ACL layer (Consul provider — needs a Consul **management** token):
 
 Policies:
 
-- `policies.tf` (root) — reconciles Vault and Nomad ACL policies from
-  `tofu/policies/{vault,nomad}/*.hcl`, one resource per file via `for_each`.
-  The policy name is the filename minus `.hcl`; add or remove a file to add or
-  remove the policy.
-  tofu only deletes policies backed by a file here and never touches built-ins
-  (`default`/`root`, Nomad `anonymous`, Consul `global-management`). A policy
-  attached by exactly one module, as an implementation detail of it, is **owned by
-  that module** instead (its `.hcl` lives in the module's `policies/` dir): the
-  templated `nomad-workloads` + static `raft-snapshots` in `modules/vault/nomad-wi`,
-  `internal-server-certs` in `modules/vault/approle`, the `anonymous` + daemon
-  policies in `modules/consul/acl`, and the workload policies (`nomad-tasks`,
-  none besides `nomad-tasks`) in `modules/consul/nomad-wi`. The
-  only policy at the root is `admin` (a near-root policy for the solo sysadmin,
-  attached to the OIDC login on both Vault and Nomad) — the one policy that is
-  genuinely cross-cutting and not owned by a single module. There's **no root
-  Consul policy list**: Consul's admin is the built-in `global-management`
-  (delivered as an ephemeral token via `bin/supercow`), and every other Consul
-  policy is module-owned.
+- `policies.tf` (root) — reconciles Vault ACL policies from `tofu/policies/vault/*.hcl`,
+  one resource per file via `for_each`. The policy name is the filename minus `.hcl`; add
+  or remove a file to add or remove the policy. tofu only deletes policies backed by a file
+  here and never touches built-ins (`default`/`root`, Consul `global-management`). A policy
+  attached by exactly one module, as an implementation detail of it, is **owned by that
+  module** instead (its `.hcl` lives in the module's `policies/` dir): `internal-server-certs`
+  in `modules/vault/approle`, the `k8s-` policies in `modules/vault/k8s-wi`, and the
+  `anonymous` + daemon policies in `modules/consul/acl`. The only policy at the root is
+  `admin` (a near-root policy for the solo sysadmin, attached to the OIDC login) — the one
+  policy that is genuinely cross-cutting and not owned by a single module. There's **no root
+  Consul policy list**: Consul's admin is the built-in `global-management` (delivered as an
+  ephemeral token via `bin/supercow`), and every other Consul policy is module-owned.
 
 ## Auth
 
@@ -182,15 +123,14 @@ vault login -method=oidc          # passkey -> admin token
 export VAULT_ADDR=https://vault.i.falconindy.com:8200
 ```
 
-The two OIDC modules each need their own Pocket-ID client credentials (the Vault
-client and the Nomad client are **separate** Pocket-ID clients). Rather than
+The OIDC module needs the Pocket-ID "Vault" client's credentials. Rather than
 retyping them, put them in a gitignored `secrets.auto.tfvars` — tofu auto-loads
 it every run:
 
 ```bash
 cp secrets.auto.tfvars.example secrets.auto.tfvars
 chmod 600 secrets.auto.tfvars
-$EDITOR secrets.auto.tfvars        # fill in the four values
+$EDITOR secrets.auto.tfvars        # fill in the two values
 ```
 
 Keep the canonical copy in your password manager — Pocket-ID shows a client
@@ -198,16 +138,7 @@ secret only once. The values also live in tofu state, so this file is no new
 exposure; it's just a convenience + backup-of-record. See **OIDC credentials**
 below for seeding/rotation.
 
-The Nomad-provider modules (`vault_nomad` and `nomad_oidc`) need the Nomad
-provider pointed at a **management** token — creating ACL tokens / auth methods
-can't be done with the day-to-day OIDC admin token:
-
-```bash
-export NOMAD_ADDR=https://nomad.service.home:4646
-export NOMAD_TOKEN=<a Nomad management token>   # break-glass / bootstrap token
-```
-
-The Consul-provider modules (`vault_consul`, `consul_acl`, `consul_nomad_wi`)
+The Consul-provider modules (`vault_consul`, `consul_acl`)
 likewise need the Consul provider pointed at a **management** token — minting
 tokens, policies, auth methods and binding rules is ACL administration. Use
 `bin/supercow` (once the engine exists) or the bootstrap token during initial
@@ -228,20 +159,19 @@ token can be retired.
 
 ## OIDC credentials (seed once, rotate in Pocket-ID)
 
-tofu configures the _consumer_ side of OIDC (Vault/Nomad reading the client
+tofu configures the _consumer_ side of OIDC (Vault reading the client
 secret); it cannot mint the secret — Pocket-ID issues it and shows it once. So
 if the current secret is lost, seeding the tofu-managed config means rotating in
-Pocket-ID. The flow, for each of the "Vault" and "Nomad" clients:
+Pocket-ID. The flow, for the "Vault" client:
 
 1. In the Pocket-ID admin UI, open the client and **regenerate its secret**. Copy
    the new value.
 2. Put it in `secrets.auto.tfvars` (and your password manager).
-3. `tofu apply` — writes the new secret into the Vault/Nomad OIDC config, so both
+3. `tofu apply` — writes the new secret into the Vault OIDC config, so both
    sides match again.
-4. Verify the login still works (`vault login -method=oidc`,
-   `nomad login -method=pocket-id`).
+4. Verify the login still works (`vault login -method=oidc`).
 
-Neither Vault nor Nomad returns the client secret on read, so after an import the
+Vault does not return the client secret on read, so after an import the
 first plan always shows the OIDC config wanting to (re)write the secret from your
 tfvars — that's expected; it's how the value gets asserted.
 
@@ -331,46 +261,9 @@ tofu import 'module.vault_approle.vault_policy.owned["internal-server-certs.hcl"
 # so plan should be a no-op. If it shows a token_policies change, add the extra
 # policies to the module call before applying — dropping one breaks cert rendering.
 
-# ── Nomad secrets engine (nomad) ── needs NOMAD_TOKEN = a management token
-# The vault provider keys this backend's existence on nomad/config/lease. If your
-# engine was set up without it, import reports "non-existent" — create it first:
-#   vault write nomad/config/lease ttl=0 max_ttl=0
-# (the module then takes ownership and reconciles it to its configured TTLs).
-tofu import 'module.vault_nomad.vault_nomad_secret_backend.nomad' nomad
-tofu import 'module.vault_nomad.vault_nomad_secret_role.mgmt'     nomad/role/mgmt
-# The dedicated engine token — import the existing one by accessor (get it from
-# `nomad acl token list`), which reads its secret_id back cleanly:
-#   tofu import 'module.vault_nomad.nomad_acl_token.engine' <accessor-id>
-# Alternatively, skip the import and just apply: tofu mints a fresh dedicated
-# token (safe rotation — re-applying is idempotent) and updates nomad/config/access
-# to it; delete the now-orphaned old token by hand.
-
-# ── Nomad workload identity into Vault (vault_nomad_wi) ──
-# Adopt the live method + roles + policy — do NOT apply blind: the nomad-workloads
-# policy embeds the mount accessor, and import preserves the existing accessor, so
-# a fresh apply would enable a new mount with a new accessor and orphan the
-# templating. Both the nomad-workloads (rendered from the accessor) and
-# raft-snapshots (policies/raft-snapshots.hcl) policies are module-owned —
-# imported here, not in the root policy loop below. Confirm the live config first:
-#   vault read auth/jwt-nomad/config
-#   vault read auth/jwt-nomad/role/nomad-workloads
-#   vault read auth/jwt-nomad/role/raft-snapshotter
-tofu import 'module.vault_nomad_wi.vault_jwt_auth_backend.nomad_workloads'               jwt-nomad
-tofu import 'module.vault_nomad_wi.vault_jwt_auth_backend_role.this["nomad-workloads"]'  auth/jwt-nomad/role/nomad-workloads
-tofu import 'module.vault_nomad_wi.vault_jwt_auth_backend_role.this["raft-snapshotter"]' auth/jwt-nomad/role/raft-snapshotter
-tofu import 'module.vault_nomad_wi.vault_policy.nomad_workloads'                          nomad-workloads
-tofu import 'module.vault_nomad_wi.vault_policy.owned["raft-snapshots.hcl"]'              raft-snapshots
-
-# ── Nomad OIDC login (pocket-id) ── also needs a management token
-tofu import 'module.nomad_oidc.nomad_acl_auth_method.pocket_id' pocket-id
-# Binding rule imports by its UUID (from `nomad acl binding-rule list`):
-#   tofu import 'module.nomad_oidc.nomad_acl_binding_rule.admin' <rule-id>
-
 # ── Root ACL policies ── only `admin` is at the root; module-owned
-# policies are imported in their module's block (vault_nomad_wi, vault_approle,
-# consul_acl, consul_nomad_wi). Import ID is the policy name:
+# policies are imported in their module's block (vault_approle, consul_acl). Import ID is the policy name:
 tofu import 'vault_policy.this["admin.hcl"]' admin
-tofu import 'nomad_acl_policy.this["admin.hcl"]' admin
 # There's no root-level Consul policy list — Consul admin is the built-in
 # global-management; every other Consul policy is module-owned and imported in
 # its module's block.
@@ -399,19 +292,6 @@ tofu import 'module.consul_acl.consul_acl_token_policy_attachment.anonymous' \
 #   tofu import 'module.consul_acl.consul_acl_token.daemon["consul-config-services"]' <accessor-id>
 #   tofu import 'module.consul_acl.consul_acl_token.daemon["nomad-agent"]'            <accessor-id>
 #   tofu import 'module.consul_acl.consul_acl_token.daemon["vault-registration"]'     <accessor-id>
-
-# ── Consul Nomad workload identity (consul_nomad_wi) ──
-tofu import 'module.consul_nomad_wi.consul_acl_auth_method.nomad_workloads' nomad-workloads
-# The module owns its workload policies — import ID is the policy *ID* (UUID):
-for p in nomad-tasks; do
-  tofu import "module.consul_nomad_wi.consul_acl_policy.owned[\"$p.hcl\"]" \
-    "$(consul acl policy read -name "$p" -format json | jq -r .ID)"
-done
-tofu import 'module.consul_nomad_wi.consul_acl_role.nomad_tasks' \
-  "$(consul acl role read -name nomad-tasks -format json | jq -r .ID)"
-# Binding rules import by their UUID (from `consul acl binding-rule list -method nomad-workloads`):
-#   tofu import 'module.consul_nomad_wi.consul_acl_binding_rule.service' <rule-id>
-#   tofu import 'module.consul_nomad_wi.consul_acl_binding_rule.tasks'   <rule-id>
 
 # ── Consul mesh config entries (consul_mesh) ──
 # proxy-defaults/global is created by tofu (nothing to import). The service
@@ -472,28 +352,10 @@ What each module manages. Resources marked _bootstrap_ only exist when
 - `vault_approle_auth_backend_role` — the `vault-agent` role (role_id-only, batch tokens)
 - `vault_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`internal-server-certs`, attached to the role via `owned_policy_files`)
 
-### modules/vault/nomad
-
-- `nomad_acl_token` — the dedicated management token the engine uses (lifecycle-owned)
-- `vault_nomad_secret_backend` — the `nomad` mount + `config/access`
-- `vault_nomad_secret_role` — the `mgmt` management/global role
-
-### modules/vault/nomad-wi
-
-- `vault_jwt_auth_backend` — the `jwt-nomad` JWT auth method (node-local Nomad JWKS, no embedded CA, `default_role`, `jwt_supported_algs = ["RS256"]`)
-- `vault_jwt_auth_backend_role` (`for_each`) — the `nomad-workloads` and `raft-snapshotter` roles (periodic `service` tokens)
-- `vault_policy.nomad_workloads` — the accessor-templated per-workload KV policy (rendered from `templates/nomad-workloads.hcl.tftpl`)
-- `vault_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`raft-snapshots`, attached to the `raft-snapshotter` role via `owned_policies`); other policies come from `policies.tf`
-
-### modules/nomad/oidc
-
-- `nomad_acl_auth_method` — the `pocket-id` OIDC method
-- `nomad_acl_binding_rule` — pocket-id → `admin` policy
-
 ### modules/vault/consul
 
 - `consul_acl_token` — the dedicated Consul management token the engine uses (a
-  client token carrying `global-management`; lifecycle-owned, like the Nomad one)
+  client token carrying `global-management`; lifecycle-owned)
 - `consul_acl_token_secret_id` (data) — reads that token's SecretID for `config/access`
 - `vault_consul_secret_backend` — the `consul` mount + `config/access`
 - `vault_consul_secret_backend_role` — the `mgmt` role (`global-management`)
@@ -506,22 +368,13 @@ What each module manages. Resources marked _bootstrap_ only exist when
 - `consul_acl_token_secret_id.daemon` (data) — reads each daemon token's SecretID
 - `vault_kv_secret_v2.daemon` — each token stashed at `kv/consul/tokens/<name>` (`for_each`)
 
-### modules/consul/nomad-wi
-
-- `consul_acl_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`nomad-tasks`, plus one per task-identity role, none today)
-- `consul_acl_auth_method` — the `nomad-workloads` JWT method
-- `consul_acl_role.nomad_tasks` — the `nomad-tasks` role (carries the owned `nomad-tasks` policy)
-- `consul_acl_role.task_identity` (`for_each`) — extra per-task-identity roles (each carries its owned `policy_file`)
-- `consul_acl_binding_rule.service` / `.tasks` / `.task_identity` — per-service identity / serviceless → role / additive task-identity rules
-
 ### policies.tf (root)
 
 Cross-cutting / human-facing policies only; a policy attached by a single module
 (as its implementation detail) is owned by that module instead — see the
-`modules/vault/{nomad-wi,approle}` and `modules/consul/{acl,nomad-wi}` sections.
+`modules/vault/{k8s-wi,approle}` and `modules/consul/acl` sections.
 
 - `vault_policy.this` — one per `policies/vault/*.hcl` (`for_each`; just `admin`)
-- `nomad_acl_policy.this` — one per `policies/nomad/*.hcl` (`for_each`; `admin`)
 
 (No `consul_acl_policy.this` — Consul has no root policy list; its admin is the built-in `global-management` and every other Consul policy is module-owned.)
 

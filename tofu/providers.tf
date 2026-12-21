@@ -8,17 +8,15 @@
 # No credentials are hardcoded here on purpose.
 provider "vault" {}
 
-# The Nomad provider reads NOMAD_ADDR and NOMAD_TOKEN from the environment. It is
-# only exercised by modules/vault/nomad, which creates the dedicated management
-# token for the Vault Nomad secrets engine. Creating ACL tokens requires a Nomad
-# *management* token — the day-to-day OIDC admin token (a policy bind) can't do
-# it — so NOMAD_TOKEN must be a management token (break-glass / bootstrap):
+# The Nomad provider reads NOMAD_ADDR and NOMAD_TOKEN from the environment. Nothing is
+# configured with it any more: it stays only so the apply that destroys what Nomad owned (the
+# OIDC auth method, the ACL policies, the Vault engine's management token) can reach the API,
+# which needs a Nomad *management* token:
 #
 #   export NOMAD_ADDR=https://nomad.service.home:4646
 #   export NOMAD_TOKEN=<a Nomad management token>
 #
-# If you aren't managing modules/vault/nomad, this provider stays unused and no
-# Nomad token is needed.
+# It goes, with its entry in versions.tf, once that apply is done.
 provider "nomad" {}
 
 # The Consul provider reads CONSUL_HTTP_ADDR, CONSUL_HTTP_TOKEN and CONSUL_CACERT
