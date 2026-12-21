@@ -1,6 +1,6 @@
-# Serve the real *.service.home wildcard (certificate.yaml) as Traefik's default
-# certificate. Strict SNI is on, so a name with no certificate here is refused, not
-# answered with a fallback.
+# Serve the *.i.falconindy.com wildcard (i-wildcard.yaml) as Traefik's default certificate.
+# Strict SNI is on, so a name with no certificate here is refused, not answered with a
+# fallback.
 apiVersion: traefik.io/v1alpha1
 kind: TLSStore
 metadata:
@@ -8,7 +8,4 @@ metadata:
   namespace: traefik
 spec:
   certificates:
-    - secretName: service-home-wildcard
-    # The public wildcard for the new app names (i-wildcard.yaml). Selected by SNI next to
-    # the private one above; a name under neither is still refused.
     - secretName: i-falconindy-wildcard

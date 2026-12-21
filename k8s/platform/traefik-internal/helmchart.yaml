@@ -1,9 +1,8 @@
-# Internal Traefik on k3s: the front door for the <app>.i.falconindy.com names and for the
-# `*.service.home` names of what has moved to k3s. It is reachable at the MetalLB address
-# 10.0.100.200, and on the NodePorts (30080/30443) of the nodes that run a pod.
+# Internal Traefik on k3s: the front door for the <app>.i.falconindy.com names. It is
+# reachable at the MetalLB address 10.0.100.200, and on the NodePorts (30080/30443) of the
+# nodes that run a pod.
 #
 # Test without changing DNS. Strict SNI leaves no fallback cert, so only names under
-# *.service.home (the certificate from Vault: verify it against the home CA) and
 # *.i.falconindy.com (Let's Encrypt) are answered:
 #   curl --resolve grafana.i.falconindy.com:443:10.0.100.200 https://grafana.i.falconindy.com/
 # Or per node, on the NodePort:
@@ -11,10 +10,6 @@
 # <node ip> must be a node that runs a Traefik pod: externalTrafficPolicy Local
 # means the NodePort only answers where a pod is (two pods, so two of the three
 # nodes). Find them with: kubectl -n traefik get pods -o wide
-#
-# Compared with the Nomad Traefik (jobs/traefik.hcl): no Consul catalog provider or Connect
-# (routes are IngressRoute CRDs), and a LoadBalancer address (plus NodePorts) instead of static
-# host ports 80/443.
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:

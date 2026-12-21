@@ -510,7 +510,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-cert-manager
-    - name: platform-vault-secrets-operator
   patches:
     - target:
         kind: Namespace

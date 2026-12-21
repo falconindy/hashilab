@@ -1313,19 +1313,6 @@ data:
               summary: "A client certificate used against the k3s API on {{ $labels.node }} expires within 30 days"
               description: "k3s certificates last a year and are re-issued on a restart within 90 days of expiry. Restart the servers (one at a time) to renew them."
 
-          # The k3s Traefik's wildcard is issued by the Vault Secrets
-          # Operator, which renews at 10d left (expiryOffset in
-          # k8s/platform/traefik-internal/certificate.yaml). Traefik never deletes a replaced
-          # cert's tls_certs_not_after series (one per serial), so take the newest serial per
-          # instance.
-          - alert: K3sInternalWildcardCertExpiringSoon
-            expr: (max by (instance, node) (traefik_tls_certs_not_after{job="traefik", cn="*.service.home"}) - time()) < 9 * 86400
-            labels:
-              severity: warning
-            annotations:
-              summary: "k3s Traefik's *.service.home wildcard is expiring soon on {{ $labels.node }}"
-              description: "The wildcard (VaultPKISecret from pki_int) expires in under 9 days, i.e. the Vault Secrets Operator should already have re-issued it and hasn't."
-
           # Flux (k8s/platform/observability/flux-state-metrics.yaml exports one
           # gotk_resource_info series per Flux object). Every push makes the units that
           # depend on a changed one show "not Ready" for a minute or two while Flux walks
