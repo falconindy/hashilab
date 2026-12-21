@@ -64,7 +64,7 @@ kubectl get nodes                                  # browser opens for the passk
 kubectl apply --dry-run=server -f k8s/<app>.yaml
 ```
 
-There is no VIP in front of the three API servers: the default context uses nomad0,
+There is no VIP in front of the three API servers: the default context (`k3s-nomad0`) uses nomad0,
 and `--context k3s-nomad1` or `k3s-nomad2` reach the others. **Break-glass:** if
 pocket-id is down, `ssh nomad0.node.home k3s kubectl ...` uses the node's own admin
 credentials and needs neither pocket-id nor OIDC. Before OIDC is switched on (or if
