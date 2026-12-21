@@ -16,8 +16,7 @@ storage "raft" {
 
   retry_join {
     leader_api_addr       = "https://{{ hostvars[host]['ansible_host'] }}:8200"
-    leader_tls_servername = "{{ vault_domain }}"
-    leader_ca_cert_file   = "/etc/ssl/certs/home.pem"
+    leader_tls_servername = "{{ vault_acme_domain }}"
   }
 {% endfor %}
 }
@@ -33,12 +32,13 @@ listener "tcp" {
   tls_disable = true
 }
 
-# HTTPS listener
+# HTTPS listener, serving the Let's Encrypt certificate for vault.i.falconindy.com that
+# roles/vault_acme pushes here.
 listener "tcp" {
   address                  = "{{ ansible_host }}:8200"
   tls_disable_client_certs = "true"
-  tls_cert_file            = "/etc/vault.d/certs/server.crt"
-  tls_key_file             = "/etc/vault.d/private/server.key"
+  tls_cert_file            = "{{ vault_acme_install_dir }}/tls.crt"
+  tls_key_file             = "{{ vault_acme_install_dir }}/tls.key"
 
   # Serve sys/metrics locally on every node. Without this, standby nodes
   # 307-redirect authenticated metrics scrapes to the active node, so only
@@ -62,9 +62,9 @@ listener "tcp" {
   }
 }
 
-# HTTPS listener with the Let's Encrypt certificate (roles/vault_acme), for the name
-# vault.i.falconindy.com. A listener serves one certificate, so this runs beside the one above while
-# the clients move over; the old listener goes when the last of them has.
+# The same certificate on a second port. Only while the Vault Secrets Operator and the snapshot
+# jobs move back to :8200, so they never see a Vault that does not match their configuration; then
+# this listener, its firewall rule and vault_acme_listener_port go.
 listener "tcp" {
   address                  = "{{ ansible_host }}:{{ vault_acme_listener_port }}"
   tls_disable_client_certs = "true"
