@@ -239,22 +239,11 @@ module "consul_nomad_wi" {
   source = "./modules/consul/nomad-wi"
 
   nomad_jwks_url = local.nomad_jwks_url
-  # nomad-tasks and the task-identity policies below are owned by the module
-  # (modules/consul/nomad-wi/policies) — it's their only consumer.
-
-  # Task identities that need more than the read-only nomad-tasks role. (A
-  # `prometheus` identity, agent:read for the agents' own metrics, existed until
-  # Prometheus moved to k3s, where it has no Consul token: K3S_MIGRATION.md,
-  # Phase 4; a `traefik` one, service:write for its Connect leaf, until the Nomad
-  # Traefik was retired.)
-  task_identity_roles = {
-    # CoreDNS reads the per-name DNS flip list (dns/flip/*) from Consul KV when it
-    # renders its Corefile; see policies/coredns.hcl.
-    coredns = {
-      policy_file = "coredns.hcl"
-      selector    = "value.nomad_job_id == \"coredns\" and \"nomad_service\" not in value"
-    }
-  }
+  # nomad-tasks is owned by the module (modules/consul/nomad-wi/policies) — it's
+  # its only consumer.
+  #
+  # No task-identity roles are set: the ones that existed (prometheus, traefik,
+  # coredns) went with the workloads they served.
 }
 
 # The mesh config-entry layer: the Consul config entries that shape the Connect

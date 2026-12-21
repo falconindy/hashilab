@@ -51,7 +51,7 @@ resource "consul_acl_binding_rule" "service" {
 
 # ── ACL policies owned by this module ────────────────────────────────────────
 # The workload policies these roles attach (nomad-tasks + the task-identity ones:
-# coredns) live in policies/ here because this module
+# ones, none today) live in policies/ here because this module
 # is their only consumer — it creates both the policies and the roles/binding
 # rules that grant them. Same file-per-policy convention as the root policies.tf
 # (name = filename minus .hcl); Consul stores rules verbatim so no chomp().
@@ -82,13 +82,9 @@ resource "consul_acl_binding_rule" "tasks" {
 }
 
 # ── Extra roles for specific task identities (var.task_identity_roles) ────────
-# A handful of workloads need more from Consul than the read-only nomad-tasks
-# role their task token carries by default, but they authenticate as *task*
-# identities (no nomad_service claim), so they can't get a service identity:
-#   - the connect-aware Traefik fetches a Connect leaf cert for its own
-#     service (/v1/agent/connect/ca/leaf/<svc>, needs service:write on it);
-#   - Prometheus scrapes Consul's /v1/agent/metrics (needs agent:read);
-#   - CoreDNS reads the per-name DNS flip list from KV under dns/flip/.
+# A workload that needs more from Consul than the read-only nomad-tasks role its
+# task token carries by default, but authenticates as a *task* identity (no
+# nomad_service claim), can't get a service identity. None does today.
 # Each entry gets a role (carrying the caller-supplied policy) plus an additive
 # binding rule keyed on the caller's selector. Binding rules union, so the token
 # ends up with nomad-tasks ∪ this role; the caller's selector carries the

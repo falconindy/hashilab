@@ -10,10 +10,8 @@ variable "task_identity_roles" {
     Keyed by role name; each carries a `policy_file` (a filename under this
     module's policies/ dir, whose module-owned policy the role attaches) and a
     Consul binding-rule `selector` matched against the task identity's JWT claims.
-    For the few workloads that need more than catalog read: the connectaware
-    Traefik ingresses (service:write on their own service, for Connect leaf certs)
-    and Prometheus (agent:read, to scrape Consul telemetry). Binding rules are
-    additive, so these tokens get nomad-tasks ∪ this role.
+    For the few workloads that need more than catalog read (none today).
+    Binding rules are additive, so these tokens get nomad-tasks ∪ this role.
   EOT
   type = map(object({
     policy_file = string
