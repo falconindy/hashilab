@@ -2,13 +2,15 @@
 #
 # The LAN resolver on this node (roles/coredns). Three zones, no Consul template:
 #   i.falconindy.com  answered here, statically (every one-label name, and the apex)
-#   home, consul      Consul DNS (the agents on the nodes), with the few names that now live on
-#                     the k3s ingress answered here
+#   home, consul      Consul DNS (the agents on the nodes): the infrastructure names (vault, the
+#                     nodes, the registry). No app name lives under service.home any more.
 #   everything else   AdGuard on k3s, or a public resolver when AdGuard does not answer
 # The `reload` plugin picks up edits to this file, so a change does not restart the resolver.
 
 (common) {
-    bind {{ coredns_bind }}
+    # The LAN address, for the LAN and the pods, and loopback, which is this node's own resolver
+    # (systemd-resolved sends home, consul and i.falconindy.com here: tasks/main.yml).
+    bind 127.0.0.1 {{ coredns_bind }}
     errors
     reload
 }
@@ -31,21 +33,6 @@
 
 home:{{ coredns_port }} consul:{{ coredns_port }} {
     import common
-
-    # Names that moved to the k3s ingress. The second block gives every other query type an empty
-    # answer, so that a resolver does not discard the A record over a missing AAAA; `fallthrough`
-    # on both is required, or an ordinary name would be answered SERVFAIL here and never reach
-    # Consul.
-    template IN A service.home {
-        match "^({{ coredns_ingress_service_names | join('|') }})\.service\.home\.$"
-        answer "{% raw %}{{ .Name }}{% endraw %} 10 IN A {{ coredns_ingress_address }}"
-        fallthrough
-    }
-    template IN ANY service.home {
-        match "^({{ coredns_ingress_service_names | join('|') }})\.service\.home\.$"
-        rcode NOERROR
-        fallthrough
-    }
 
     forward . {{ coredns_consul_dns | join(' ') }} {
         policy sequential

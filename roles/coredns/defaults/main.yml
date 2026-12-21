@@ -26,12 +26,6 @@ coredns_consul_dns: >-
      (groups['consul_servers'] | difference([inventory_hostname])
       | map('extract', hostvars, 'ansible_host') | map('regex_replace', '$', ':8600') | list) }}
 
-# The k3s ingress (MetalLB), and the names under `service.home` that it answers instead of
-# Consul. Each is a route on the internal Traefik; they are the names that were flipped
-# (`dns/flip/*` in Consul KV, retired with Consul in Phase 9b). VERIFY against the live KV before
-# the handoff: `consul kv get -recurse dns/flip` (needs bin/supercow).
+# The k3s ingress (MetalLB): what every one-label name under i.falconindy.com, and the apex,
+# resolves to. Nothing under `service.home` points here any more.
 coredns_ingress_address: 10.0.100.200
-coredns_ingress_service_names:
-  - homeassistant-mcp
-  - prometheus
-  - victorialogs
