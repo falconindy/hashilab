@@ -34,14 +34,13 @@ wan(["WAN"])
 router["Router<hr>Port forward to the MetalLB address 10.0.100.201"]
 traefik["internal traefik (k3s)<hr>*.i.falconindy.com<br>cert-manager, Let's Encrypt"]
 ingress["public edge (k3s)<hr>*.falconindy.com<br>cert-manager, Let's Encrypt"]
-consul_catalog["Routing via Consul service catalog"]
-mesh["Consul service mesh · mTLS everywhere via Envoy sidecars"]
+apps["Apps on k3s<br>Cilium · Flux"]
 
 lan --> traefik
 wan --> router --> ingress
-traefik --> consul_catalog
-consul_catalog --> mesh
-mesh --> nomad0 & nomad1 & nomad2 & nas & bastion
+traefik --> apps
+ingress --> apps
+apps --> nomad0 & nomad1 & nomad2
 
 classDef Aqua stroke-width:1px, stroke-dasharray:none, stroke:#46EDC8, fill:#DEFFF8, color:#378E7A
 classDef Rose stroke-width:1px, stroke-dasharray:none, stroke:#FF5978, fill:#FFDFE5, color:#8E2236
