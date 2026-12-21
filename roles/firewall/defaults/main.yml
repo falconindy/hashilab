@@ -48,7 +48,8 @@ firewall_job_ports: []
 
 # The node's own DNS resolver (roles/coredns), a host listener on port 53 that the INPUT hook now
 # sees: under Nomad CoreDNS was a DNAT'd bridge port on the forward hook, which this ruleset never
-# filtered. Off until the handoff; set `firewall_dns_forwarder: true` with `coredns_host_enabled`.
+# filtered. On for dc1 (inventory/group_vars/dc1.yml), always together with `coredns_host_enabled`:
+# dropping it on a later run would close port 53.
 #
 # Clients: the trusted LAN and the containers/pods, plus the local-only device VLAN, deliberately
 # for port 53 ONLY (it is never trusted for anything else): the RATGDO and cameras resolve names

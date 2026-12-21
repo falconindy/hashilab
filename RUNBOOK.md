@@ -673,25 +673,17 @@ Check a file offline with `consul snapshot inspect <file>`.
 
 App names move to `<service>.i.falconindy.com` (K3S_MIGRATION.md, section 11.3). The k3s
 Traefik is the front door for all of them; infrastructure keeps `.home` and `.consul`.
-The old `<service>.service.home` names keep working beside them.
+The old `<service>.service.home` app names no longer resolve; infrastructure names (`vault`, the
+nodes, the registry) stay on `.home` and `.consul`.
 
-**How a request flows.** A static wildcard (the `i.falconindy.com` zone block in
-`jobs/coredns.hcl`, and the same in `k8s/platform/coredns-custom`) answers every
-one-label name with the MetalLB address `10.0.100.200`. The k3s Traefik serves the public
-Let's Encrypt wildcard. For a service still on Nomad, its route in
-`k8s/platform/front-door/routes/` passes the request over TLS to the Nomad Traefik
-(`traefik.service.home`, verified against the home CA, original Host kept), whose default
-rule answers to both names. For a service on k3s, its own `k8s/apps/<name>/route.yaml`
-points at the pod.
+**How a request flows.** A static wildcard (the `i.falconindy.com` zone block in the nodes' resolver,
+`os/etc/coredns/Corefile.j2` from `roles/coredns`, and the same in
+`k8s/platform/coredns-custom`) answers every one-label name with the MetalLB address
+`10.0.100.200`. The k3s Traefik serves the public Let's Encrypt wildcard, and the service's own
+`k8s/apps/<name>/route.yaml` points at the pod (or, for the NAS, at its address).
 
-**Moving a service to k3s.** Delete its file in `front-door/routes/`, add the route to
-`k8s/apps/<name>/route.yaml` with the pod as backend, and add the new hostname to its old
-route's `Host(...)` so both names work. Clients keep their URL: no DNS flip is needed for
-the new name.
-
-**Rolling it back.** Remove the `i.falconindy.com` block from `jobs/coredns.hcl` and
-`i-falconindy.server` from `coredns-custom` (restart the k3s CoreDNS: it reads custom files
-at startup only). Every client then falls back to the old names, which never stopped working.
+**Adding a service.** Give it a `k8s/apps/<name>/route.yaml` with the pod as backend. The name
+needs no DNS change: the wildcard already answers it.
 
 **The dashboard is at the apex (2026-12-10).** `https://i.falconindy.com` itself serves the
 homelab dashboard, which is why that name, not just the one-label wildcard, is in the
@@ -699,7 +691,7 @@ certificate and answered by the static DNS. It has no other name: `d.service.hom
 resolves (its DNS flip, `dns/flip/d`, is deleted) and `d.i.falconindy.com` is not served.
 The Nomad job is gone (its file is in git history, `git log --diff-filter=D -- jobs/static-www.hcl`).
 To serve the dashboard on a different name, change all four places together: its route, the
-certificate's `dnsNames`, the static DNS in `jobs/coredns.hcl` and `coredns-custom`, and Vault's
+certificate's `dnsNames`, the static DNS in `os/etc/coredns/Corefile.j2` and `coredns-custom`, and Vault's
 CORS origin (`os/etc/vault.d/vault.hcl.j2`), which allows exactly one name, so the Vault panel
 stays blank on any other until that is changed and Vault restarted.
 
@@ -730,12 +722,10 @@ there; the Secret follows within the hour. There is deliberately no ACME contact
 
 **Where the names do and do not resolve**
 
-- **Resolve:** LAN clients (DHCP hands out the Nomad CoreDNS), Nomad's Docker containers, k3s
-  pods, and the bastion.
-- **Do not resolve:** the three dc1 nodes' own processes. They send everything except `~home` and
-  `~consul` straight to Google, and that looks deliberate: CoreDNS runs on those nodes, so
-  routing their lookups through it would make them depend on themselves. Nothing node-level in
-  the repo calls an app by name today.
+- **Resolve:** LAN clients (DHCP hands out the nodes' CoreDNS, `10.0.100.100` to `.102`), k3s
+  pods, the three dc1 nodes' own processes (`/etc/systemd/resolved.conf.d/zz-lan-resolver.conf`,
+  from `roles/coredns`, sends `home`, `consul` and `i.falconindy.com` to the node's own CoreDNS;
+  everything else still goes upstream directly), and the bastion (through its DHCP resolvers).
 - **Devices that bypass the LAN resolver** (Android Private DNS pinned to a provider, browser
   secure DNS) cannot resolve the names, and a real domain leaks such lookups to a public
   resolver. Away from home, add a Tailscale split-DNS entry for `i.falconindy.com` pointing at

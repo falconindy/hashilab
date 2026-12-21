@@ -5,8 +5,7 @@
 # its Corefile.
 #
 # They are forwarded to the same LAN resolvers DHCP hands to every client (the
-# Nomad CoreDNS on nomad0-2), so pods see exactly the names clients see, including
-# the per-service rewrites to Traefik.
+# CoreDNS on nomad0-2, roles/coredns), so pods see exactly the names clients see.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -16,7 +15,7 @@ data:
   # The app names: every one-label name under i.falconindy.com, and the apex itself (the
   # dashboard), is the k3s ingress address, answered HERE, statically, not forwarded to the Nomad
   # CoreDNS like `home` below, so pods resolve them with nothing else running. The same templates
-  # as the Nomad CoreDNS (jobs/coredns.hcl): every template but the last needs `fallthrough`, or a
+  # as the nodes' CoreDNS (os/etc/coredns/Corefile.j2): every template but the last needs `fallthrough`, or a
   # name it does not match is SERVFAIL; other record types get an empty NOERROR so a resolver
   # keeps the A answer; multi-label names are NXDOMAIN.
   i-falconindy.server: |

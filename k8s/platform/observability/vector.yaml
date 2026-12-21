@@ -1,6 +1,6 @@
 # Pod log collection for k3s: one Vector per node reading the container log files and shipping
-# them to VictoriaLogs. The Nomad Vector (jobs/vector.hcl, Docker logs) covers the Nomad
-# workloads; this one covers pods.
+# them to VictoriaLogs. The Nomad Vector that collected Docker logs is retired (its file is in
+# git history: `git log --diff-filter=D -- jobs/vector.hcl`); this one covers pods.
 #
 # Same schema as the Nomad pipeline, so existing queries, dashboards and the
 # Traefik access-log parsing work across both:
@@ -9,7 +9,7 @@
 #   nomad_task  = the container name
 #   node        = the node the pod runs on
 # plus two fields of its own, `platform: k3s` and `k8s_pod`. The transforms below are copied
-# from jobs/vector.hcl (keep them in step with it).
+# from the retired jobs/vector.hcl.
 #
 # VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml) and is reached through
 # its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
@@ -81,7 +81,7 @@ data:
           del(.file)
           del(.source_type)
 
-      # Parse Traefik's JSON access logs into first-class fields, as jobs/vector.hcl does (the
+      # Parse Traefik's JSON access logs into first-class fields, as the retired Nomad Vector did (the
       # k3s Traefik sets accessLog.format=json too). The namespace is `traefik`, which is also the
       # Nomad job's name. The public edge on k3s (`ingress-public`, platform/ingress-public)
       # writes the same JSON and is parsed too.
@@ -125,7 +125,7 @@ data:
             }
           }
 
-      # Infer a "level" field (see jobs/vector.hcl for the reasoning).
+      # Infer a "level" field (the reasoning is in the retired jobs/vector.hcl, see the top of this file).
       log_level:
         type: remap
         inputs: [traefik_access]
@@ -226,7 +226,6 @@ spec:
       serviceAccountName: vector
       containers:
         - name: vector
-          # The version jobs/vector.hcl runs.
           image: timberio/vector:0.64.0-debian
           args: ["--config-yaml", "/etc/vector/vector.yml"]
           env:

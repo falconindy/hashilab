@@ -1,8 +1,7 @@
 ---
 # The LAN resolver on each node (K3S_MIGRATION.md, Phase 8): CoreDNS as a host service on the
-# node's own address. Built dark: site.yml runs this role only where `coredns_host_enabled` is
-# true, which nothing sets yet. Turn it on at the handoff, after stopping the Nomad `coredns` job
-# (its DNAT of host port 53 would otherwise shadow this listener).
+# node's own address. site.yml runs this role only where `coredns_host_enabled` is true (set for
+# dc1 in inventory/group_vars/dc1.yml, together with `firewall_dns_forwarder`).
 coredns_version: "1.15.0"
 # The release's published sha256 (coredns_<version>_linux_amd64.tgz.sha256).
 coredns_sha256: "2495c5b8f3fab6d0a336c397f1227b75406d86e6ec7125744a29df9e936ab8cd"
