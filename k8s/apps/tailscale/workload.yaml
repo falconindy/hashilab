@@ -30,7 +30,7 @@ metadata:
   name: tailscale
   namespace: tailscale
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
     rollingUpdate: null
