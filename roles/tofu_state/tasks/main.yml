@@ -1,0 +1,128 @@
+---
+# The tofu state backend: a Postgres on the bastion, reachable only through an
+# SSH tunnel to its unix socket (bin/tofu-state). No LAN port, no TLS cert, no
+# password: peer auth maps the SSH login (root) to the `tofu` role, so the state
+# store has no dependency on Vault, Consul or k3s beyond the SSH cert you already
+# need to reach the host. Installed by Ansible, not tofu, because it has to exist
+# before tofu can run.
+
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - postgresql
+      - python3-psycopg2
+    state: present
+
+- name: Find the cluster the package created
+  ansible.builtin.find:
+    paths: /etc/postgresql
+    file_type: directory
+    patterns: ["[0-9]*"]
+  register: tofu_state_clusters
+
+- name: Fail unless there is exactly one cluster
+  ansible.builtin.assert:
+    that: tofu_state_clusters.files | length == 1
+    fail_msg: "expected one PostgreSQL cluster under /etc/postgresql, found {{ tofu_state_clusters.files | map(attribute='path') | list }}"
+
+- name: Remember its version
+  ansible.builtin.set_fact:
+    tofu_state_pg_version: "{{ tofu_state_clusters.files[0].path | basename }}"
+
+- name: Create the directory for our access-control files
+  ansible.builtin.file:
+    path: /etc/postgresql/tofu-state
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0750"
+
+- name: Install the access-control files
+  ansible.builtin.copy:
+    src: "os/etc/postgresql/tofu-state/{{ item }}"
+    dest: "/etc/postgresql/tofu-state/{{ item }}"
+    owner: postgres
+    group: postgres
+    mode: "0640"
+  loop:
+    - pg_hba.conf
+    - pg_ident.conf
+  notify: Reload postgresql (tofu_state)
+
+# Debian's postgresql.conf includes conf.d, so our settings never edit the
+# packaged file.
+- name: Point the server at our access files and keep it off the network
+  ansible.builtin.copy:
+    dest: "/etc/postgresql/{{ tofu_state_pg_version }}/main/conf.d/10-tofu-state.conf"
+    owner: postgres
+    group: postgres
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/tofu_state).
+      hba_file = '/etc/postgresql/tofu-state/pg_hba.conf'
+      ident_file = '/etc/postgresql/tofu-state/pg_ident.conf'
+      # Unix socket only: tofu arrives through `ssh -L` to it.
+      listen_addresses = ''
+  notify: Restart postgresql (tofu_state)
+
+- name: Apply the access settings before using the server
+  ansible.builtin.meta: flush_handlers
+
+- name: Make sure PostgreSQL is running and enabled
+  ansible.builtin.systemd_service:
+    name: "postgresql@{{ tofu_state_pg_version }}-main.service"
+    state: started
+    enabled: true
+
+- name: Create the tofu role
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: tofu
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE
+
+- name: Create the state database
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: tofu_state
+    owner: tofu
+
+- name: Install the backup script
+  ansible.builtin.copy:
+    src: os/usr/local/bin/tofu-state-backup
+    dest: /usr/local/bin/tofu-state-backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure the backup
+  ansible.builtin.copy:
+    dest: /etc/default/tofu-state-backup
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      TOFU_STATE_BACKUP_DIR={{ tofu_state_backup_dir }}
+      TOFU_STATE_KEEP_DAYS={{ tofu_state_backup_keep_days }}
+
+- name: Install the backup units
+  ansible.builtin.copy:
+    src: "os/etc/systemd/system/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - tofu-state-backup.service
+    - tofu-state-backup.timer
+  notify: Reload systemd (tofu_state)
+
+- name: Pick up the new units before enabling the timer
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the nightly backup
+  ansible.builtin.systemd_service:
+    name: tofu-state-backup.timer
+    enabled: true
+    state: started
+  # In check mode on a fresh host the units above were never written.
+  ignore_errors: "{{ ansible_check_mode }}"

@@ -40,6 +40,11 @@
     - role: vault_agent
       tags: ["vault_agent"]
 
+    # Postgres holding the tofu state, on the bastion, reachable only by SSH tunnel.
+    - role: tofu_state
+      tags: ["tofu_state"]
+      when: "'tofu_state' in group_names"
+
     # The LAN resolver on each node (Phase 8). Dark: nothing sets coredns_host_enabled until the
     # handoff from the Nomad `coredns` job, whose host-port DNAT would shadow this listener.
     - role: coredns

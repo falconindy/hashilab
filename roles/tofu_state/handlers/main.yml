@@ -1,0 +1,16 @@
+---
+- name: Reload systemd (tofu_state)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+# hba_file/ident_file/listen_addresses are postmaster-level settings: a reload
+# does not pick them up.
+- name: Restart postgresql (tofu_state)
+  ansible.builtin.systemd_service:
+    name: "postgresql@{{ tofu_state_pg_version }}-main.service"
+    state: restarted
+
+- name: Reload postgresql (tofu_state)
+  ansible.builtin.systemd_service:
+    name: "postgresql@{{ tofu_state_pg_version }}-main.service"
+    state: reloaded

@@ -1,0 +1,22 @@
+#!/bin/bash
+#
+# Nightly dump of the tofu state database to the NAS share. State holds secrets,
+# so the files are owner-only; old dumps are pruned after TOFU_STATE_KEEP_DAYS.
+
+set -euo pipefail
+umask 077
+
+dir=${TOFU_STATE_BACKUP_DIR:?}
+keep=${TOFU_STATE_KEEP_DAYS:-30}
+
+mkdir -p "$dir"
+out="$dir/tofu_state-$(date +%Y%m%dT%H%M%S).dump"
+tmp="$out.partial"
+trap 'rm -f "$tmp"' EXIT
+
+runuser -u postgres -- pg_dump --format=custom tofu_state >"$tmp"
+# A dump that pg_restore cannot list is not a backup.
+pg_restore --list "$tmp" >/dev/null
+mv "$tmp" "$out"
+
+find "$dir" -maxdepth 1 -name 'tofu_state-*.dump' -mtime "+$keep" -delete

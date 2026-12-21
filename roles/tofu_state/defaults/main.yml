@@ -1,0 +1,5 @@
+---
+# Where the nightly pg_dump of the state database lands (the NAS share), and how
+# many days of dumps to keep.
+tofu_state_backup_dir: /clusterdata/tofu-state
+tofu_state_backup_keep_days: 30

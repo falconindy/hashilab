@@ -1,0 +1,36 @@
+#!/bin/bash
+#
+# tofu-state — run `tofu` with its state backend reachable.
+#
+# The state lives in a Postgres on the bastion (roles/tofu_state) that listens on
+# a unix socket only. This opens an SSH tunnel to that socket (authenticated by
+# your Vault-signed SSH cert, or the break-glass key, from your ssh-agent), runs
+# tofu in tofu/ with your arguments, and closes the tunnel. There is no database
+# password: the server maps your SSH login to the `tofu` role.
+#
+# Usage: bin/tofu-state plan
+#        bin/tofu-state init -migrate-state
+# Env:   TOFU_STATE_HOST (default bastion.node.home), TOFU_STATE_PORT (15432,
+#        which must match conn_str in tofu/versions.tf), TOFU_STATE_SOCKET
+
+set -euo pipefail
+
+host=${TOFU_STATE_HOST:-bastion.node.home}
+port=${TOFU_STATE_PORT:-15432}
+socket=${TOFU_STATE_SOCKET:-/var/run/postgresql/.s.PGSQL.5432}
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+dir=$(mktemp -d)
+ctl=$dir/ctl
+cleanup() {
+  ssh -S "$ctl" -O exit "root@$host" >/dev/null 2>&1 || true
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+
+ssh -f -N -M -S "$ctl" \
+  -o BatchMode=yes -o ExitOnForwardFailure=yes \
+  -L "127.0.0.1:$port:$socket" "root@$host"
+
+cd "$root/tofu"
+tofu "$@"

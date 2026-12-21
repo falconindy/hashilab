@@ -1,0 +1,13 @@
+[Unit]
+Description=Dump the tofu state database to the NAS share
+After=postgresql.service network-online.target
+RequiresMountsFor=/clusterdata
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/tofu-state-backup
+ExecStart=/usr/local/bin/tofu-state-backup
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
