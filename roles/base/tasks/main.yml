@@ -140,7 +140,7 @@
       ignore_errors: "{{ ansible_check_mode }}"
 
 # Replaces the Nomad `weekly-maintenance` sysbatch job (K3S_MIGRATION.md, Phase 8): apt
-# autopurge, a journald vacuum and a Docker prune, Sundays 03:15 Eastern.
+# autopurge, a journald vacuum, Sundays 03:15 Eastern.
 - name: Install the weekly maintenance script
   ansible.builtin.copy:
     src: os/usr/local/bin/weekly-maintenance

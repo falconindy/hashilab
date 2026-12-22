@@ -30,7 +30,7 @@ table inet homelab {
     elements = { {{ cluster | join(', ') }} }
   }
 
-  # Consul/Nomad/Vault servers.
+  # Consul/Vault servers.
   set servers_v4 {
     type ipv4_addr
     elements = { {{ servers | join(', ') }} }
@@ -39,7 +39,9 @@ table inet homelab {
   set containers_v4 {
     type ipv4_addr
     flags interval
+{% if container_cidrs %}
     elements = { {{ container_cidrs | join(', ') }} }
+{% endif %}
   }
 
   # LAN client subnets + container bridges.
@@ -71,9 +73,6 @@ table inet homelab {
     udp dport 5353 ip daddr 224.0.0.251 counter accept comment "mdns"
     udp dport 5353 ip6 daddr ff02::fb counter accept comment "mdns"
     tcp dport 22 ip saddr @trusted_v4 counter accept comment "ssh"
-    # systemd-resolved's DNSStubListenerExtra=172.17.0.1, the DNS server jobs
-    # are pointed at; resolved answers it here.
-    meta l4proto { tcp, udp } th dport 53 ip daddr 172.17.0.1 ip saddr @containers_v4 counter accept comment "resolved stub for containers"
 
     # --- consul (every agent) -----------------------------------------------
 {% if 'consul_clients' in group_names %}

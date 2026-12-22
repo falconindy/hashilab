@@ -26,12 +26,6 @@ telemetry {
   prometheus_retention_time = "12h"
 }
 
-# HTTP listener for local connections
-listener "tcp" {
-  address     = "172.17.0.1:8200"
-  tls_disable = true
-}
-
 # HTTPS listener, serving the Let's Encrypt certificate for vault.i.falconindy.com that
 # roles/vault_acme pushes here.
 listener "tcp" {

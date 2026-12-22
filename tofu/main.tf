@@ -23,17 +23,16 @@ variable "vault_oidc_client_secret" {
 module "vault_pki" {
   source = "./modules/vault/pki"
 
-  # Root has no ACME; its cluster path only backs OCSP. Keep it on the plaintext,
-  # node-local endpoint (AIA/CRL/OCSP over http, loop-free).
-  cluster_base = local.vault_plaintext_base
+  # Root has no ACME; its cluster path only backs OCSP.
+  cluster_base = local.vault_pki_url_base
   bootstrap    = var.bootstrap
 }
 
 module "vault_pki_int_internal" {
   source = "./modules/vault/pki_int_internal"
 
-  # No ACME; cluster path only backs OCSP. Plaintext node-local, like the root.
-  cluster_base    = local.vault_plaintext_base
+  # No ACME; cluster path only backs OCSP, like the root.
+  cluster_base    = local.vault_pki_url_base
   root_backend    = module.vault_pki.backend
   root_issuer_ref = module.vault_pki.issuer_name
   bootstrap       = var.bootstrap

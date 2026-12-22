@@ -5,18 +5,16 @@
 # nothing more. Creates two throwaway namespaces, runs a matrix of flows from real
 # pods, prints PASS/FAIL per flow, and deletes the namespaces. It changes nothing
 # else. Run it after a Cilium upgrade or any edit to the baseline: the rules depend
-# on how Cilium classifies traffic (a Nomad container is "world", a pod on another
+# on how Cilium classifies traffic (a pod on another
 # node arrives as a node address), and that is the kind of thing an upgrade can move.
 #
-# A fourth phase proves the PUBLIC EDGE's own policy (k8s/platform/ingress-public/policy.yaml,
+# A third phase proves the PUBLIC EDGE's own policy (k8s/platform/ingress-public/policy.yaml,
 # K3S_MIGRATION.md item E4): the real file is applied, with its namespace rewritten, to a pod
 # carrying the edge's labels in a third throwaway namespace, so it is the policy as committed that
 # is tested, not a copy, and the live namespace is never touched. The pod listens on the edge's
 # port (8443) and on two the policy must not open (8444, and 9100, the metrics).
 #
-# Usage:   bin/k8s-netpol-check [--no-nomad] [--no-edge] [--keep]
-#   --no-nomad  skip the checks from a Nomad container (the scrape path and the edge's
-#               "world" ingress; needs ssh to the nodes and docker there)
+# Usage:   bin/k8s-netpol-check [--no-edge] [--keep]
 #   --no-edge   skip the public-edge phase
 #   --keep      leave the namespaces behind for inspection (delete them yourself)
 # Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"),
@@ -34,12 +32,10 @@ set -uo pipefail
 
 read -ra kc <<<"${KUBECTL:-ssh nomad0.node.home k3s kubectl}"
 read -ra nodes <<<"${NODES:-nomad0.node.home nomad1.node.home nomad2.node.home}"
-do_nomad=1
 do_edge=1
 keep=0
 for arg in "$@"; do
   case $arg in
-    --no-nomad) do_nomad=0 ;;
     --no-edge) do_edge=0 ;;
     --keep) keep=1 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
@@ -48,8 +44,8 @@ done
 
 in=netpol-check # unlabelled on purpose: default-deny
 out=netpol-check-out # labelled exempt: no policy
-edge=netpol-check-edge # unlabelled too; carries the public edge's real policy (phase 4)
-geo=netpol-check-geo # unlabelled too; carries the geo filter's real policy (phase 4)
+edge=netpol-check-edge # unlabelled too; carries the public edge's real policy (phase 3)
+geo=netpol-check-geo # unlabelled too; carries the geo filter's real policy (phase 3)
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 curl_img=curlimages/curl:8.23.0
 nginx_img=nginx:1.31.11-alpine
@@ -281,7 +277,6 @@ fi
 expect blocked "same-namespace pod" "$in" client "http://$server_ip/"
 expect blocked "a pod in another namespace" "$in" client "http://$stranger_ip/"
 expect blocked "the Kubernetes API" "$in" client https://10.43.0.1/
-expect blocked "a k3s node (the Nomad API, :4646)" "$in" client "https://${nodes[0]}:4646/"
 expect blocked "the internet" "$in" client https://1.1.1.1/
 expect blocked "ingress from another namespace" "$out" peer "http://$server_ip/"
 expect reached "an exempt namespace is untouched (the internet)" "$out" stranger https://1.1.1.1/
@@ -330,53 +325,12 @@ sleep 8
 expect reached "ingress from the named peer" "$out" peer "http://$server_ip/"
 expect blocked "ingress from another pod in the same peer namespace (label precision)" "$out" stranger "http://$server_ip/"
 expect reached "same-namespace pod (allow-same-namespace)" "$in" client "http://$server_ip/"
-expect blocked "a node's other ports (the Nomad API, :4646)" "$in" client "https://${nodes[0]}:4646/"
 expect blocked "ssh on a node (:22)" "$in" client "http://${nodes[0]}:22/"
 expect blocked "the LAN (the router)" "$in" client http://10.0.1.1/
 expect blocked "the internet" "$in" client https://1.1.1.1/
 expect blocked "the Kubernetes API" "$in" client https://10.43.0.1/
 
-# --- phase 3: the Prometheus scrape path, from a Nomad container -------------------
-if [ "$do_nomad" -eq 1 ]; then
-  echo
-  echo "SCRAPE FROM A NOMAD CONTAINER on each node (the pod is on $server_node):"
-  for n in "${nodes[@]}"; do
-    # The host's curl, run inside the namespace of the first non-host-network
-    # container, so the packet leaves exactly as a Nomad container's would.
-    if ssh -o BatchMode=yes "$n" "
-      cid=\$(docker ps -q | while read c; do
-        [ \"\$(docker inspect -f '{{.HostConfig.NetworkMode}}' \$c)\" != host ] && echo \$c && break
-      done)
-      pid=\$(docker inspect -f '{{.State.Pid}}' \$cid)
-      nsenter -t \$pid -n curl -s -o /dev/null --connect-timeout 4 -m 6 http://$server_ip/
-    " >/dev/null 2>&1; then
-      printf '  PASS  %-9s %s\n' reached "a Nomad container on $n reaches the scrape port"
-      pass=$((pass + 1))
-    else
-      printf '  FAIL  %s\n' "a Nomad container on $n cannot reach the scrape port (the world rule)"
-      fail=$((fail + 1))
-    fi
-  done
-fi
-
-# --- phase 4: the public edge's own policy ----------------------------------------
-# A Nomad container is `world` to Cilium, as is the internet arriving through the load balancer
-# with the real client address (the Local policy), so it stands in for a public client.
-nomad_rc() { # node url: curl's exit status from inside a Nomad container's network namespace
-  ssh -o BatchMode=yes "$1" "
-    # A bridge container with no Consul transparent proxy: in one that has it, Envoy accepts every
-    # outbound connection and resets it when the real one fails, so a blocked port shows as curl 56
-    # rather than a timeout (28).
-    cid=\$(docker ps -q | while read c; do
-      [ \"\$(docker inspect -f '{{.HostConfig.NetworkMode}}' \$c)\" = host ] && continue
-      p=\$(docker inspect -f '{{.State.Pid}}' \$c)
-      nsenter -t \$p -n nft list tables 2>/dev/null | grep -q consul_tproxy && continue
-      echo \$c && break
-    done)
-    pid=\$(docker inspect -f '{{.State.Pid}}' \$cid)
-    nsenter -t \$pid -n curl -s -o /dev/null --connect-timeout 4 -m 6 $2
-  " >/dev/null 2>&1
-}
+# --- phase 3: the public edge's own policy ----------------------------------------
 if [ "$do_edge" -eq 1 ]; then
   echo
   echo "THE PUBLIC EDGE'S OWN POLICY (k8s/platform/ingress-public/policy.yaml, on a pod labelled app=ingress-public):"
@@ -414,35 +368,6 @@ if [ "$do_edge" -eq 1 ]; then
   # `up{job="ingress-public"}` is 1.
   expect blocked "a pod in an exempt namespace cannot scrape the edge's metrics (:9100)" "$out" stranger "http://$edge_ip:9100/"
   expect blocked "a pod in another namespace cannot scrape the edge's metrics (:9100)" "$in" client "http://$edge_ip:9100/"
-  if [ "$do_nomad" -eq 1 ]; then
-    for n in "${nodes[@]}"; do
-      if nomad_rc "$n" "http://$edge_ip:8443/"; then
-        printf '  PASS  %-9s %s\n' reached "world (a Nomad container on $n) reaches :8443"
-        pass=$((pass + 1))
-      else
-        printf '  FAIL  %s\n' "world (a Nomad container on $n) cannot reach the edge's :8443"
-        fail=$((fail + 1))
-      fi
-    done
-    # Probe from a node that is NOT the one hosting the throwaway edge pod: traffic from a pod's own
-    # node is the `host` entity, which Cilium always admits, so it would reach any port.
-    edge_node=$(k -n "$edge" get pod edge -o 'jsonpath={.spec.nodeName}')
-    probe_node=${nodes[0]}
-    for n in "${nodes[@]}"; do
-      [ "${n%%.*}" != "$edge_node" ] && probe_node=$n && break
-    done
-    for port in 8444 9100; do
-      nomad_rc "$probe_node" "http://$edge_ip:$port/"
-      if [ $? -eq 28 ]; then
-        printf '  PASS  %-9s %s\n' blocked "world cannot reach :$port (only 8443 and 52520 are open)"
-        pass=$((pass + 1))
-      else
-        printf '  FAIL  %s\n' "world reached :$port on the edge, which the policy must not open"
-        fail=$((fail + 1))
-      fi
-    done
-  fi
-
   echo "  egress from the edge (DNS and its backend pods, nothing else):"
   if k -n "$edge" exec edge -c curl -- timeout 8 nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
     printf '  PASS  %-9s %s\n' resolved "the cluster resolver answers"
@@ -454,12 +379,11 @@ if [ "$do_edge" -eq 1 ]; then
   # The hop to the Nomad Traefik was deleted when the last app left Nomad, so the nodes' port 443
   # is closed to the edge. Same request the old reached-check sent: an unknown Host, so a node that
   # does answer would answer 404 at once instead of hanging.
-  expect blocked "the old hop: traefik.service.home:443 (the Nomad Traefik)" "$edge" edge -H "Host: netpol-check.service.home" https://traefik.service.home/
+  expect blocked "the old hop: traefik.service.home:443" "$edge" edge -H "Host: netpol-check.service.home" https://traefik.service.home/
   expect blocked "a pod in another namespace" "$edge" edge "http://$server_ip/"
   expect blocked "a pod in an exempt namespace" "$edge" edge "http://$stranger_ip/"
   expect blocked "the Kubernetes API (service address)" "$edge" edge https://10.43.0.1/
   expect blocked "the Kubernetes API on a node (:6443)" "$edge" edge "https://${nodes[0]}:6443/"
-  expect blocked "the Nomad API on a node (:4646)" "$edge" edge "https://${nodes[0]}:4646/"
   expect blocked "Vault (:8200)" "$edge" edge "https://${nodes[0]}:8200/"
   expect blocked "Consul (:8501)" "$edge" edge "https://${nodes[0]}:8501/"
   expect blocked "ssh on a node (:22)" "$edge" edge "http://${nodes[0]}:22/"
@@ -504,15 +428,6 @@ if [ "$do_edge" -eq 1 ]; then
   expect blocked "the edge cannot reach the pocket-id pod's other port (:1414)" "$edge" edge "http://$pocketid_ip:1414/"
   expect blocked "a pod in an exempt namespace cannot reach the pocket-id pod" "$out" stranger "http://$pocketid_ip:1411/"
   expect blocked "a pod in another namespace cannot reach the pocket-id pod" "$in" client "http://$pocketid_ip:1411/"
-  if [ "$do_nomad" -eq 1 ]; then
-    if nomad_rc "${nodes[0]}" "http://$edge_ip:52520/"; then
-      printf '  PASS  %-9s %s\n' reached "world (a Nomad container) reaches the edge's :52520"
-      pass=$((pass + 1))
-    else
-      printf '  FAIL  %s\n' "world cannot reach the edge's :52520, the peer port"
-      fail=$((fail + 1))
-    fi
-  fi
 fi
 
 echo

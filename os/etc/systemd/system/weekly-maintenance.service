@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly host housekeeping (apt, journald, Docker)
+Description=Weekly host housekeeping (apt, journald)
 Documentation=file:///usr/local/bin/weekly-maintenance
 After=network-online.target
 
