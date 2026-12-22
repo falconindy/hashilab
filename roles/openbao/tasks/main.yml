@@ -1,0 +1,109 @@
+---
+# OpenBao as a systemd service on the openbao_servers, unsealing itself from a TPM-sealed key.
+#
+# The key never sits on the node in the clear: it is encrypted by `systemd-creds` to the node's
+# own TPM (bound to PCR 7), and the unit loads it with LoadCredentialEncrypted=, so OpenBao's
+# static seal reads it from a tmpfs under /run/credentials. Every node is given the same key, each
+# sealed to its own TPM. Keep a copy of it offline: it is the only way back in if the TPMs are lost.
+
+- name: Require the TPM libraries systemd needs for sealed credentials
+  ansible.builtin.command:
+    cmd: systemd-analyze has-tpm2
+  register: openbao_has_tpm2
+  changed_when: false
+  failed_when: openbao_has_tpm2.rc != 0
+  check_mode: false
+
+- name: Download the OpenBao package
+  ansible.builtin.get_url:
+    url: "{{ openbao_deb_url }}"
+    dest: "/var/cache/openbao_{{ openbao_version }}_amd64.deb"
+    checksum: "sha256:{{ openbao_deb_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: openbao_download
+
+# A dry run doesn't download, so there is nothing for apt to open yet.
+- name: Install OpenBao
+  when: not (ansible_check_mode and openbao_download is changed)
+  ansible.builtin.apt:
+    deb: "/var/cache/openbao_{{ openbao_version }}_amd64.deb"
+    dpkg_options: "force-confdef,force-confold"
+    state: present
+  notify:
+    - Flag openbao restart
+
+- name: Look for the sealed unseal key
+  ansible.builtin.stat:
+    path: "{{ openbao_credential_file }}"
+  register: openbao_credential
+
+- name: Require the unseal key to seal on a node that has none
+  when: not openbao_credential.stat.exists
+  ansible.builtin.assert:
+    that: openbao_unseal_key_file is defined
+    fail_msg: >-
+      {{ inventory_hostname }} has no sealed unseal key. Pass the controller-side key file with
+      -e openbao_unseal_key_file=/path/to/key (base64, no trailing newline).
+    quiet: true
+
+# The key goes in on stdin and is never written unencrypted. stdin_add_newline is off because the
+# static seal rejects a key with a trailing newline.
+- name: Seal the unseal key to this node's TPM
+  when: not openbao_credential.stat.exists
+  ansible.builtin.command:
+    cmd: >-
+      systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs={{ openbao_credential_pcrs }}
+      --name=unseal - {{ openbao_credential_file }}
+    stdin: "{{ lookup('ansible.builtin.file', openbao_unseal_key_file) | trim }}"
+    stdin_add_newline: false
+    creates: "{{ openbao_credential_file }}"
+  no_log: true
+  notify:
+    - Flag openbao restart
+
+- name: Restrict the sealed key
+  when: not ansible_check_mode or openbao_credential.stat.exists
+  ansible.builtin.file:
+    path: "{{ openbao_credential_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Create the unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/openbao.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Load the sealed key into the unit
+  ansible.builtin.template:
+    src: os/etc/systemd/system/openbao.service.d/10-credentials.conf.j2
+    dest: /etc/systemd/system/openbao.service.d/10-credentials.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Flag openbao restart
+
+- name: Configure OpenBao
+  ansible.builtin.template:
+    src: os/etc/openbao/openbao.hcl.j2
+    dest: /etc/openbao/openbao.hcl
+    owner: root
+    group: openbao
+    mode: "0640"
+  notify:
+    - Flag openbao restart
+
+# Started if it is not running yet, never restarted here (see handlers/main.yml). daemon_reload
+# picks up the drop-in before the first start.
+- name: Enable and start OpenBao
+  ansible.builtin.systemd_service:
+    name: openbao.service
+    enabled: true
+    state: started
+    daemon_reload: true

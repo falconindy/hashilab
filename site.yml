@@ -26,6 +26,12 @@
       tags: ["vault"]
       when: "'vault_servers' in group_names"
 
+    # OpenBao, the Vault fork, beside Vault on its own ports; unseals itself from a TPM-sealed key.
+    # First run on a node needs -e openbao_unseal_key_file=<controller-side key file>.
+    - role: openbao
+      tags: ["openbao"]
+      when: "'openbao_servers' in group_names"
+
     # Kubernetes: k3s with embedded etcd, Cilium as the CNI.
     - role: k3s
       tags: ["k3s"]
@@ -85,6 +91,7 @@
           }}
       loop:
         - vault
+        - openbao
         - k3s
 
     - name: Report rolling restarts to run # noqa: run-once[task]

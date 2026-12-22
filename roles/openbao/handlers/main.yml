@@ -1,0 +1,7 @@
+---
+# Config/package changes here do NOT restart openbao: an in-place restart seals the node for a
+# moment and, on a cluster, risks Raft quorum. Flag the host; the "Report pending control-plane
+# restarts" play at the end of site.yml says what to restart by hand.
+- name: Flag openbao restart
+  ansible.builtin.set_fact:
+    openbao_restart_needed: true

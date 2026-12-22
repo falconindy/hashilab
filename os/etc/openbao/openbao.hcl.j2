@@ -1,0 +1,42 @@
+# Managed by Ansible (roles/openbao).
+
+ui = true
+
+# The unit's capability set has no IPC_LOCK, so the process can't mlock.
+disable_mlock = true
+
+api_addr     = "https://{{ ansible_host }}:{{ openbao_api_port }}"
+cluster_addr = "https://{{ ansible_host }}:{{ openbao_cluster_port }}"
+
+storage "raft" {
+  path    = "/opt/openbao/data"
+  node_id = "{{ inventory_hostname }}"
+{% for host in groups['openbao_servers'] if host != inventory_hostname %}
+
+  retry_join {
+    leader_api_addr = "https://{{ hostvars[host]['ansible_host'] }}:{{ openbao_api_port }}"
+{% if openbao_tls_self_signed %}
+    leader_tls_skip_verify = true
+{% endif %}
+  }
+{% endfor %}
+}
+
+telemetry {
+  disable_hostname          = true
+  prometheus_retention_time = "12h"
+}
+
+listener "tcp" {
+  address       = "{{ ansible_host }}:{{ openbao_api_port }}"
+  tls_cert_file = "{{ openbao_tls_cert_file }}"
+  tls_key_file  = "{{ openbao_tls_key_file }}"
+}
+
+# The key is the credential the unit loads (10-credentials.conf): decrypted by systemd with this
+# node's TPM and handed over in a tmpfs. systemd names the directory after the unit, and the
+# config can't expand ${CREDENTIALS_DIRECTORY}, so the path is spelled out.
+seal "static" {
+  current_key_id = "{{ openbao_unseal_key_id }}"
+  current_key    = "file:///run/credentials/openbao.service/unseal"
+}
