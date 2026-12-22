@@ -6,20 +6,11 @@ terraform {
       source  = "hashicorp/vault"
       version = ">= 5.7"
     }
-    # Drives the Consul ACL layer: policies, the anonymous-token attachment and the
-    # daemon tokens. Also owns the dedicated management token the Vault Consul
-    # secrets engine uses.
-    consul = {
-      source  = "hashicorp/consul"
-      version = ">= 2.20"
-    }
   }
 
   # Where the state lives is up to you. Local state is fine for a POC, BUT the
-  # state file contains secrets — treat it as one. The Consul *management* token
-  # the Consul secrets engine uses (module.vault_consul), and the non-expiring
-  # Consul daemon tokens (module.consul_acl, also mirrored into Vault KV) all
-  # land in state. Use a secure backend and/or OpenTofu state encryption:
+  # state file contains secrets — treat it as one (the OIDC client secret and
+  # AppRole material land in it). Use a secure backend and/or OpenTofu state encryption:
   #
   #   encryption {
   #     key_provider "pbkdf2" "k" { passphrase = "..." }   # or a KMS/Vault provider

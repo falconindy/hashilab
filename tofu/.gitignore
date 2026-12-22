@@ -3,8 +3,7 @@
 # Provider plugins and module cache
 .terraform/
 
-# State — CONTAINS SECRETS (e.g. the Consul management and daemon tokens,
-# OIDC client secrets). Never commit these; use an
+# State — CONTAINS SECRETS (e.g. OIDC client secrets). Never commit these; use an
 # encrypted/remote backend for the real thing.
 *.tfstate
 *.tfstate.*

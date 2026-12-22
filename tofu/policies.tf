@@ -5,13 +5,8 @@
 # that's an implementation detail of one module lives in that module's own
 # policies/ dir and is owned there instead — see the modules.)
 #
-# There's deliberately no Consul equivalent: Consul's admin is the built-in
-# `global-management`, delivered to humans as an ephemeral token via the Vault
-# Consul secrets engine + bin/supercow, so there are no root-level Consul policy
-# files to reconcile. Every Consul policy is module-owned (modules/consul/*).
-#
 # tofu only manages — and only deletes — the policies backed by a file here.
-# Built-ins (Vault `default`/`root`, Consul `global-management`) aren't file-backed, so tofu
+# Built-ins (Vault `default`/`root`) aren't file-backed, so tofu
 # never touches them. A policy created out of band is likewise left alone.
 #
 # Vault strips trailing whitespace from stored policies, so chomp() the file to match (else a
