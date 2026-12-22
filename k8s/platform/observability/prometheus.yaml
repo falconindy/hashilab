@@ -782,7 +782,7 @@ data:
               severity: warning
             annotations:
               summary: "Public edge router {{ $labels.router }} is rate limiting clients"
-              description: "More than 50 requests in 10 minutes were refused with 429. Check the edge's access log (nomad_job:ingress-public, DownstreamStatus:429) for whether it is one address or several."
+              description: "More than 50 requests in 10 minutes were refused with 429. Check the edge's access log (namespace:ingress-public, DownstreamStatus:429) for whether it is one address or several."
 
           # cert-manager renews at two thirds of a 90-day lifetime, 30 days before expiry. 20 days left
           # means the renewal has been failing for 10: well before anyone sees an expired certificate.

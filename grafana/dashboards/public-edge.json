@@ -819,7 +819,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "nomad_job:=\"ingress-public\" ClientHost:* $logfilter | stats by (ClientHost) count() as count | sort by (count desc) limit 50",
+          "expr": "namespace:=\"ingress-public\" ClientHost:* $logfilter | stats by (ClientHost) count() as count | sort by (count desc) limit 50",
           "queryType": "stats"
         }
       ],
@@ -890,7 +890,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "nomad_job:=\"ingress-public\" DownstreamStatus:>=400 $logfilter | stats by (ClientHost) count() as count | sort by (count desc) limit 50",
+          "expr": "namespace:=\"ingress-public\" DownstreamStatus:>=400 $logfilter | stats by (ClientHost) count() as count | sort by (count desc) limit 50",
           "queryType": "stats"
         }
       ],
@@ -970,7 +970,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "nomad_job:=\"ingress-public\" ClientHost:* $logfilter",
+          "expr": "namespace:=\"ingress-public\" ClientHost:* $logfilter",
           "queryType": "hits",
           "fields": ["DownstreamStatus"]
         }
@@ -1006,7 +1006,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "nomad_job:=\"ingress-public\" ClientHost:* $logfilter | stats by (RequestHost, RequestPath) count() as requests | sort by (requests desc) limit 25",
+          "expr": "namespace:=\"ingress-public\" ClientHost:* $logfilter | stats by (RequestHost, RequestPath) count() as requests | sort by (requests desc) limit 25",
           "queryType": "stats"
         }
       ]
@@ -1043,7 +1043,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "nomad_job:=\"ingress-public\" ClientHost:* $logfilter | stats by (DownstreamStatus) count() as requests | sort by (requests desc) limit 15",
+          "expr": "namespace:=\"ingress-public\" ClientHost:* $logfilter | stats by (DownstreamStatus) count() as requests | sort by (requests desc) limit 15",
           "queryType": "stats"
         }
       ]
@@ -1080,7 +1080,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "nomad_job:=\"ingress-public\" ClientHost:* $logfilter",
+          "expr": "namespace:=\"ingress-public\" ClientHost:* $logfilter",
           "queryType": "instant",
           "maxLines": 500
         }

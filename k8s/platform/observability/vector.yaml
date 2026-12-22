@@ -2,14 +2,13 @@
 # them to VictoriaLogs. The Nomad Vector that collected Docker logs is retired (its file is in
 # git history: `git log --diff-filter=D -- jobs/vector.hcl`); this one covers pods.
 #
-# Same schema as the Nomad pipeline, so existing queries, dashboards and the
-# Traefik access-log parsing work across both:
-#   nomad_job   = the pod's namespace (namespaces are named after the Nomad job)
-#   nomad_group = the namespace again (there is no group level here)
-#   nomad_task  = the container name
-#   node        = the node the pod runs on
-# plus two fields of its own, `platform: k3s` and `k8s_pod`. The transforms below are copied
-# from the retired jobs/vector.hcl.
+# Fields added to every line (the VictoriaLogs stream fields are namespace, container and node):
+#   namespace = the pod's namespace
+#   pod       = the pod name
+#   container = the container name
+#   node      = the node the pod runs on
+# plus `platform: k3s`. Lines shipped before this naming carry the retired Nomad-era fields
+# (`nomad_job`, `nomad_group`, `nomad_task`, `k8s_pod`) instead.
 #
 # VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml) and is reached through
 # its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
@@ -70,26 +69,24 @@ data:
         type: remap
         inputs: [not_vector]
         source: |
-          # The Nomad field names, filled from the pod's metadata (see the header).
-          .nomad_job   = string(.kubernetes.pod_namespace) ?? "unknown"
-          .nomad_group = .nomad_job
-          .nomad_task  = string(.kubernetes.container_name) ?? "unknown"
-          .k8s_pod     = string(.kubernetes.pod_name) ?? "unknown"
-          .node        = string(.kubernetes.pod_node_name) ?? "unknown"
-          .platform    = "k3s"
+          # Filled from the pod's metadata (see the header).
+          .namespace = string(.kubernetes.pod_namespace) ?? "unknown"
+          .pod       = string(.kubernetes.pod_name) ?? "unknown"
+          .container = string(.kubernetes.container_name) ?? "unknown"
+          .node      = string(.kubernetes.pod_node_name) ?? "unknown"
+          .platform  = "k3s"
           del(.kubernetes)
           del(.file)
           del(.source_type)
 
-      # Parse Traefik's JSON access logs into first-class fields, as the retired Nomad Vector did (the
-      # k3s Traefik sets accessLog.format=json too). The namespace is `traefik`, which is also the
-      # Nomad job's name. The public edge on k3s (`ingress-public`, platform/ingress-public)
+      # Parse Traefik's JSON access logs into first-class fields (the k3s Traefik sets
+      # accessLog.format=json). The public edge (`ingress-public`, platform/ingress-public)
       # writes the same JSON and is parsed too.
       traefik_access:
         type: remap
         inputs: [meta]
         source: |
-          if (.nomad_job == "traefik") || (.nomad_job == "ingress-public") {
+          if (.namespace == "traefik") || (.namespace == "ingress-public") {
             msg = to_string(.message) ?? ""
             if starts_with(msg, "{") {
               parsed, err = parse_json(msg)
@@ -201,7 +198,7 @@ data:
         query:
           _msg_field: message
           _time_field: timestamp
-          _stream_fields: nomad_job,nomad_group,nomad_task,node
+          _stream_fields: namespace,container,node
 
       prometheus:
         type: prometheus_exporter

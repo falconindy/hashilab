@@ -67,7 +67,7 @@
           },
           "expr": "${search}",
           "queryType": "hits",
-          "fields": ["nomad_job"]
+          "fields": ["namespace"]
         }
       ]
     },
@@ -146,7 +146,7 @@
           },
           "expr": "${search} error",
           "queryType": "hits",
-          "fields": ["nomad_job"]
+          "fields": ["namespace"]
         }
       ]
     },
@@ -170,7 +170,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "${search} | stats by (nomad_job) count() as logs",
+          "expr": "${search} | stats by (namespace) count() as logs",
           "queryType": "stats"
         }
       ]
@@ -179,7 +179,7 @@
       "id": 5,
       "type": "logs",
       "title": "Logs",
-      "description": "Each line is prefixed with its stream labels (nomad_job, node, …). Click a line to expand fields and use the filter buttons, or add a chip in the Filter bar at the top.",
+      "description": "Each line is prefixed with its stream labels (namespace, node, …). Click a line to expand fields and use the filter buttons, or add a chip in the Filter bar at the top.",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "victorialogs"
