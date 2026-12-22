@@ -38,17 +38,6 @@ module "vault_pki_int_internal" {
   bootstrap       = var.bootstrap
 }
 
-# The Vault side of Consul Connect's mesh CA: the pki_int_connect intermediate
-# mount, the least-privilege provider policy, and a keyless AppRole role the
-# Consul servers log in with (role_id stashed in Vault KV for the consul role).
-# Consul itself generates + rotates the intermediate and all leaf certs; the
-# root (module.vault_pki) only signs the intermediate. The Consul-side provider
-# switch is applied out of band with `consul connect ca set-config` — see
-# README / RUNBOOK.
-module "vault_pki_int_connect" {
-  source = "./modules/vault/pki_int_connect"
-}
-
 module "vault_ssh" {
   source = "./modules/vault/ssh"
 
@@ -118,31 +107,6 @@ module "vault_k8s_wi" {
   }
 }
 
-# The Vault Consul secrets engine — mints break-glass Consul management tokens
-# (bin/supercow). Needs a Consul management token
-# in CONSUL_HTTP_TOKEN (see providers.tf).
-module "vault_consul" {
-  source = "./modules/vault/consul"
-
-  consul_address = local.consul_address
-}
-
-# The baseline Consul ACL layer: the anonymous-token attachment and the
-# non-expiring daemon tokens (also stashed in Vault KV for the Ansible roles).
-# The module owns these baseline policies (modules/consul/acl/policies) since it's
-# their only consumer; the daemon-token set and anonymous policy are its defaults.
-module "consul_acl" {
-  source = "./modules/consul/acl"
-}
-
-# The mesh config-entry layer: the Consul config entries that shape the Connect
-# mesh (service intentions for L4 authz, global proxy defaults, and so on — see
-# the module). Needs the same Consul management token in CONSUL_HTTP_TOKEN as the
-# other Consul modules (see providers.tf).
-module "consul_mesh" {
-  source = "./modules/consul/mesh"
-}
-
 output "vault_pki_backend" {
   value = module.vault_pki.backend
 }
@@ -157,15 +121,6 @@ output "vault_pki_int_internal_backend" {
 
 output "vault_pki_int_internal_role" {
   value = module.vault_pki_int_internal.role_name
-}
-
-output "vault_pki_int_connect_backend" {
-  value = module.vault_pki_int_connect.backend
-}
-
-output "consul_connect_ca_role_id" {
-  description = "role_id for Consul servers' connect.ca_config auth_method. Also in Vault KV (kv/consul/connect-ca), which the consul role reads."
-  value       = module.vault_pki_int_connect.role_id
 }
 
 output "vault_ssh_backend" {
@@ -188,17 +143,3 @@ output "vault_oidc_path" {
 output "vault_oidc_accessor" {
   value = module.vault_oidc.accessor
 }
-
-output "vault_consul_backend" {
-  value = module.vault_consul.backend
-}
-
-output "vault_consul_role" {
-  value = module.vault_consul.role_name
-}
-
-output "consul_daemon_token_accessors" {
-  description = "Map of daemon token name -> accessor (safe to expose; the secrets are in Vault KV / state)."
-  value       = module.consul_acl.daemon_token_accessors
-}
-
