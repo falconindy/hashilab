@@ -1,8 +1,8 @@
-# node_exporter on every k3s node: CPU, memory, disk, network and the host's textfile
-# collector (the smartmon_* and k3s snapshot-copy metrics that host timers write). It replaces the
-# Nomad `node-exporter` system job. The bastion and the NAS are not k3s nodes: the bastion runs the
-# Debian package (roles/node_exporter), the NAS its own exporter, and both are static targets in
-# prometheus.yaml (job `node-exporter-external`, relabelled to job="node-exporter").
+# node_exporter on every k3s node: CPU, memory, disk, network and the host's textfile collector (the
+# smartmon_* and k3s snapshot-copy metrics that host timers write). The bastion and the NAS are not
+# k3s nodes: the bastion runs the Debian package (roles/node_exporter), the NAS its own exporter,
+# and both are static targets in prometheus.yaml (job `node-exporter-external`, relabelled to
+# job="node-exporter").
 #
 # It has to see the host, so the pod is host-network and host-PID with the host's root mounted
 # read-only at /host (the `observability` namespace is exempt from Pod Security for this, like the

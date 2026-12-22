@@ -82,10 +82,7 @@ data:
   # a public name is one reviewed commit to this file.
   #
   # Every route goes straight to the app's pod (its Service, plain HTTP inside the cluster), with
-  # the public Host passed through. A public name for an app that is still on Nomad would need a
-  # hop to the Nomad Traefik: a service to https://traefik.service.home, a serversTransport
-  # skipping verification of its certificate, and the egress rule for port 443 on the nodes
-  # in policy.yaml.
+  # the public Host passed through.
   #
   # The edge sets X-Forwarded-For itself from the real client address (it trusts no header from the
   # client), and the apps trust this pod's address for it, so they see the real client: Home

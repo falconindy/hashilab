@@ -1,7 +1,7 @@
 # Tailscale's state directory on the NAS share (k8s/README.md, "Storage"): the node's identity
-# (`tailscaled.state/`, which holds its keys), the cached DERP map and a DNS cache. It is the same
-# directory the Nomad job used, so the node keeps its name, its address and its approved routes.
-# Everything in it is root:root, mode 700.
+# (`tailscaled.state/`, which holds its keys), the cached DERP map and a DNS cache. It keeps the
+# node's name, its address and its approved routes across restarts. Everything in it is root:root,
+# mode 700.
 apiVersion: v1
 kind: PersistentVolume
 metadata: { name: tailscale-state }

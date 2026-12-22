@@ -1,6 +1,6 @@
-# pocket-id (an OIDC provider with passkeys) on Kubernetes. It is the OIDC login for Vault, Nomad
-# and kubectl, so while it is down nobody can mint an SSH cert: the break-glass access
-# (k8s/README.md) is the safety net.
+# pocket-id (an OIDC provider with passkeys) on Kubernetes. It is the OIDC login for Vault and
+# kubectl, so while it is down nobody can mint an SSH cert: the break-glass access (k8s/README.md)
+# is the safety net.
 #
 # ONE instance, ever: `Recreate` stops the old pod before starting the new one.
 #

@@ -1,8 +1,7 @@
 # AdGuard's configuration on the NAS share (k8s/README.md, "Storage"): the one file,
 # AdGuardHome.yaml (upstreams, filter lists, users and their password hashes), owned by
-# nobody:nogroup, which is the 65534 the pod runs as. It is the Nomad job's directory, so nothing
-# is re-entered. The query log and statistics live in the pod's own `work` directory and are lost
-# on a restart, as they were under Nomad.
+# nobody:nogroup, which is the 65534 the pod runs as. Nothing is re-entered on a restart. The query
+# log and statistics live in the pod's own `work` directory and are lost on a restart.
 apiVersion: v1
 kind: PersistentVolume
 metadata: { name: adguard-conf }

@@ -57,7 +57,7 @@ There is no `systemd-resolved` (it is masked): every host has a static `/etc/res
 
 ### Ingress
 
-The **internal Traefik** runs on k3s (`k8s/platform/traefik-internal`, two replicas) at MetalLB `10.0.100.200`. Routes are `IngressRoute` CRDs, one per app, answering `<app>.i.falconindy.com`. TLS is a cert-manager Let's Encrypt wildcard for `*.i.falconindy.com` (`i-wildcard.yaml`, DNS-01), shared by both replicas through the default `TLSStore`, with strict SNI so a name without a certificate is refused. The `internal-only` middleware (`config.yaml`) restricts access to loopback, the Nomad bridge, the k3s pod network and the `10.0.1.0/24` and `10.0.100.0/24` LANs — deliberately not `10.0.20.0/24`, the local-only (no-internet) device VLAN.
+The **internal Traefik** runs on k3s (`k8s/platform/traefik-internal`, two replicas) at MetalLB `10.0.100.200`. Routes are `IngressRoute` CRDs, one per app, answering `<app>.i.falconindy.com`. TLS is a cert-manager Let's Encrypt wildcard for `*.i.falconindy.com` (`i-wildcard.yaml`, DNS-01), shared by both replicas through the default `TLSStore`, with strict SNI so a name without a certificate is refused. The `internal-only` middleware (`config.yaml`) restricts access to loopback, the k3s pod network and the `10.0.1.0/24` and `10.0.100.0/24` LANs — deliberately not `10.0.20.0/24`, the local-only (no-internet) device VLAN.
 
 The **public edge** (Home Assistant, immich, pocket-id on `*.falconindy.com`) is a separate Traefik on k3s, `k8s/platform/ingress-public`, reached at MetalLB `10.0.100.201:8443` by the router's port-forward; every public route goes straight to the app's pod Service.
 

@@ -605,12 +605,11 @@ data:
 
           # --- Root filesystem space ---
           # nomad0-2 run on a ~99G root (the rest of the disk is the `vg_local` volume group that
-          # TopoLVM serves local volumes from) that holds Vault raft data and the k3s etcd, docker
-          # images and Nomad allocation dirs, so a full root on a quorum
-          # node is an outage, not a nuisance. node_exporter reports the
-          # host's real "/" (not the container's) via --path.rootfs. The
-          # avail metric already excludes ext4's reserved blocks, which is
-          # the space an unprivileged daemon can actually use.
+          # TopoLVM serves local volumes from) that holds Vault raft data and the k3s etcd and
+          # container images, so a full root on a quorum node is an outage, not a nuisance.
+          # node_exporter reports the host's real "/" (not the container's) via --path.rootfs. The
+          # avail metric already excludes ext4's reserved blocks, which is the space an unprivileged
+          # daemon can actually use.
           - alert: NodeRootFilesystemLow
             expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
             for: 15m
@@ -618,7 +617,7 @@ data:
               severity: warning
             annotations:
               summary: "Root filesystem low on {{ $labels.instance }}: {{ $value | humanizePercentage }} free"
-              description: "The root filesystem on {{ $labels.instance }} has had under 15% free space for 15 minutes. Look for docker image/layer buildup (docker system df), journal size, and Nomad alloc dirs."
+              description: "The root filesystem on {{ $labels.instance }} has had under 15% free space for 15 minutes. Look for docker image/layer buildup (docker system df), and journal size."
 
           - alert: NodeRootFilesystemCritical
             expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.05
@@ -771,7 +770,7 @@ data:
               severity: warning
             annotations:
               summary: "Public edge router {{ $labels.router }}: over 10% of responses are 5xx"
-              description: "The public edge answered more than one in ten requests for this router with a 5xx for 10 minutes: the app, the Nomad Traefik hop or the mesh behind it is failing."
+              description: "The public edge answered more than one in ten requests for this router with a 5xx for 10 minutes: the app behind it is failing."
 
           # The per-client rate limit answering 429 means one address exceeded 1,800 requests a minute
           # (a flood or a scanner), or the limit is too tight for a real client.
@@ -987,8 +986,7 @@ data:
               description: "This etcd member has seen no leader for a minute. With a quorum lost the API is read-only or down."
 
           - alert: K3sEtcdLeaderFlapping
-            # A planned rolling
-            # restart of the three servers is a handful of handoffs.
+            # A planned rolling restart of the three servers is a handful of drains.
             expr: max(increase(etcd_server_leader_changes_seen_total[1h])) > 3
             labels:
               severity: warning
@@ -1005,7 +1003,7 @@ data:
               severity: warning
             annotations:
               summary: "k3s etcd disk sync is slow on {{ $labels.node }}: p99 {{ $value | humanizeDuration }}"
-              description: "The 99th percentile of etcd's WAL fsync has been over 500ms for 10 minutes. etcd shares its disk with the root filesystem and Nomad's data here."
+              description: "The 99th percentile of etcd's WAL fsync has been over 500ms for 10 minutes. etcd shares its disk with the root filesystem here."
 
           - alert: K3sEtcdDatabaseNearQuota
             expr: (etcd_mvcc_db_total_size_in_bytes / etcd_server_quota_backend_bytes) > 0.8
@@ -1037,8 +1035,7 @@ data:
 
           # --- workloads ---
           - alert: K3sPodRestartingFrequently
-            # Per container, since Kubernetes labels it (the Nomad equivalent can only
-            # point at a node).
+            # Per container, since Kubernetes labels it.
             expr: increase(kube_pod_container_status_restarts_total[15m]) > 3
             labels:
               severity: warning
@@ -1053,7 +1050,7 @@ data:
               severity: warning
             annotations:
               summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has unavailable replicas"
-              description: "A replica has been unavailable for 10 minutes. The equivalent of a Nomad job allocation failing."
+              description: "A replica has been unavailable for 10 minutes."
 
           - alert: K3sDaemonSetUnavailable
             expr: kube_daemonset_status_number_unavailable > 0
@@ -1160,7 +1157,7 @@ data:
               severity: warning
             annotations:
               summary: "Flux unit {{ $labels.name }} has been suspended for 2 hours"
-              description: "Flux is not reconciling this unit. If a handoff left it so, push the commit and run `bin/k8s-handoff resume <namespace>/<deployment>`; otherwise `flux resume kustomization {{ $labels.name }}`."
+              description: "Flux is not reconciling this unit. If the suspension was deliberate and the work is done, `flux resume kustomization {{ $labels.name }}`."
 
           # The metrics themselves: with no gotk_resource_info the two alerts above are blind.
           - alert: K3sFluxMetricsAbsent

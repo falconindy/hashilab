@@ -1,7 +1,7 @@
 {
   "uid": "homelab-log-explorer",
   "title": "Logs — Explorer",
-  "tags": ["logs", "victorialogs", "nomad"],
+  "tags": ["logs", "victorialogs"],
   "schemaVersion": 39,
   "version": 1,
   "editable": true,

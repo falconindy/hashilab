@@ -29,7 +29,7 @@ variable "audience" {
 
 variable "roles" {
   description = <<-EOT
-    JWT roles keyed by role name, mirroring modules/vault/nomad-wi. Each carries
+    JWT roles keyed by role name. Each carries
     token_policies (pass policies.tf resource attributes so the role orders after
     those policies exist) and an optional include_templated_policy: set it true to
     prepend the module's per-namespace KV policy (the default role, k8s-workloads,

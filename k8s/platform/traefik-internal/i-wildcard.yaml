@@ -1,8 +1,8 @@
-# The *.i.falconindy.com wildcard: one ACME DNS-01 order, one Secret, shared by every k3s
-# Traefik replica through the TLSStore. The two Nomad Traefik instances cannot do this (each
-# would run its own ACME client, and Vault cannot issue ACME certificates), which is why the k3s
-# Traefik is the front door for the <app>.i.falconindy.com names. A one-label wildcard only:
-# grafana.i.falconindy.com, never a.b.i.falconindy.com.
+# The *.i.falconindy.com wildcard: one ACME DNS-01 order, one Secret, shared by every k3s Traefik
+# replica through the TLSStore. A shared Secret means one ACME client for all replicas, rather than
+# one each (Vault cannot issue ACME certificates). This is the front door for the
+# <app>.i.falconindy.com names. A one-label wildcard only: grafana.i.falconindy.com, never
+# a.b.i.falconindy.com.
 #
 # Changing issuerRef.name between the staging and the production issuer makes cert-manager
 # re-issue into the same Secret, and Traefik reloads it with no restart. The Secret is in the

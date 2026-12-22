@@ -9,14 +9,8 @@ spec:
   ipAllowList:
     sourceRange:
       - 127.0.0.1/32
-      # Nomad's CNI bridge: containers there reach internal services through the
-      # proxy, so they stay allowed.
-      - 172.26.64.0/20
-      # The k3s pod network, the counterpart of the same entry on the Nomad Traefik
-      # (jobs/traefik.hcl), with the same trust: workloads in the homelab, not the LAN.
-      # Needed because VictoriaLogs lives here: the k3s Vector calls it through this
-      # proxy, and so do the Nomad-side Vector and Grafana, whose requests reach this
-      # proxy with a pod-network source address.
+      # The k3s pod network: workloads in the homelab, not the LAN. Needed because VictoriaLogs
+      # lives here: Vector and Grafana call it through this proxy with a pod-network source address.
       - 10.42.0.0/16
       - 10.0.1.0/24
       # 10.0.20.0/24 (local-only device VLAN) is deliberately excluded: those

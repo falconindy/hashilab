@@ -1,7 +1,7 @@
 ---
-# The TP-Link Omada SDN controller, as a Podman container (a Quadlet) on the bastion. It was
-# the Nomad `omada-controller` job; it stays on this host because the devices it manages are
-# adopted against this address (10.0.1.99, on their VLAN) and find it by UDP discovery.
+# The TP-Link Omada SDN controller, as a Podman container (a Quadlet) on the bastion. It stays on
+# this host because the devices it manages are adopted against this address (10.0.1.99, on their
+# VLAN) and find it by UDP discovery.
 #
 # TLS is the controller's own self-signed certificate, which nothing verifies: Traefik fronts the
 # admin UI (k8s/apps/omada) and the devices do not check.

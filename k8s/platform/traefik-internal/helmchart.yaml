@@ -53,9 +53,6 @@ spec:
       kubernetesCRD:
         enabled: true
         allowCrossNamespace: false
-        # The front door passes requests for services still on Nomad through to the Nomad
-        # Traefik, as an ExternalName backend (platform/front-door).
-        allowExternalNameServices: true
       kubernetesIngress:
         enabled: false
     ingressClass:
@@ -65,8 +62,7 @@ spec:
       dashboard: true
       insecure: false
 
-    # JSON access logs on stdout, same fields as the Nomad Traefik's, so the Vector
-    # `traefik_access` parser works on both.
+    # JSON access logs on stdout, the Vector `traefik_access` parser reads them.
     accessLog:
       enabled: true
       format: json
@@ -74,7 +70,6 @@ spec:
         names:
           StartUTC: drop
 
-    # Same label set as the Nomad instance, so existing queries still match.
     metrics:
       prometheus:
         addEntryPointsLabels: true

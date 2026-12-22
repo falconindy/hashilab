@@ -2,7 +2,7 @@
 # here is denied by the namespace's `lab.home/network-policy: baseline` label:
 #
 #   in:  Prometheus, on the metrics port: as a pod in `observability` (the second rule), and from
-#        `host`, `remote-node` and `world` (the first rule: what a node or a Nomad container looks
+#        `host`, `remote-node` and `world` (the first rule: what a node looks
 #        like to Cilium, k8s/README.md, "How Cilium classifies traffic").
 #   out: DNS, and the internal Traefik on its HTTPS port, nothing else: the controller (on the
 #        bastion) is reached through it at omada.i.falconindy.com (k8s/apps/omada).

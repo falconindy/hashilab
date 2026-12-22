@@ -29,9 +29,9 @@ k3s_tolerate_swap: true
 # Hubble (flow visibility). The UI is a ClusterIP until ingress is wired up.
 k3s_cilium_hubble_enabled: true
 
-# "tunnel" (VXLAN) keeps pod traffic out of Docker's iptables FORWARD policy and
-# the host nftables, which makes it the safest first choice next to Nomad.
-# "native" needs the nodes on one L2 and drops the encapsulation overhead.
+# "tunnel" (VXLAN) keeps pod traffic out of Docker's iptables FORWARD policy and the host nftables,
+# which makes it the safest first choice next to Docker. "native" needs the nodes on one L2 and
+# drops the encapsulation overhead.
 k3s_cilium_routing_mode: tunnel
 
 # Pod Security Admission. The API server enforces `baseline`
@@ -47,9 +47,8 @@ k3s_psa_exempt_namespaces:
   - metallb-system
   - observability
 
-# How long a pod stays on a node that is NotReady or unreachable before it is evicted
-# (item H2). Nomad rescheduled in about 30 s; Kubernetes' own default is 300 s. A node must
-# be unresponsive for ~40 s before it counts as NotReady at all, so recovery is about
-# 70 s; lower this and a brief network blip starts evicting pods. A workload that must not
-# move overrides it with its own tolerations.
+# How long a pod stays on a node that is NotReady or unreachable before it is evicted (item H2).
+# Kubernetes' own default is 300 s; this is 30 s. A node must be unresponsive for ~40 s before it
+# counts as NotReady at all, so recovery is about 70 s; lower this and a brief network blip starts
+# evicting pods. A workload that must not move overrides it with its own tolerations.
 k3s_node_loss_toleration_seconds: 30

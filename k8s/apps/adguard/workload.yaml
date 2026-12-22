@@ -3,8 +3,8 @@
 # (roles/coredns) sends everything but its own zones (`i.falconindy.com`, `m.falconindy.com`) to it, and falls
 # back to a public resolver whenever it does not answer. So it may be down without DNS being down.
 #
-# ONE INSTANCE. AdGuard has no clustering and its configuration is one file on the share, as under
-# Nomad. The two copies must never run together (`Recreate`, and the handoff is stop-then-start).
+# ONE INSTANCE. AdGuard has no clustering and its configuration is one file on the share. Two copies
+# must never run together (`Recreate`).
 #
 # REACHED BY NODEPORT. A forwarder is a host process, so it cannot use a ClusterIP. The Service
 # `adguard-dns` opens port 30053 (UDP and TCP) on every node, and each forwarder asks its own node,

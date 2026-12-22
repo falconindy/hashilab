@@ -1,8 +1,7 @@
-# The registry's data: the directory the Nomad `docker-registry` job used, on the NAS share (mounted
-# on every node as /clusterdata, k8s/README.md "Storage"), reused in place so no image is copied and
-# every `@sha256:` reference keeps resolving. It is OWNED BY ROOT from the Nomad days; this pod
-# runs as 10002, so the cutover is (after the Nomad job is stopped, because two writers on one
-# directory is the data-loss case this repository avoids):
+# The registry's data: the directory on the NAS share (mounted on every node as /clusterdata,
+# k8s/README.md "Storage"), so every `@sha256:` reference keeps resolving. It was created owned by
+# root; this pod runs as 10002, so the directory has to be handed over (with no other writer
+# running, because two writers on one directory is the data-loss case this repository avoids):
 #
 #   ssh root@nomad0.m.falconindy.com 'chown -R 10002:10002 /clusterdata/docker-registry && chmod 750 /clusterdata/docker-registry'
 #

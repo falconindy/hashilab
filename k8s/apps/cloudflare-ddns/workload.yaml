@@ -1,8 +1,7 @@
-# cloudflare-ddns on Kubernetes: keeps scoot.falconindy.com pointed at the home WAN address
-# (Phase 8; the port of jobs/cloudflare-ddns.hcl). It keeps no state and serves nothing: it asks
-# Cloudflare what address it sees and updates the record when that changes. It needs no host
-# network on k3s: the pod's egress leaves through its node, which shares the WAN address.
-# IPv6 is off, as in the Nomad job.
+# cloudflare-ddns on Kubernetes: keeps scoot.falconindy.com pointed at the home WAN address (Phase
+# 8; the port of jobs/cloudflare-ddns.hcl). It keeps no state and serves nothing: it asks Cloudflare
+# what address it sees and updates the record when that changes. It needs no host network on k3s:
+# the pod's egress leaves through its node, which shares the WAN address. IPv6 is off.
 apiVersion: v1
 kind: Namespace
 metadata:

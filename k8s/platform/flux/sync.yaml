@@ -16,9 +16,9 @@ spec:
     branch: main
   secretRef:
     name: flux-deploy-key
-  # Only k8s/ is the cluster's business: Ansible, the Nomad jobs, tofu and scripts never enter
-  # the artifact, and neither does the kubeconfig that sits at the top of k8s/ (it is not a
-  # manifest and would fail a unit that picked it up).
+  # Only k8s/ is the cluster's business: Ansible, tofu and scripts never enter the artifact, and
+  # neither does the kubeconfig that sits at the top of k8s/ (it is not a manifest and would fail a
+  # unit that picked it up).
   ignore: |-
     /*
     !/k8s/

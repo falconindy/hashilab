@@ -49,10 +49,9 @@ Day-to-day admin access does not use root — see [OIDC login](#) via Pocket-ID
 
 ## Bootstrap or grow the k3s cluster
 
-k3s runs alongside Nomad on the `k3s_servers` hosts (embedded etcd, Cilium as the
-CNI). The `k3s` role installs and configures it and **enables but never starts**
-it: the first server has to come up before the others can join, and a running
-server is only restarted by hand, one at a time, so etcd keeps quorum.
+k3s runs on the `k3s_servers` hosts (embedded etcd, Cilium as the CNI). The `k3s` role installs and
+configures it and **enables but never starts** it: the first server has to come up before the others
+can join, and a running server is only restarted by hand, one at a time, so etcd keeps quorum.
 
 ```bash
 # 1. Once: the shared join token. Every server reads it from here.
@@ -80,10 +79,9 @@ are fixed once the first server has started; changing them means rebuilding.
 
 ## Restore k3s from an etcd snapshot
 
-For a lost or corrupted cluster datastore. A restore is disruptive and rewinds
-**all** cluster state to the snapshot's moment, so use it only when the cluster
-cannot be repaired in place. Nomad and Docker on the same hosts are unaffected and
-must keep running.
+For a lost or corrupted cluster datastore. A restore is disruptive and rewinds **all** cluster state
+to the snapshot's moment, so use it only when the cluster cannot be repaired in place. Anything else
+on the same hosts is unaffected and must keep running.
 
 **Where the snapshots are.** k3s writes one at 00:00 and 12:00 on each server, kept
 locally in `/var/lib/rancher/k3s/server/db/snapshots/` (the last 5). The
@@ -110,12 +108,11 @@ manifests in `k8s/` are the source of truth: re-apply them afterwards.
 
 **Steps (three servers; S1 is the one you restore on, S2 and S3 the others).**
 
-1. Stop k3s on **all** servers with `systemctl stop k3s`. The unit uses
-   `KillMode=process`, so this leaves the pods running. This role does not install
-   `k3s-killall.sh` (the upstream installer creates it), so stop the remaining k3s
-   container processes yourself, and **only those**: k3s's container shims run from
-   `/var/lib/rancher/k3s/data/<hash>/bin/`, while Docker's (Nomad's containers) run
-   from `/usr/bin` and must not be touched, so never kill shims by name.
+1. Stop k3s on **all** servers with `systemctl stop k3s`. The unit uses `KillMode=process`, so
+   this leaves the pods running. This role does not install `k3s-killall.sh` (the upstream installer
+   creates it), so stop the remaining k3s container processes yourself, and **only those**: k3s's
+   container shims run from `/var/lib/rancher/k3s/data/<hash>/bin/`, while Docker's run from
+   `/usr/bin` and must not be touched, so never kill shims by name.
 
    ```bash
    killtree() { local p; for p in "$@"; do killtree $(pgrep -P "$p"); kill -9 "$p" 2>/dev/null; done; }
@@ -123,17 +120,16 @@ manifests in `k8s/` are the source of truth: re-apply them afterwards.
    ps -eo args | grep -c '[k]3s/data/.*containerd-shim'   # expect 0
    ```
 
-   **Rehearsed 2026-12-08, passed, on one node (nomad1) of three**, with Nomad's containers
+   **Rehearsed 2026-12-08, passed, on one node (nomad1) of three**, with Docker's containers
    running. `systemctl stop k3s` left all 9 k3s shims (and their pods) running, as
-   `KillMode=process` says it will; the snippet above then took the shim count to 0; the
-   60 Docker containers kept the same IDs throughout, and Nomad was untouched. The
-   `containerd` you will still see after the stop is **Docker's** (`/usr/bin/containerd`,
-   started at boot), not k3s's own, which exits with k3s, so there is nothing more of k3s
-   to kill, and never kill containerd by name. After `systemctl start k3s` the node was
-   Ready in about 10 seconds and every pod on it was running again within about two
-   minutes (a few showed `Unknown` for the first moments). What was NOT rehearsed: doing
-   this on all three nodes at once, which is what a restore needs, because that stops the
-   whole cluster; the quorum-safe single-node version above is the part that carried the
+   `KillMode=process` says it will; the snippet above then took the shim count to 0; the 60 Docker
+   containers kept the same IDs throughout. The `containerd` you will still see after the stop is
+   **Docker's** (`/usr/bin/containerd`, started at boot), not k3s's own, which exits with k3s, so
+   there is nothing more of k3s to kill, and never kill containerd by name. After
+   `systemctl start k3s` the node was Ready in about 10 seconds and every pod on it was running
+   again within about two minutes (a few showed `Unknown` for the first moments). What was NOT
+   rehearsed: doing this on all three nodes at once, which is what a restore needs, because that
+   stops the whole cluster; the quorum-safe single-node version above is the part that carried the
    risk (killing the wrong processes).
 
 2. On S1, restore. The token and settings come from `/etc/rancher/k3s/config.yaml`;
@@ -190,15 +186,13 @@ Source: the k3s `etcd-snapshot` documentation, which describes the same procedur
 ## Vault raft snapshots: where they are, and restoring one
 
 **Where they are.** A nightly snapshot at 03:12 (New York time) is written to
-`/clusterdata/vault-snapshots/vault-<timestamp>.snap`, mode 600, kept 30 days. It is
-taken by the `vault-snapshot` CronJob on k3s (`k8s/platform/vault-snapshot/vault-snapshot.yaml`; it replaced
-the `vault` group of the Nomad `cluster-config-snapshotter` job, now removed, so the
-directory is one continuous series). The job verifies each snapshot with `vault operator raft
-snapshot inspect` before keeping it, and refuses to write unless the destination is the
-NFS share. **Filename times are UTC for the k3s job** (`T081201` is 03:12 in New York in
-winter), whereas the old Nomad job stamped local time (`T024200` is 02:42 local). Both
-sort correctly day by day, and the 30-day prune uses file modification time, so the mix
-is harmless; it only matters if you read a name as a wall-clock time.
+`/clusterdata/vault-snapshots/vault-<timestamp>.snap`, mode 600, kept 30 days. It is taken by the
+`vault-snapshot` CronJob on k3s (`k8s/platform/vault-snapshot/vault-snapshot.yaml`). The job
+verifies each snapshot with `vault operator raft snapshot inspect` before keeping it, and refuses to
+write unless the destination is the NFS share. **Filename times are UTC** (`T081201` is 03:12 in New
+York in winter); older files were stamped local time (`T024200` is 02:42 local). Both sort correctly
+day by day, and the 30-day prune uses file modification time, so the mix is harmless; it only
+matters if you read a name as a wall-clock time.
 
 **Is it alive?** The `K3sVaultSnapshotStale` alert fires if there has been no successful
 run in 26 hours. By hand: `kubectl -n vault-snapshot get cronjob,jobs`, and read the log
@@ -230,8 +224,8 @@ restore point for a bad migration step, a corrupted data directory or a deleted 
 Two kinds, in one hidden directory on the NAS (`/volume1/.clusterdata-snapshots`, not
 exported over NFS):
 
-- **Before a handoff:** `bin/nas-snapshot create pre-<app>` (`bin/k8s-handoff --snapshot`
-  does it). These are never deleted automatically.
+- **Before a migration:** `bin/nas-snapshot create pre-<app>`. These are never deleted
+  automatically.
 - **Recurring:** the script `/usr/local/bin/clusterdata-snapshot`, installed on the NAS
   by the `synology` role, takes one every day and keeps the newest 14. Its snapshots
   are named `<timestamp>-scheduled`, and it prunes only those. It is run by a DSM Task
@@ -251,17 +245,16 @@ Check it ran: `bin/nas-snapshot list` shows a fresh `-scheduled` entry each day.
 `bin/nas-snapshot delete <name>` over `prune`, because `prune` counts every snapshot,
 manual ones included.
 
-**Restore one service's data from a snapshot.** Nothing restores automatically. Stop
-the service (`bin/k8s-handoff` or `nomad job stop`), then on the NAS copy its
-directory out of the snapshot over the live one (snapshots are read-only and at
+**Restore one service's data from a snapshot.** Nothing restores automatically. Stop the service
+(suspend its Flux unit and scale its Deployment to 0), then on the NAS copy its directory out of the
+snapshot over the live one (snapshots are read-only and at
 `/volume1/.clusterdata-snapshots/<name>/<service>/`), and start it again.
 
 ## The `*.i.falconindy.com` front door
 
-App names move to `<service>.i.falconindy.com`. The k3s
-Traefik is the front door for all of them; infrastructure is named under
-`m.falconindy.com` (the machines) and `vault.i.falconindy.com`. The old `<service>.service.home`
-and `.consul` names no longer resolve.
+App names move to `<service>.i.falconindy.com`. The k3s Traefik is the front door for all of them;
+infrastructure is named under `m.falconindy.com` (the machines) and `vault.i.falconindy.com`. The
+old `<service>.service.home` names no longer resolve.
 
 **How a request flows.** A static wildcard (the `i.falconindy.com` zone block in the nodes' resolver,
 `os/etc/coredns/Corefile.j2` from `roles/coredns`, and the same in
@@ -272,15 +265,14 @@ and `.consul` names no longer resolve.
 **Adding a service.** Give it a `k8s/apps/<name>/route.yaml` with the pod as backend. The name
 needs no DNS change: the wildcard already answers it.
 
-**The dashboard is at the apex (2026-12-10).** `https://i.falconindy.com` itself serves the
-homelab dashboard, which is why that name, not just the one-label wildcard, is in the
-certificate and answered by the static DNS. It has no other name: `d.service.home` no longer
-resolves (its DNS flip, `dns/flip/d`, is deleted) and `d.i.falconindy.com` is not served.
-The Nomad job is gone (its file is in git history, `git log --diff-filter=D -- jobs/static-www.hcl`).
-To serve the dashboard on a different name, change all four places together: its route, the
-certificate's `dnsNames`, the static DNS in `os/etc/coredns/Corefile.j2` and `coredns-custom`, and Vault's
-CORS origin (`os/etc/vault.d/vault.hcl.j2`), which allows exactly one name, so the Vault panel
-stays blank on any other until that is changed and Vault restarted.
+**The dashboard is at the apex (2026-12-10).** `https://i.falconindy.com` itself serves the homelab
+dashboard, which is why that name, not just the one-label wildcard, is in the certificate and
+answered by the static DNS. It has no other name: `d.service.home` no longer resolves (its DNS flip,
+`dns/flip/d`, is deleted) and `d.i.falconindy.com` is not served. To serve the dashboard on a
+different name, change all four places together: its route, the certificate's `dnsNames`, the static
+DNS in `os/etc/coredns/Corefile.j2` and `coredns-custom`, and Vault's CORS origin
+(`os/etc/vault.d/vault.hcl.j2`), which allows exactly one name, so the Vault panel stays blank on
+any other until that is changed and Vault restarted.
 
 **The certificate.** cert-manager issues one `*.i.falconindy.com` certificate from production
 Let's Encrypt (DNS-01 through Cloudflare) into the Secret `traefik/i-falconindy-wildcard`; both
@@ -292,10 +284,10 @@ there; the Secret follows within the hour. There is deliberately no ACME contact
 **Things that behave differently on the new names**
 
 - **Radarr and Sonarr ask for a login.** Their `DisabledForLocalAddresses` setting treats a
-  request as local only when `X-Forwarded-For` has a single entry. The Nomad Traefik trusts the
-  k3s hop (so backends see the real client), which makes the header two entries (client, then
-  the hop), and they then require their normal login. Decided 2026-12-09: keep the trusted
-  forwarding. The old names are unchanged.
+  request as local only when `X-Forwarded-For` has a single entry. Traefik trusts the forwarding hop
+  (so backends see the real client), which makes the header two entries (client, then the hop), and
+  they then require their normal login. Decided 2026-12-09: keep the trusted forwarding. The old
+  names are unchanged.
 - **Home Assistant needs `trusted_proxies`.** Before it moves behind the front door, its
   `http: trusted_proxies` must include the k3s nodes (`10.0.100.100-102`) and the pod CIDR
   (`10.42.0.0/16`), or it will report a node as the client and trusted networks and `ip_ban`
@@ -425,29 +417,6 @@ flux diff kustomization apps-teslamate --path k8s/apps/teslamate   # what a push
   holds this repository's charts; name the group when it matters.
 - **A Flux upgrade** is regenerating `gotk-components.yaml` (the command is at the top of
   `k8s/platform/flux/kustomization.yaml`) and a normal commit; the root unit applies it.
-
-### A handoff from Nomad
-
-`bin/k8s-handoff` does the Flux bracket itself. Flux would put a hand-scaled Deployment back to what
-git says, so the tool **suspends the unit that owns the Deployment first** (found from the label
-Flux puts on it), makes the fenced move, then **edits `replicas:` in the manifest and commits it
-locally**. It **never pushes**. You push, then `resume` gives the unit back to Flux, and it
-**refuses until the commit is on `origin/main` and in the revision Flux has fetched**: resuming
-earlier would make Flux read the old count and stop the app. Needs `flux` on the PATH, pointed at
-the cluster.
-
-```bash
-bin/k8s-handoff to-k3s <nomad-job> <namespace>/<deployment> --snapshot   # suspends, moves, commits
-# ...verify the app works, flip the name if it has one...
-git push                                                                  # yours to do
-bin/k8s-handoff resume <namespace>/<deployment>                           # checks, then flux resume
-```
-
-`to-nomad` is the same bracket the other way (the commit sets the count back to 0). If the tool is
-interrupted, the unit stays suspended (the Flux dashboard's "Units suspended" tile shows it) and
-`resume` is safe to run once git matches the cluster. For a Deployment no Flux unit owns, the tool
-skips the bracket and behaves as it always did. `--dry-run` shows each step, including which
-manifest line it would edit, and changes nothing.
 
 ### Backing out
 

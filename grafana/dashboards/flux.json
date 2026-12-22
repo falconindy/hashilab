@@ -157,7 +157,7 @@
       "id": 4,
       "type": "stat",
       "title": "Units suspended",
-      "description": "Kustomizations with spec.suspend set. A handoff suspends the unit it works on; it must be resumed afterwards.",
+      "description": "Kustomizations with spec.suspend set. A suspended unit is not enforced; it must be resumed afterwards.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"

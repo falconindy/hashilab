@@ -1,13 +1,12 @@
-# VictoriaLogs on k3s. It stores every log line the Vectors ship (Nomad's and k3s's) and Grafana
-# reads it. The state is one directory on the NAS share, `/clusterdata/victorialogs` (90 days of
-# retention).
+# VictoriaLogs on k3s. It stores every log line the Vector DaemonSet ships and Grafana reads it. The
+# state is one directory on the NAS share, `/clusterdata/victorialogs` (90 days of retention).
 #
 # ONE WRITER. Two VictoriaLogs processes on that directory would corrupt it, hence `Recreate`: a
 # rolling update would start the new pod beside the old one.
 #
 # Reached three ways:
 #   - pods: `victorialogs.observability.svc:9428`;
-#   - everything else (the Nomad Vector, Grafana, the browser): the route below;
+#   - everything else (Grafana, the browser): the route below;
 #   - Prometheus: pod discovery (the `victorialogs` job), as for kube-state-metrics.
 # Its dashboard tile is the route's `lab.home/dashboard` annotation (k8s/README.md).
 #

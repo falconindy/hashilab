@@ -1,6 +1,5 @@
 # cloudflare-ddns's token, from Vault (k8s/README.md, "Secrets from Vault"): the pod's
-# ServiceAccount logs in to `jwt-k8s` and may read kv/default/cloudflare-ddns, the path the Nomad
-# job read, so the secret is already there.
+# ServiceAccount logs in to `jwt-k8s` and may read kv/default/cloudflare-ddns.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

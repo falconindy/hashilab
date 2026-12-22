@@ -1,6 +1,5 @@
 #!/bin/sh
-# Weekly host housekeeping, run by weekly-maintenance.timer (the successor of the
-# Nomad sysbatch job of the same name).
+# Weekly host housekeeping, run by weekly-maintenance.timer.
 set -eu
 
 echo "running weekly maintenance on $(hostname -s)"

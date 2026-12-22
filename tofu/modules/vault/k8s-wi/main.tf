@@ -1,7 +1,6 @@
 # ── The JWT auth method ──────────────────────────────────────────────────────
-# The Kubernetes twin of modules/vault/nomad-wi. Pods that need a Vault secret mint
-# a short-lived service-account token for audience `vault` (the Vault Secrets
-# Operator does this) and log in here to get a Vault token scoped to their own
+# Pods that need a Vault secret mint a short-lived service-account token for audience `vault` (the
+# Vault Secrets Operator does this) and log in here to get a Vault token scoped to their own
 # namespace.
 #
 # ── Why a JWT method with static public keys, not the `kubernetes` method. The
@@ -13,8 +12,7 @@
 # updated here if the cluster's signing key ever changes (see the variable).
 # The API's JWKS endpoint cannot be used instead, because it requires credentials.
 #
-# ── Ordering: this must exist before the first pod tries to log in, like the Nomad
-# method must exist before a job with a vault{} block deploys.
+# ── Ordering: this must exist before the first pod tries to log in.
 resource "vault_jwt_auth_backend" "k8s_workloads" {
   path = "jwt-k8s"
   type = "jwt"
@@ -30,14 +28,12 @@ resource "vault_jwt_auth_backend" "k8s_workloads" {
 }
 
 # ── The templated per-namespace policy ───────────────────────────────────────
-# Scopes every default workload to its own KV subtree via Vault ACL templating,
-# keyed on the pod's NAMESPACE (the Kubernetes isolation boundary, which needs
-# cluster-level rights to create) and not on a service-account name. The first
-# path segment is fixed at "default" on purpose: it is the Nomad namespace every
-# existing secret lives under (kv/default/<job>), so a namespace named after the job
-# reads the same path the job does today, and no secret has to move. The policy body
-# must embed THIS mount's accessor, so it is rendered here (as in nomad-wi) rather
-# than kept as a static file. chomp() matches how Vault stores policies.
+# Scopes every default workload to its own KV subtree via Vault ACL templating, keyed on the pod's
+# NAMESPACE (the Kubernetes isolation boundary, which needs cluster-level rights to create) and not
+# on a service-account name. The first path segment is fixed at "default" on purpose: every existing
+# secret lives under kv/default/<app>, so a namespace named after the app reads its own path and no
+# secret has to move. The policy body must embed THIS mount's accessor, so it is rendered here
+# rather than kept as a static file. chomp() matches how Vault stores policies.
 resource "vault_policy" "k8s_workloads" {
   name = "k8s-workloads"
   policy = chomp(templatefile("${path.module}/templates/k8s-workloads.hcl.tftpl", {
@@ -46,15 +42,13 @@ resource "vault_policy" "k8s_workloads" {
 }
 
 # ── Policies owned by this module ────────────────────────────────────────────
-# Colocated in policies/ because each is an implementation detail of one role
-# defined here and nothing outside references it (e.g. k8s-raft-snapshots, used only
-# by the k8s-raft-snapshotter role). A role opts in by filename via roles[*].owned_policies.
-# Vault has ONE policy per name across all modules, so a file here must not share a
-# name with one in modules/vault/nomad-wi/policies (two resources with the same
-# policy name overwrite each other on every apply, a permanent flip-flop in plan).
-# Hence the k8s- prefix.
-# Same file-per-policy convention as modules/vault/nomad-wi; chomp() to match Vault
-# stripping trailing whitespace.
+# Colocated in policies/ because each is an implementation detail of one role defined here and
+# nothing outside references it (e.g. k8s-raft-snapshots, used only by the k8s-raft-snapshotter
+# role). A role opts in by filename via roles[*].owned_policies. Vault has ONE policy per name
+# across all modules, so a file here must not share a name with another module's policy (two
+# resources with the same policy name overwrite each other on every apply, a permanent flip-flop in
+# plan). Hence the k8s- prefix. One file per policy; chomp() to match Vault stripping trailing
+# whitespace.
 resource "vault_policy" "owned" {
   for_each = fileset("${path.module}/policies", "*.hcl")
 
@@ -66,8 +60,8 @@ resource "vault_policy" "owned" {
 # One role per distinct policy set. A VaultAuth with no explicit role resolves to
 # default_role (k8s-workloads); a workload that needs more names its role.
 #
-# Tokens are PERIODIC (token_period set, token_ttl/token_max_ttl left 0), exactly
-# like the Nomad roles: the operator renews them for as long as the workload runs.
+# Tokens are PERIODIC (token_period set, token_ttl/token_max_ttl left 0), exactly like any
+# long-running workload's: the operator renews them for as long as the workload runs.
 resource "vault_jwt_auth_backend_role" "this" {
   for_each = var.roles
 
