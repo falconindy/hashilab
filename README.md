@@ -1,12 +1,13 @@
 # homelab
 
-A self-hosted homelab built around [Vault](https://www.vaultproject.io/) and k3s — where
-everything is declarative, every wire is encrypted, and nothing is clicked into place by hand.
+A self-hosted homelab on [k3s](https://k3s.io/) with [Vault](https://www.vaultproject.io/)
+for PKI, SSH and secrets, where everything is declarative and nothing is clicked into place
+by hand.
 
 Three mini-PCs and a NAS run a fleet of containerized services behind default-deny network
-policy. The OS is configured by Ansible, the control plane is provisioned by OpenTofu, the
-workloads are scheduled by k3s, and dependency bumps arrive as Renovate PRs. Certificates
-rotate themselves. SSH has no static keys. Secrets never touch the repo.
+policy. The OS is configured by Ansible, the Vault control plane is provisioned by OpenTofu,
+the workloads are applied from this repo by Flux, and dependency bumps arrive as Renovate
+PRs. Certificates rotate themselves. SSH has no static keys. Secrets never touch the repo.
 
 ---
 
@@ -18,28 +19,28 @@ config:
   theme: default
 ---
 flowchart TB
-subgraph dc1["dc1"]
-    nomad0["nomad0<br>server + client"]
-    nomad1["nomad1<br>server + client"]
-    nomad2["nomad2<br>server + client"]
-    nas["nas"]
+subgraph nodes["nomad0 · nomad1 · nomad2"]
+    k3s["k3s servers<br>embedded etcd · Cilium"]
+    vault["Vault servers<br>raft storage"]
+    dns["CoreDNS<br>host service"]
 end
-subgraph dc2["dc2"]
-    bastion["bastion"]
-end
+nas["NAS<br>/clusterdata"]
+bastion["bastion<br>tofu state"]
 
 lan(["LAN"])
 wan(["WAN"])
 router["Router<hr>Port forward to the MetalLB address 10.0.100.201"]
-traefik["internal traefik (k3s)<hr>*.i.falconindy.com<br>cert-manager, Let's Encrypt"]
-ingress["public edge (k3s)<hr>*.falconindy.com<br>cert-manager, Let's Encrypt"]
-apps["Apps on k3s<br>Cilium · Flux"]
+traefik["internal Traefik<hr>*.i.falconindy.com<br>cert-manager, Let's Encrypt"]
+ingress["public edge Traefik<hr>*.falconindy.com<br>cert-manager, Let's Encrypt"]
+apps["Apps<br>Flux applies k8s/ from git"]
 
 lan --> traefik
 wan --> router --> ingress
 traefik --> apps
 ingress --> apps
-apps --> nomad0 & nomad1 & nomad2
+apps --> k3s
+apps -. state .-> nas
+apps -. secrets .-> vault
 
 classDef Aqua stroke-width:1px, stroke-dasharray:none, stroke:#46EDC8, fill:#DEFFF8, color:#378E7A
 classDef Rose stroke-width:1px, stroke-dasharray:none, stroke:#FF5978, fill:#FFDFE5, color:#8E2236
@@ -47,66 +48,93 @@ lan:::Aqua
 wan:::Rose
 ```
 
-| Control plane | Role                             |
-| ------------- | -------------------------------- |
-| **k3s**       | workload orchestration           |
-| **Vault**     | private PKI · SSH CA · OIDC · KV |
+**Topology.** Three servers (`nomad0-2.m.falconindy.com`, named for what they used to run)
+are k3s servers and Vault servers at once, in `dc1`. A `bastion` in `dc2` holds the OpenTofu
+state, and a Synology NAS serves the `clusterdata` share. Every machine is reachable by name
+as `<host>.m.falconindy.com`.
 
-**Topology.** Three servers (`nomad0-2.m.falconindy.com`) in `dc1` each run k3s
-and Vault as servers. A `bastion` node in `dc2` and a Synology NAS are separate hosts.
-
-**Two front doors, same services.** An internal **Traefik** on k3s routes
-`<name>.i.falconindy.com` for anything on the LAN, with a cert-manager Let's Encrypt wildcard.
-A separate **public edge** handles traffic from the outside world: a Traefik on k3s
-(`k8s/platform/ingress-public`) with its own namespace and a MetalLB address, `10.0.100.201`,
-which the router port-forwards to. It serves the three public names
-(`<name>.falconindy.com`) with a cert-manager Let's Encrypt wildcard, behind a geo filter,
+**Two front doors, same services.** An internal **Traefik** on k3s answers
+`<name>.i.falconindy.com` for anything on the LAN, with one cert-manager Let's Encrypt
+wildcard. A separate **public edge** handles traffic from the outside world: a Traefik in its
+own namespace at MetalLB address `10.0.100.201`, which the router port-forwards to. It serves
+the three public names (`<name>.falconindy.com`) with its own wildcard, behind a geo filter,
 and routes straight to each app's pod Service.
 
-**PKI, all the way down.** Vault runs a self-signed root CA plus two intermediates.
-Both Traefiks serve cert-manager Let's Encrypt wildcards (`*.i.falconindy.com` inside,
-`*.falconindy.com` on the public edge);
-internal client certs come from a no-storage intermediate.
+**Default-deny networking.** Cilium replaces flannel and kube-proxy. Every app namespace is
+denied in both directions unless its own `CiliumNetworkPolicy` allows it, and
+`bin/k8s-netpol-check` proves against the live cluster that the baseline really denies.
+Each node also runs an nftables firewall, managed by Ansible.
+
+**DNS.** CoreDNS runs as a host service on each server. It answers `*.i.falconindy.com` with
+the ingress address, the machines under `m.falconindy.com`, and `vault.i.falconindy.com`
+for the three Vault servers. Everything else goes to AdGuard Home on k3s, with public
+DNS-over-TLS resolvers as a fallback. Pods get the same names from `k8s/platform/coredns-custom`.
+
+**PKI.** Vault runs a self-signed root CA and an intermediate for internal client certs.
+Vault's own listener and both Traefiks use Let's Encrypt certificates (Vault's through
+ACME, the Traefiks' through cert-manager), and the home CA is trusted on every host.
 
 **Keyless SSH.** There are no keys in `authorized_keys`. You `vault login -method=oidc`
 (a passkey, via [Pocket-ID](https://github.com/pocket-id/pocket-id)), mint a short-lived
 certificate off Vault's SSH CA, and connect. Ansible drives the whole fleet the same way.
+`kubectl` signs in through Pocket-ID too, by group.
+
+**Secrets.** Apps get theirs from Vault through the Vault Secrets Operator, using the
+pod's own service account. Nothing secret is in git.
 
 ---
 
 ## What runs here
 
-These run on k3s, from the manifests under [`k8s/`](k8s/) that Flux applies. A few highlights:
+Everything is a manifest under [`k8s/`](k8s/), applied by Flux from `main` (one `Kustomization`
+per directory, generated by `bin/flux-units`). `k8s/apps/` holds the services, `k8s/platform/`
+what the cluster runs for itself. A few highlights:
 
-| Domain                  | Services                                                                         |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| **Ingress & DNS**       | Traefik (internal + external ingress), CoreDNS, AdGuard Home, Cloudflare DDNS    |
-| **Identity & platform** | Pocket-ID (OIDC), Postgres, a private Docker registry                            |
-| **Observability**       | Prometheus + Grafana, VictoriaLogs + Vector, node/x509/omada/blackbox exporters  |
-| **Home & IoT**          | Home Assistant, ESPHome, Z-Wave JS, go2rtc, rtl_433, Mosquitto (MQTT), TeslaMate |
-| **Media**               | Jellyfin, \*arr suite (Sonarr/Radarr/Jackett), Deluge                            |
-| **Networking**          | Omada controller, Tailscale,                                                     |
-| **Utilities**           | The Lounge (IRC), Stirling PDF                                                   |
+| Domain                  | Services                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| **Ingress & DNS**       | Traefik (internal and public edge), AdGuard Home, Cloudflare DDNS, geofence          |
+| **Identity & platform** | Pocket-ID (OIDC), Postgres and Immich's database (CloudNativePG), a private registry |
+| **Observability**       | Prometheus, Grafana, VictoriaLogs + Vector, blackbox/x509/node/omada exporters       |
+| **Home & IoT**          | Home Assistant, ESPHome, Z-Wave JS, go2rtc, rtl_433, Mosquitto (MQTT), TeslaMate     |
+| **Media**               | Jellyfin, \*arr suite (Sonarr/Radarr/Jackett), Deluge, Immich                        |
+| **Networking**          | Omada controller, Tailscale                                                          |
+| **Cluster**             | Flux, cert-manager, MetalLB, Cilium, TopoLVM, Vault Secrets Operator, Headlamp       |
+| **Utilities**           | The Lounge (IRC), Stirling PDF                                                       |
 
 **Routing is declarative.** An `IngressRoute` next to each app answers
-`<name>.i.falconindy.com` with the shared wildcard certificate. Prometheus finds its
-targets through the Kubernetes API.
+`<name>.i.falconindy.com` with the shared wildcard certificate. Prometheus finds its targets
+through the Kubernetes API.
 
-**A dashboard that follows along.** [`www/homelabdash/`](www/homelabdash/) is a static
-SPA that lists the cluster's annotated `IngressRoute`s as tiles and polls Prometheus for
-their health, certificate expiry and server uptime.
+**State.** Databases run on local LVM volumes (TopoLVM, one volume group per server), with
+CloudNativePG keeping a synchronous standby on another node, so any one node can be drained.
+Their WAL and base backups go off-node to an S3 store (RustFS), and a nightly logical dump
+goes to the NAS. Other services keep their files on the NAS share, which a PV declares by
+path, and the NAS snapshots it (`bin/nas-snapshot`). Vault and etcd are snapshotted on a
+schedule, and `bin/k3s-restore-rehearsal` proves a snapshot restores without touching the
+live cluster.
+
+**A dashboard that follows along.** [`www/homelabdash/`](www/homelabdash/) is a static SPA
+that lists the cluster's annotated `IngressRoute`s as tiles and polls Prometheus for their
+health, certificate expiry and server uptime.
 
 ---
 
 ## How it's maintained
 
-The repo is the source of truth. Three tools keep the cluster matching it.
+The repo is the source of truth. Four tools keep the cluster matching it.
+
+### Flux — the workloads
+
+Flux polls this repo's `main` branch and applies `k8s/`. To change a workload, change its
+manifest and merge. `bin/k8s-lint` checks the conventions in [`k8s/README.md`](k8s/README.md)
+(namespaces, network policy, storage pairing) without needing a cluster, and a pre-commit hook
+runs it.
 
 ### Ansible — the machines
 
-Configures the OS and installs/configures the Vault daemon and k3s,
-plus supporting bits (systemd units, the NFS `clusterdata` mount).
-Roles map one-to-one to `--tags`.
+Configures the OS and the daemons that must run outside the cluster: Vault, k3s itself,
+CoreDNS, the firewall, the `clusterdata` mount, and the local-volume setup, plus the trust
+anchors for SSH and TLS. Roles map one-to-one to `--tags`.
 
 ```bash
 vault login -method=oidc                          # passkey
@@ -115,62 +143,74 @@ ansible-playbook site.yml -i inventory/hosts.yml  # converge the fleet
 ```
 
 The Synology NAS isn't Debian, so it gets its own thin play that installs only the
-`clusterdata` snapshot script — everything else on the NAS stays out of band.
+`clusterdata` snapshot script. Everything else on the NAS stays out of band.
 
-### OpenTofu — the control plane
+### OpenTofu — the Vault control plane
 
-Everything _inside_ Vault that would otherwise be a pile of `vault write`
-commands is declared in [`tofu/`](tofu/), one module per engine: the three PKI CAs, the
-SSH CA, OIDC login, the Kubernetes workload-identity roles and the policies.
+Everything _inside_ Vault that would otherwise be a pile of `vault write` commands is declared
+in [`tofu/`](tofu/), one module per engine: the PKI CAs, the SSH CA, OIDC login, the
+Kubernetes workload-identity roles and the policies.
 
-CA-generating steps sit behind a `bootstrap` flag so a routine `plan` can never
-regenerate a live CA — a running cluster is _adopted_ with `tofu import`, not rebuilt.
-State lives in a Postgres on the bastion (reached by `bin/tofu-state`), never in the repo. See
+CA-generating steps sit behind a `bootstrap` flag so a routine `plan` can never regenerate a
+live CA; a running cluster is _adopted_ with `tofu import`, not rebuilt. State lives in a
+Postgres on the bastion, reached with `bin/tofu-state`, never in the repo. See
 [`tofu/README.md`](tofu/README.md) for per-module setup.
 
 ### Renovate — the dependencies
 
-A custom regex manager parses `image = "repo/name:tag"` lines in `jobs/*.hcl` and opens
-a PR for every upstream release. Major bumps are pinned for the touchy ones (Postgres,
-Deluge). Merge the PR, `nomad job run` the job, done.
+Renovate opens a PR for every image and chart bump in `k8s/`, for the k3s and Cilium
+versions and the Omada controller image in the Ansible roles. Major bumps are held back for the touchy ones (Postgres, Deluge).
+Merge a manifest PR and Flux applies it; the Ansible ones are applied with `site.yml`.
 
 ---
 
 ## Repo layout
 
 ```
-jobs/         Nomad job specs — the actual workloads
-roles/        Ansible roles (trust, base, vault, k3s, …)
-site.yml      top-level playbook; inventory/ has hosts + group_vars
-tofu/         OpenTofu control-plane config (modules/<provider>/<engine>)
-bin/          operator tooling — see below
-www/          homelabdash static SPA
-grafana/      provisioned dashboards
-RUNBOOK.md    break-glass procedures (root-token ceremony, etc.)
-CLAUDE.md     detailed architecture notes
+k8s/              Kubernetes manifests Flux applies: apps/ (services), platform/ (the cluster itself)
+roles/            Ansible roles (trust, base, vault, k3s, coredns, firewall, …)
+site.yml          top-level playbook; inventory/ has hosts + group_vars
+os/               files and templates the roles install on the hosts
+tofu/             OpenTofu config for Vault (modules/vault/<engine>)
+bin/              operator tooling — see below
+www/              homelabdash static SPA
+grafana/          provisioned dashboards
+geofence/         the public edge's geo filter (Go)
+homeassistant/    Home Assistant packages
+RUNBOOK.md        break-glass procedures (root-token ceremony, restoring k3s, etc.)
+CLAUDE.md         detailed architecture notes
+K3S_MIGRATION.md  the log of the move from Nomad and Consul to k3s
 ```
 
 ### Operator tooling (`bin/`)
 
 | Script                                     | Purpose                                                                                  |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `vault-ssh-agent`                          | Mint a short-lived SSH cert off the Vault CA and connect (or feed ssh-agent for Ansible) |
+| `vault-ssh-agent`                          | Mint a short-lived SSH cert off the Vault CA and load it into ssh-agent (drives Ansible) |
+| `tofu-state`                               | Run `tofu` with its state backend reachable over an SSH tunnel to the bastion            |
+| `k8s-lint`, `flux-units`                   | Check the manifest conventions; regenerate the Flux `Kustomization` per directory        |
+| `k8s-netpol-check`                         | Prove the network-policy baseline denies what it should, on the live cluster             |
+| `nas-snapshot`                             | Take, list and prune the Btrfs snapshots of `clusterdata` on the NAS                     |
+| `k3s-restore-rehearsal`                    | Restore an etcd snapshot into a throwaway cluster to prove it works                      |
 | `cfctl`                                    | Manage `#managed` Cloudflare CNAMEs from Vault-stored credentials                        |
 | `deploy-www` / `deploy-grafana-dashboards` | Rsync the SPA / dashboards to `clusterdata`                                              |
-| `registryctl`                              | Manage the private Docker registry                                                       |
+| `teslamate-dashboards`                     | Push TeslaMate's Grafana dashboards, from a git reference of its repository              |
+| `registryctl`                              | Manage the private container registry                                                    |
 
 ---
 
 ## Design principles
 
-- **Declarative or it didn't happen.** Ansible + OpenTofu + Nomad specs define the whole
-  system; there's a runbook for the rare manual ceremony, and that's it.
-- **Zero-trust by default.** mTLS on every hop, default-deny intentions, ACLs that
-  fail closed, no long-lived credentials.
-- **Nothing static that can be short-lived.** SSH certs, TLS certs, and secrets are all
-  minted on demand and rotated automatically.
-- **Secrets stay out of git.** Tofu state is remote and encrypted; tokens live in Vault
-  KV, not in files.
+- **Declarative or it didn't happen.** Flux, Ansible and OpenTofu define the whole system;
+  there's a runbook for the rare manual ceremony, and that's it.
+- **Default-deny.** Every namespace is closed until its policy opens it, every node has a
+  host firewall, and no long-lived credentials are handed out.
+- **Nothing static that can be short-lived.** SSH certs, TLS certs and secrets are all minted
+  on demand and rotated automatically.
+- **One writer, ever.** A stateful service never runs twice against the same files; databases
+  get a standby, not a second writer.
+- **Secrets stay out of git.** Tofu state is on the bastion, never in the repo; secrets live
+  in Vault and reach pods through the operator.
 
 See [`CLAUDE.md`](CLAUDE.md) for the deep architecture dive and [`RUNBOOK.md`](RUNBOOK.md)
 for what to do when it's on fire.
