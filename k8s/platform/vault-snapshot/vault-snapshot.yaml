@@ -74,7 +74,7 @@ spec:
           containers:
             - name: snapshot
               # The Vault server's own version (v2.2.2), so the CLI matches the API.
-              image: hashicorp/vault:2.2.2
+              image: hashicorp/vault:2.2.3
               command: ["/bin/sh", "-c"]
               args:
                 - |
