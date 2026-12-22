@@ -20,7 +20,8 @@ metadata:
   name: default
   namespace: rtl433
 spec:
-  vaultConnectionRef: vault-secrets-operator-system/default
+  # OpenBao, not Vault: the first app moved (platform/vault-secrets-operator/openbao-connection.yaml).
+  vaultConnectionRef: vault-secrets-operator-system/openbao
   method: jwt
   mount: jwt-k8s
   jwt:

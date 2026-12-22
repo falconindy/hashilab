@@ -1,0 +1,12 @@
+# A second connection, to OpenBao (roles/openbao: the Vault fork, on its own port beside Vault on the
+# same three servers). An app moves over by pointing its VaultAuth's `vaultConnectionRef` here; its
+# secrets then come from OpenBao's `kv` (copied from Vault's) through the same `jwt-k8s` method.
+# Same name, so the nodes' CoreDNS and the Let's Encrypt certificate already fit.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultConnection
+metadata:
+  name: openbao
+  namespace: vault-secrets-operator-system
+spec:
+  address: https://vault.i.falconindy.com:8300
+  skipTLSVerify: false
