@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# vault-ssh-agent — mint a Vault-signed SSH certificate and load it into your
+# vault-ssh-agent — mint an SSH certificate signed by OpenBao's SSH CA and load it into your
 # ssh-agent, so plain `ssh` and `ansible-playbook` in this shell authenticate
 # with it for the cert's lifetime. The CA is backed by your pocket-id OIDC login.
 #
@@ -14,16 +14,20 @@
 #
 # Prereqs:
 #   - a running ssh-agent ($SSH_AUTH_SOCK set)
-#   - a Vault token allowed to sign (admin/ssh policy); if missing or expired,
-#     an OIDC login is triggered automatically
-#   - target hosts trust the Vault user CA (trust role)
+#   - `bao`, OpenBao's CLI
+#   - an OpenBao token allowed to sign (admin/ssh policy); if missing or expired,
+#     an OIDC login is triggered automatically. `bao` keeps its token in ~/.vault-token, the file
+#     Vault's CLI uses too, so logging in here replaces a Vault token held there.
+#   - target hosts trust the user CA (trust role trusts OpenBao's and Vault's)
 #
 # Usage: bin/vault-ssh-agent [principal]   (default: root)
-# Env:   VAULT_ADDR, VAULT_SSH_MOUNT, VAULT_SSH_ROLE, SSH_CERT_TTL
+# Env:   BAO_ADDR (default: OpenBao on port 8300), VAULT_SSH_MOUNT, VAULT_SSH_ROLE, SSH_CERT_TTL
+#        VAULT_ADDR is ignored: a stale one in the shell must not send this to the wrong server.
 
 set -euo pipefail
 
-export VAULT_ADDR=${VAULT_ADDR:-https://vault.i.falconindy.com:8200}
+unset VAULT_ADDR
+export BAO_ADDR=${BAO_ADDR:-https://vault.i.falconindy.com:8300}
 mount=${VAULT_SSH_MOUNT:-ssh-client-signer}
 role=${VAULT_SSH_ROLE:-admin}
 principal=${1:-root}
@@ -34,12 +38,12 @@ if [[ -z ${SSH_AUTH_SOCK:-} ]]; then
   exit 1
 fi
 
-# Make sure we hold a usable Vault token before trying to sign; if the current
+# Make sure we hold a usable token before trying to sign; if the current
 # one is missing or expired, run the OIDC (pocket-id) login for you. stdout is
 # suppressed so login doesn't print the token; interactive prompts go to stderr.
-if ! vault token lookup >/dev/null 2>&1; then
-  echo 'vault-ssh-agent: no valid Vault token, logging in via OIDC...' >&2
-  vault login -method=oidc >/dev/null
+if ! bao token lookup >/dev/null 2>&1; then
+  echo "vault-ssh-agent: no valid token for $BAO_ADDR, logging in via OIDC..." >&2
+  bao login -method=oidc >/dev/null
 fi
 
 dir=$(mktemp -d)
@@ -54,7 +58,7 @@ ssh-keygen -t ed25519 -N "" -C "vault-ssh-agent ephemeral" -f "$dir/id" -q
 # max_ttl (2h); SSH_CERT_TTL lets a long playbook run ask for more.
 # The role's default extensions apply (permit-pty and permit-port-forwarding, see
 # tofu/modules/vault/ssh). Do not pass `extensions`: naming any replaces the defaults.
-vault write -field=signed_key "$mount/sign/$role" \
+bao write -field=signed_key "$mount/sign/$role" \
   public_key=@"$dir/id.pub" \
   valid_principals="$principal" \
   ttl="$ttl" >"$dir/id-cert.pub"
@@ -71,4 +75,4 @@ done < <(ssh-add -L 2>/dev/null)
 # -t bounds the agent identity's life to the cert TTL so it can't outlive it.
 ssh-add -t "$ttl" "$dir/id"
 
-echo "Loaded Vault SSH cert for principal '$principal' (expires in $ttl)."
+echo "Loaded SSH cert from $BAO_ADDR for principal '$principal' (expires in $ttl)."

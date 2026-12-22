@@ -27,12 +27,11 @@ ruff format bin/<script>.py       # format a single script
 
 ## Ansible
 
-Ansible connects as `root` (`remote_user` in `ansible.cfg`) using a Vault-signed
+Ansible connects as `root` (`remote_user` in `ansible.cfg`) using an OpenBao-signed
 SSH certificate, not a static key. Load one into your ssh-agent first:
 
 ```bash
-vault login -method=oidc      # passkey
-bin/vault-ssh-agent           # signs a root cert, loads it into the agent
+bin/vault-ssh-agent           # logs in to OpenBao via OIDC (passkey) if needed, signs a root cert, loads it into the agent
 ```
 
 Then run as usual:
@@ -71,7 +70,7 @@ The `firewall` role (Debian hosts) manages an nftables ruleset rendered from `os
 
 Vault runs no PKI: its own listener certificate is Let's Encrypt's (`roles/vault_acme`), both Traefiks use cert-manager Let's Encrypt wildcards, Omada and the registry sit behind them, the NAS has its own CA, and k3s its own. Nothing renders certificates on the hosts and no host trusts a private root.
 
-Vault runs an **SSH client CA** on the `ssh-client-signer` mount. The `trust` role trusts its public key on every host (`/etc/ssh/trusted-user-ca-keys.pem` via a `sshd_config.d` drop-in), so `vault login -method=oidc` followed by `bin/vault-ssh-agent` to load a short-lived, pocket-id-gated certificate — no static keys in `authorized_keys`. While the secrets store is migrated, the role trusts OpenBao's SSH CA (`openbao_addr`, port 8300) beside Vault's (`trust_ssh_ca_urls`), so a certificate from either logs in.
+Vault runs an **SSH client CA** on the `ssh-client-signer` mount. The `trust` role trusts its public key on every host (`/etc/ssh/trusted-user-ca-keys.pem` via a `sshd_config.d` drop-in), so `bin/vault-ssh-agent` (which logs in to OpenBao through OIDC first if need be) loads a short-lived, pocket-id-gated certificate — no static keys in `authorized_keys`. While the secrets store is migrated, the role trusts OpenBao's SSH CA (`openbao_addr`, port 8300) beside Vault's (`trust_ssh_ca_urls`), so a certificate from either logs in.
 
 ### Control-plane provisioning (OpenTofu)
 
@@ -96,7 +95,7 @@ Prometheus runs on k3s (`k8s/platform/observability/prometheus.yaml`): the scrap
 | Script                          | Purpose                                                                                                                                                                                                                                    |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `bin/cfctl`                     | Manage Cloudflare CNAME records tagged `#managed`; fetches API key + zone ID from Vault KV (`kv/cli/cfctl`)                                                                                                                                |
-| `bin/vault-ssh-agent`           | Mint a Vault-signed cert and load it into ssh-agent so `ssh`/`ansible-playbook` authenticate with it (drives Ansible keylessly)                                                                                                            |
+| `bin/vault-ssh-agent`           | Mint an OpenBao-signed cert (`BAO_ADDR`, port 8300 by default) and load it into ssh-agent so `ssh`/`ansible-playbook` authenticate with it (drives Ansible keylessly)                                                                      |
 | `bin/tofu-state`                | Run `tofu` (in `tofu/`) with its state backend reachable: opens an SSH tunnel to the bastion's Postgres socket, runs `tofu "$@"`, closes the tunnel (e.g. `bin/tofu-state plan`)                                                           |
 | `bin/deploy-www`                | Rsync `www/` to `/clusterdata/www/`                                                                                                                                                                                                        |
 | `bin/deploy-grafana-dashboards` | Rsync `grafana/dashboards/*.json` to `/clusterdata/grafana/dashboards/`; Grafana file-provisions and hot-reloads them                                                                                                                      |
