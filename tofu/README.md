@@ -1,8 +1,8 @@
 # tofu/ — declarative Vault control plane
 
 OpenTofu configuration that manages the Vault control plane declaratively: the
-PKI engines, the SSH client CA, OIDC login for Vault, the AppRole login of the
-nodes' vault-agent, and the Kubernetes workload-identity roles. State tracking
+PKI engines, the SSH client CA, OIDC login for Vault and the Kubernetes
+workload-identity roles. State tracking
 gives idempotence and drift detection; the key-generating steps are fenced behind a `bootstrap` flag so
 day-to-day runs can't regenerate a live CA.
 
@@ -30,13 +30,6 @@ Vault OIDC login:
   idempotent config and always managed. The Pocket-ID client id/secret are the
   only inputs, passed in as sensitive variables (below).
 
-Vault-agent AppRole:
-
-- `modules/vault/approle` — the `approle` auth method + the `vault-agent` role
-  every node's vault-agent logs in with (role_id only, `bind_secret_id=false`) to
-  render its TLS certs. Pinned to the live role; import to adopt the existing
-  `role_id` (shipped to hosts as a static file out of band).
-
 Policies:
 
 - `policies.tf` (root) — reconciles Vault ACL policies from `tofu/policies/vault/*.hcl`,
@@ -44,8 +37,8 @@ Policies:
   or remove a file to add or remove the policy. tofu only deletes policies backed by a file
   here and never touches built-ins (`default`/`root`). A policy
   attached by exactly one module, as an implementation detail of it, is **owned by that
-  module** instead (its `.hcl` lives in the module's `policies/` dir): `internal-server-certs`
-  in `modules/vault/approle` and the `k8s-` policies in `modules/vault/k8s-wi`. The only policy at the root is
+  module** instead (its `.hcl` lives in the module's `policies/` dir): the `k8s-` policies
+  in `modules/vault/k8s-wi`. The only policy at the root is
   `admin` (a near-root policy for the solo sysadmin, attached to the OIDC login) — the one
   policy that is genuinely cross-cutting and not owned by a single module.
 
@@ -154,21 +147,8 @@ tofu import 'module.vault_oidc.vault_jwt_auth_backend_role.role' auth/oidc/role/
 # plan shows the backend wanting to (re)write the secret from your TF_VAR — that's
 # expected and harmless, it just re-asserts the value you already supplied.
 
-# ── AppRole auth (vault-agent) ──
-tofu import 'module.vault_approle.vault_auth_backend.approle' approle
-tofu import 'module.vault_approle.vault_approle_auth_backend_role.this' auth/approle/role/vault-agent
-# internal-server-certs is module-owned (policies/internal-server-certs.hcl):
-tofu import 'module.vault_approle.vault_policy.owned["internal-server-certs.hcl"]' internal-server-certs
-# Verify tofu adopted the existing role rather than a new one:
-#   tofu output vault_approle_role_id
-#   vault read auth/approle/role/vault-agent/role-id   # must match
-# The module is pinned to the live role (token_type=batch, token_ttl=20m,
-# token_bound_cidrs, token_policies=[internal-server-certs] via owned_policy_files),
-# so plan should be a no-op. If it shows a token_policies change, add the extra
-# policies to the module call before applying — dropping one breaks cert rendering.
-
 # ── Root ACL policies ── only `admin` is at the root; module-owned
-# policies are imported in their module's block (vault_approle, vault_k8s_wi). Import ID is the policy name:
+# policies are imported in their module's block (vault_k8s_wi). Import ID is the policy name:
 tofu import 'vault_policy.this["admin.hcl"]' admin
 ```
 
@@ -210,17 +190,11 @@ What each module manages. Resources marked _bootstrap_ only exist when
 - `vault_jwt_auth_backend` — the `oidc` method (`type = "oidc"`, discovery + client creds + `default_role`)
 - `vault_jwt_auth_backend_role` — the `admin` role (`role_type = "oidc"`)
 
-### modules/vault/approle
-
-- `vault_auth_backend` — the `approle` auth method
-- `vault_approle_auth_backend_role` — the `vault-agent` role (role_id-only, batch tokens)
-- `vault_policy.owned` (`for_each`) — one per `policies/*.hcl` in this module (`internal-server-certs`, attached to the role via `owned_policy_files`)
-
 ### policies.tf (root)
 
 Cross-cutting / human-facing policies only; a policy attached by a single module
 (as its implementation detail) is owned by that module instead — see the
-`modules/vault/{k8s-wi,approle}` sections.
+`modules/vault/k8s-wi` section.
 
 - `vault_policy.this` — one per `policies/vault/*.hcl` (`for_each`; just `admin`)
 

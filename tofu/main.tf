@@ -53,15 +53,6 @@ module "vault_oidc" {
   oidc_client_secret = var.vault_oidc_client_secret
 }
 
-module "vault_approle" {
-  source = "./modules/vault/approle"
-
-  owned_policy_files = ["internal-server-certs.hcl"]
-  token_type         = "batch"
-  token_ttl_seconds  = 1200 # 20m
-  token_bound_cidrs  = ["10.0.100.0/24", "10.0.1.99/32"]
-}
-
 # The Kubernetes workload-identity flow INTO Vault: the jwt-k8s auth method + its
 # roles. Pods log in (through the Vault
 # Secrets Operator) with a service-account token for audience `vault`, validated
@@ -129,11 +120,6 @@ output "vault_ssh_backend" {
 
 output "vault_ssh_role" {
   value = module.vault_ssh.role_name
-}
-
-output "vault_approle_role_id" {
-  description = "The vault-agent AppRole role_id, for cross-checking against `vault read auth/approle/role/vault-agent/role-id` after import."
-  value       = module.vault_approle.role_id
 }
 
 output "vault_oidc_path" {
