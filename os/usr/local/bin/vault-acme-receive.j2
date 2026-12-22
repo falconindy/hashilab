@@ -3,7 +3,7 @@
 #
 # On each Vault server (roles/vault_acme): the forced command of the issuer's push key. Reads a tar
 # of tls.crt and tls.key on stdin, and if they are a matching pair that differs from what is
-# installed, installs them for Vault and reloads it. Nothing else can be run with that key.
+# installed, installs them for Vault and reloads it (and OpenBao, where it runs). Nothing else can be run with that key.
 set -eu
 
 dir={{ vault_acme_install_dir }}
@@ -33,5 +33,9 @@ mv "$dir/tls.key.new" "$dir/tls.key"
 # listener still names the vault-agent files.
 if systemctl is-active --quiet vault.service; then
   systemctl reload vault.service
+fi
+# OpenBao (roles/openbao) serves the same certificate.
+if systemctl is-active --quiet openbao.service; then
+  systemctl reload openbao.service
 fi
 echo "installed $(openssl x509 -in "$dir/tls.crt" -noout -subject -enddate | tr '\n' ' ')"

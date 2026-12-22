@@ -12,13 +12,14 @@ openbao_deb_url: "https://github.com/openbao/openbao/releases/download/v{{ openb
 openbao_api_port: 8300
 openbao_cluster_port: 8301
 
-# The package generates a self-signed certificate here at install. Point these at a real one
-# (and drop openbao_tls_self_signed) once the certificate story is settled.
-openbao_tls_cert_file: /opt/openbao/tls/tls.crt
-openbao_tls_key_file: /opt/openbao/tls/tls.key
-# While true, peers join without verifying each other's listener certificate. The join is still
-# authenticated: a joiner answers a challenge only the seal key can decrypt.
-openbao_tls_self_signed: true
+# The listener serves the Let's Encrypt certificate for vault_domain that roles/vault_acme installs
+# for Vault, so peers verify each other by that name (leader_tls_servername), as Vault's do. The
+# unit joins the `vault` group to read the key. The package's own self-signed certificate is not
+# used: it has no SANs, so nothing can verify it. When Vault is retired this needs a name and a
+# certificate of its own.
+openbao_tls_cert_file: "{{ vault_acme_install_dir }}/tls.crt"
+openbao_tls_key_file: "{{ vault_acme_install_dir }}/tls.key"
+openbao_tls_servername: "{{ vault_domain }}"
 
 # Names the static seal's key. It must change whenever the key does.
 openbao_unseal_key_id: "1"

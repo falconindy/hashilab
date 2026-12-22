@@ -14,10 +14,8 @@ storage "raft" {
 {% for host in groups['openbao_servers'] if host != inventory_hostname %}
 
   retry_join {
-    leader_api_addr = "https://{{ hostvars[host]['ansible_host'] }}:{{ openbao_api_port }}"
-{% if openbao_tls_self_signed %}
-    leader_tls_skip_verify = true
-{% endif %}
+    leader_api_addr       = "https://{{ hostvars[host]['ansible_host'] }}:{{ openbao_api_port }}"
+    leader_tls_servername = "{{ openbao_tls_servername }}"
   }
 {% endfor %}
 }
