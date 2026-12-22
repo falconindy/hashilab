@@ -52,15 +52,6 @@
       ]
     },
     {
-      "description": "Update container images in Nomad Job (.hcl) files",
-      "customType": "regex",
-      "datasourceTemplate": "docker",
-      "managerFilePatterns": ["/jobs/.+\\.hcl$/"],
-      "matchStrings": [
-        "\\s*image\\s*=\\s*\\\"(?<depName>.*?):([a-z0-9]+-)?(?<currentValue>.*?)\\\""
-      ]
-    },
-    {
       "description": "Update k3s version in k3s role defaults (tags look like v1.36.7+k3s1)",
       "customType": "regex",
       "datasourceTemplate": "github-releases",

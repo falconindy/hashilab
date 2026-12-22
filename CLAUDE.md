@@ -104,4 +104,4 @@ Prometheus runs on k3s (`k8s/platform/observability/prometheus.yaml`: the scrape
 
 ### Renovate
 
-`renovate.json` uses a custom regex manager to parse `image = "repo/name:tag"` lines in `jobs/*.hcl` and open PRs for updates. Major version bumps are disabled for `postgres` and `linuxserver/deluge`. LinuxServer images use a non-standard versioning scheme handled by the `versioning` regex rule.
+`renovate.json` uses Renovate's `kubernetes` manager for the images in `k8s/`, plus custom regex managers for the `HelmChart` versions in `k8s/`, the k3s and Cilium versions in `roles/k3s/defaults/main.yml`, and the Omada controller image in `roles/omada_controller/defaults/main.yml`. Our own images in the private registry are skipped (Renovate can't reach it). Major version bumps are disabled for `postgres` and `linuxserver/deluge`, and Jackett is batched to one PR a week.
