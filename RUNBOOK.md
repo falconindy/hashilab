@@ -638,34 +638,12 @@ the service (`bin/k8s-handoff` or `nomad job stop`), then on the NAS copy its
 directory out of the snapshot over the live one (snapshots are read-only and at
 `/volume1/.clusterdata-snapshots/<name>/<service>/`), and start it again.
 
-## Consul snapshots: where they are, and restoring one
+## Consul snapshots
 
-**Where they are.** A nightly snapshot at 03:27 (New York time) is written to
-`/clusterdata/consul-snapshots/consul-<timestamp>.snap`, mode 600, kept 30 days. It is
-taken by the `consul-snapshot` CronJob on k3s
-(`k8s/platform/consul-snapshot/consul-snapshot.yaml`), which replaces the `consul` group
-of the Nomad `cluster-config-snapshotter` job, so the directory is one continuous series.
-Consul's `snapshot save` needs a **management** token, so each run mints one that lives
-five minutes (ten at most) from the Vault role `consul/creds/snapshot`, through the
-`k8s-consul-snapshotter` Kubernetes-auth role, which only that CronJob's ServiceAccount
-can use. It saves with `-stale`, as the Nomad job always did: forwarding to the leader
-through a follower was measured failing about one save in eight (`failed to stream
-snapshot ... unexpected EOF`), the cause unknown. Each snapshot is verified with
-`consul snapshot inspect` before it is kept.
-**Filename times are UTC for the k3s job**, as for the Vault one.
-
-**Is it alive?** The `K3sConsulSnapshotStale` alert fires if there has been no successful
-run in 26 hours. By hand: `kubectl -n consul-snapshot get cronjob,jobs`, and read the
-`snapshot` container's log of the latest job. To take one now:
-
-```bash
-kubectl -n consul-snapshot create job --from=cronjob/consul-snapshot manual-$(date +%s)
-```
-
-**Restore.** Not rehearsed. `consul snapshot restore <file>` (with a management token,
-from `bin/supercow`) rewinds Consul's catalog, KV, ACLs and intentions to the snapshot's
-moment, so everything written since is lost; read the Consul documentation first.
-Check a file offline with `consul snapshot inspect <file>`.
+Retired with Consul: the nightly `consul-snapshot` CronJob is gone. The last snapshots are in
+`/clusterdata/consul-snapshots/` (mode 600, newest last); check one with
+`consul snapshot inspect <file>`. Restoring one needs a Consul server and a management token, and
+rewinds the catalog, KV and ACLs to that moment.
 
 ## The `*.i.falconindy.com` front door
 

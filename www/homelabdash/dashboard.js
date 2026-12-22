@@ -212,12 +212,6 @@ function renderAlerts() {
 // timestamps, from the blackbox tls_connect probe) vs. agent
 // metrics, which are already seconds-remaining gauges. Both kinds get
 // normalized to seconds-remaining in loadInfra().
-// Consul's is issued by vault-agent with ttl=45d and renewed at
-// the global lease_renewal_threshold = 0.667 (os/etc/vault-agent.d/agent.hcl.j2),
-// i.e. vault-agent should renew each one while ~1/3 of the 45d ttl (~15d)
-// still remains. Less than that means a renewal that should already have
-// happened hasn't.
-const VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS = 45 * 86400 * (1 - 0.667);
 
 // Vault's is a Let's Encrypt certificate that the bastion renews when 30 days of its 90 are left
 // (roles/vault_acme, `lego renew --days=30`) and pushes to each server. Less than that means a
@@ -231,14 +225,6 @@ const VAULT_ACME_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;
 const CERT_MANAGER_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;
 
 const CERT_TYPES = [
-  {
-    // Probed (prometheus.yaml's tls-expiration-consul job), not read from the agent's
-    // metrics: those need a Consul token, which a Prometheus on k3s will not have.
-    key: "consul",
-    label: "Consul",
-    probeJob: "consul-tls",
-    warnThresholdSeconds: VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS,
-  },
   {
     // Probed (prometheus.yaml's tls-expiration job) rather than
     // file-watched, so this is the cert Vault is actually serving -- a
@@ -259,11 +245,6 @@ const PKI_MOUNTS = [
     key: "pki_int_internal",
     label: "pki_int_internal",
     filepath: "/certs/trust/pki_int_internal.pem",
-  },
-  {
-    key: "pki_int_connect",
-    label: "pki_int_connect",
-    filepath: "/certs/trust/pki_int_connect.pem",
   },
 ];
 
@@ -356,7 +337,7 @@ async function loadInfra() {
       }));
     } else if (type.probeJob) {
       // The tls-expiration job (prometheus.yaml) labels each target
-      // with its Consul node as `host`; instance (ip:port) is the fallback.
+      // with its node as `host`; instance (ip:port) is the fallback.
       rows = probeCerts
         .filter((r) => r.metric.job === type.probeJob)
         .map((r) => ({
@@ -377,9 +358,9 @@ async function loadInfra() {
 }
 
 // Default mirrors the 14d threshold used by the CertExpiringSoon/
-// *CertExpiringSoon Prometheus alerts (prometheus.yaml); cert types
-// renewed by vault-agent pass VAULT_AGENT_RENEWAL_THRESHOLD_SECONDS instead,
-// so "warning" lines up with a renewal that should already have fired.
+// *CertExpiringSoon Prometheus alerts (prometheus.yaml); cert types with their own
+// renewal point pass a threshold, so "warning" lines up with a renewal that should
+// already have fired.
 // Below 3d is always critical regardless of type — no automatic renewal
 // leaves that much margin.
 function classifyExpiry(seconds, warnThresholdSeconds = 14 * 86400) {

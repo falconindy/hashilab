@@ -1,5 +1,4 @@
-# x509-exporter: watches the CA certificate of each Vault PKI mount (`pki`, `pki_int_internal`,
-# `pki_int_connect`) and exports how long each has left
+# x509-exporter: watches the CA certificate of each Vault PKI mount (`pki`, `pki_int_internal`) and exports how long each has left
 # (`x509_cert_not_after`), which the dashboard's Infrastructure tab and the
 # X509WatchedCertExpiringSoon alert read. One instance covers the whole cluster, since the
 # certificates come from Vault and not from any host.
@@ -78,29 +77,6 @@ spec:
         pem:
           text: '{{ get .Secrets "certificate" }}'
 ---
-# pki_int_connect's intermediate is generated and rotated by Consul, not by tofu, so it is the one
-# that changes; reading it every few hours picks up a rotation.
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultDynamicSecret
-metadata:
-  name: x509-ca-pki-int-connect
-  namespace: observability
-spec:
-  vaultAuthRef: x509-exporter
-  mount: pki_int_connect
-  path: cert/ca
-  requestHTTPMethod: GET
-  refreshAfter: 6h
-  destination:
-    create: true
-    name: x509-ca-pki-int-connect
-    transformation:
-      excludeRaw: true
-      excludes: [".*"]
-      templates:
-        pem:
-          text: '{{ get .Secrets "certificate" }}'
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -158,6 +134,3 @@ spec:
               - secret:
                   name: x509-ca-pki-int-internal
                   items: [{ key: pem, path: pki_int_internal.pem }]
-              - secret:
-                  name: x509-ca-pki-int-connect
-                  items: [{ key: pem, path: pki_int_connect.pem }]

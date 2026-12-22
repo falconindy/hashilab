@@ -6,28 +6,21 @@
 # file is a second fence, not the first), hence `Recreate`: a rolling update would start the new
 # pod beside the old one.
 #
-# Four containers in one pod:
+# Three containers in one pod:
 #   prometheus     v3.16.0. The database is /clusterdata/prometheus on the NAS share.
 #   blackbox       the TLS-expiry prober, reached over loopback by the `tls-expiration*` jobs.
-#   consul-health  consul-exporter, anonymous catalog health, over loopback (feeds ConsulNoLeader and
-#                  ConsulCheckCritical). It goes when Consul does.
 #   reload         sends SIGHUP to Prometheus when a ConfigMap changes, so a config edit does not need
 #                  a restart (a restart is ~1 minute plus the head replay). The pod shares a process
 #                  namespace for this, and every container runs as 1000 so the signal is allowed. The
 #                  lifecycle API (`--web.enable-lifecycle`) stays OFF: it would put /-/quit on the route.
 #
 # Go verifies certificates against /etc/home-ca/home.pem only (SSL_CERT_FILE, in the home-ca ConfigMap
-# below): every HTTPS target it scrapes or discovers through (Consul, Vault, Traefik, the Omada
+# below): every HTTPS target it scrapes or discovers through (Vault, Traefik, the Omada
 # controller) is issued by the home CA. The k3s targets name their own CA, the ServiceAccount's.
 #
 # Notes on the configuration:
-#   - no `consul` scrape job: /v1/agent/metrics needs a Consul token, which the Consul freeze
-#     (k8s/README.md) says a k3s workload does not get.
 #   - the k3s jobs use in-cluster discovery and the ServiceAccount's own token and CA.
 #   - `omada` is found as a pod.
-#   - Consul is reached by the nodes' addresses (their certificates carry them as SANs), not by
-#     name: the consul-health exporter asks nomad0 only, and the agents' certificate probe lists the
-#     three servers. Both go when Consul does.
 #
 # Reached as `https://prometheus.i.falconindy.com` (the route below); in-cluster as
 # `prometheus.observability.svc:9090`. The route carries a local copy of the
@@ -125,32 +118,6 @@ data:
             target_label: instance
           - target_label: job
             replacement: vault
-          - target_label: __address__
-            replacement: 127.0.0.1:9115
-
-      # The Consul agents' own certificates, probed rather than read from the agent's metrics:
-      # /v1/agent/metrics needs a Consul token, which a Prometheus on k3s will not have (the Consul
-      # freeze), while a TLS handshake needs nothing. Only the servers are probed, not
-      # the clients (the bastion, the NAS). The probe sees the certificate the HTTPS
-      # listener serves, the one a client sees. ProbedCertExpiringSoon covers it with no rule of its
-      # own, and the dashboard's Consul row reads this job. Not `consul`, which `up` and the agent
-      # metrics already use.
-      - job_name: tls-expiration-consul
-        metrics_path: /probe
-        params:
-          module: [tls_connect]
-        # The three servers by address (their certificates carry it), not found through Consul.
-        static_configs:
-          - { targets: ["10.0.100.100:8501"], labels: { host: nomad0 } }
-          - { targets: ["10.0.100.101:8501"], labels: { host: nomad1 } }
-          - { targets: ["10.0.100.102:8501"], labels: { host: nomad2 } }
-        relabel_configs:
-          - source_labels: [__address__]
-            target_label: __param_target
-          - source_labels: [__param_target]
-            target_label: instance
-          - target_label: job
-            replacement: consul-tls
           - target_label: __address__
             replacement: 127.0.0.1:9115
 
@@ -613,19 +580,7 @@ data:
     groups:
       - name: homelab
         rules:
-          # --- Raft leadership: Consul, Vault ---
-          - alert: ConsulNoLeader
-            # From the anonymous consul-exporter (consul-health), not the agents' own
-            # metrics, which need a Consul token.
-            expr: min(consul_raft_leader) == 0
-            for: 2m
-            labels:
-              severity: critical
-            annotations:
-              summary: "Consul has no elected leader"
-              description: "No Consul server has reported itself as leader for at least 2 minutes."
-
-
+          # --- Raft leadership: Vault ---
           - alert: VaultNoActiveNode
             expr: max(vault_core_active) == 0 or absent(vault_core_active)
             for: 2m
@@ -644,16 +599,6 @@ data:
               summary: "Vault leadership is flapping"
               description: "Vault has elected more than 3 active nodes in the last hour."
 
-
-          # --- Consul health checks ---
-          - alert: ConsulCheckCritical
-            expr: consul_health_service_status{status="critical"} == 1
-            for: 5m
-            labels:
-              severity: critical
-            annotations:
-              summary: "Consul check critical: {{ $labels.service_name }}"
-              description: "A Consul health check has been critical for more than 5 minutes."
 
           # --- PKI ---
           - alert: VaultPkiIntInternalIssuanceFailing
@@ -936,10 +881,9 @@ data:
               summary: "The geo filter's database is over 60 days old"
               description: "Addresses move between countries and providers; refresh /clusterdata/geoip/GeoLite2-City.mmdb from MaxMind."
 
-      # k3s. Written against the k3s scrape
-      # jobs; TargetDown above already covers any single target going dark.
-      # CloudNativePG databases (apps/immich/database.yaml: three instances, one per node, a quorum of
-      # one synchronous standby). The first alert is the one that matters most: with
+      # k3s. Written against the k3s scrape jobs; TargetDown above already covers any single target
+      # going dark.  CloudNativePG databases (apps/immich/database.yaml: three instances, one per node,
+      # a quorum of one synchronous standby). The first alert is the one that matters most: with
       # `dataDurability: required` a primary that has lost every synchronous standby refuses every
       # commit, so the application is down while Postgres is "up". A hung exporter is TargetDown's job.
       # The standby-count threshold assumes three instances; a cluster with fewer needs its own.
@@ -1087,7 +1031,7 @@ data:
               description: "This etcd member has seen no leader for a minute. With a quorum lost the API is read-only or down."
 
           - alert: K3sEtcdLeaderFlapping
-            # Same reasoning as ConsulLeaderFlapping: a planned rolling
+            # A planned rolling
             # restart of the three servers is a handful of handoffs.
             expr: max(increase(etcd_server_leader_changes_seen_total[1h])) > 3
             labels:
@@ -1200,22 +1144,6 @@ data:
             annotations:
               summary: "The nightly Vault raft snapshot has not succeeded in over 26 hours"
               description: "The vault-snapshot CronJob on k3s has no successful run in the last 26 hours (or does not exist). Vault is the one backup that cannot be reconstructed from manifests. Check `kubectl -n vault-snapshot get jobs` and the logs of the latest one; snapshots land in /clusterdata/vault-snapshots."
-
-          - alert: K3sConsulSnapshotStale
-            # The nightly Consul snapshot (k8s/platform/consul-snapshot/consul-snapshot.yaml,
-            # 03:27), same shape as the Vault one above: no successful run in 26h, or
-            # the CronJob missing. Consul holds the service catalog, the ACLs and the
-            # mesh intentions, and snapshots are the only copy.
-            expr: |
-              (time() - max(kube_cronjob_status_last_successful_time{namespace="consul-snapshot", cronjob="consul-snapshot"}) > 26 * 3600)
-              or
-              absent(kube_cronjob_status_last_successful_time{namespace="consul-snapshot", cronjob="consul-snapshot"})
-            for: 15m
-            labels:
-              severity: critical
-            annotations:
-              summary: "The nightly Consul snapshot has not succeeded in over 26 hours"
-              description: "The consul-snapshot CronJob on k3s has no successful run in the last 26 hours (or does not exist). Check `kubectl -n consul-snapshot get cronjob,jobs` and the log of the latest job."
 
           - alert: K3sEtcdSnapshotCopyStale
             # k3s snapshots etcd at 00:00 and 12:00 and k3s-snapshot-copy puts each
@@ -1431,21 +1359,6 @@ spec:
             readOnlyRootFilesystem: true
           volumeMounts:
             - { name: blackbox, mountPath: /etc/blackbox, readOnly: true }
-            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
-        - name: consul-health
-          image: prom/consul-exporter:v0.13.0
-          args:
-            - --consul.server=https://10.0.100.100:8501
-            - --consul.ca-file=/etc/home-ca/home.pem
-            - --web.listen-address=127.0.0.1:9107
-          resources:
-            requests: { cpu: 10m, memory: 32Mi }
-            limits: { memory: 64Mi }
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities: { drop: ["ALL"] }
-            readOnlyRootFilesystem: true
-          volumeMounts:
             - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
         # SIGHUP Prometheus when the mounted config changes (kubelet refreshes a ConfigMap volume within
         # about a minute). `pidof` finds it through the shared process namespace. A failed reload is

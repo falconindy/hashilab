@@ -37,7 +37,7 @@ Beyond those, name the file after what it holds (`database.yaml`, `rbac.yaml`,
   each file after its workload (`apps/media/` has `sonarr.yaml`, `radarr.yaml`, ...;
   `platform/observability/` has `prometheus.yaml`, `vector.yaml`, ...), and the shared pieces
   keep their role names.
-- **A platform unit with a single file names it after the unit** (`consul-snapshot.yaml`);
+- **A platform unit with a single file names it after the unit** (`vault-snapshot.yaml`);
   the moment it has a second file, that one becomes `workload.yaml`.
 - **Generated or upstream files keep their upstream names** (`flux/gotk-components.yaml`,
   `flux/units.yaml`).
@@ -206,32 +206,11 @@ spec:
 Pods reach `vault.i.falconindy.com` and the machines (`<host>.m.falconindy.com`) because
 `platform/coredns-custom/coredns-custom.yaml` answers them like the LAN resolvers do.
 
-## Consul is frozen
+## Consul
 
-Consul retires after Nomad (K3S_MIGRATION.md, decision 14 and Phase 9b). Until then everything that
-uses it keeps working, and **nothing new is built on it**. What k3s still gets from Consul, so you
-know what you are not extending:
-
-- the **`dns/flip/<name>` keys** in Consul's KV store, which point a name at the k3s Traefik;
-- **DNS**: none. `.service.home` and `.consul` no longer resolve anywhere;
-- **Prometheus** (on k3s since Phase 4), which finds the Nomad-side targets (the nodes, Vault, Traefik,
-  CoreDNS, the sidecars) through the Consul catalog, anonymously, with `datacenter: global`;
-- **tofu**: the mesh's default intentions (`tofu/modules/consul/`).
-
-The rules, from now on:
-
-1. **No new Consul tofu**: no new intention, ACL policy or token for a k3s workload.
-2. **No `consul.hashicorp.com/service-sync` annotation.** A tile on the dashboard is an annotation on
-   the service's IngressRoute (next section), and a `.service.home` name is a `dns/flip/<name>` key.
-   `bin/k8s-lint` fails on any manifest that carries it (the catalog sync was removed in Phase 4).
-3. **No new consumer of Consul DNS.** Address a service on k3s as `<service>.<namespace>.svc`.
-   There is no sanctioned user left.
-4. **No new Prometheus job that discovers through Consul** for a k3s target: use Kubernetes pod
-   discovery like the other `k3s-*` jobs (`omada-exporter` moved to it in Phase 4).
-5. **No new keys in Consul's KV store.** The flip list is the only use.
-
-Each existing use leaves when the thing that reads it moves (the dashboard's feed in Phase 4, the
-flips with the Nomad Traefik); Phase 9b removes what is left.
+Nothing on k3s uses Consul: no DNS, no KV keys, no catalog sync, no Prometheus discovery, no
+intentions. Address a service on k3s as `<service>.<namespace>.svc`. Consul itself is being removed
+from the hosts (K3S_MIGRATION.md, Phase 9b).
 
 ## Showing a k3s service on the dashboard
 
