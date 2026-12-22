@@ -49,6 +49,33 @@
     - crictl
     - ctr
 
+# containerd's CRI runs the `loopback` CNI plugin from /opt/cni/bin to bring up `lo` in every pod
+# sandbox; Cilium installs only cilium-cni there. Take loopback from Debian's package (it has not
+# changed in years) rather than vendoring the whole plugin set.
+- name: Install the CNI plugins package
+  ansible.builtin.apt:
+    name: containernetworking-plugins
+    state: present
+
+- name: Create the CNI binary directory
+  ansible.builtin.file:
+    path: /opt/cni/bin
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the loopback CNI plugin
+  ansible.builtin.copy:
+    src: /usr/lib/cni/loopback
+    dest: /opt/cni/bin/loopback
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  # The package may not be installed yet in check mode on a fresh host.
+  ignore_errors: "{{ ansible_check_mode }}"
+
 # The embedded-etcd join token, shared by every server. Generate it once with
 #   vault kv put kv/k3s/token token="$(openssl rand -hex 32)"
 # Read via a controller-side lookup, NOT a delegate_to:localhost vault_read: the
