@@ -71,7 +71,7 @@ The `firewall` role (Debian hosts) manages an nftables ruleset rendered from `os
 
 Vault runs no PKI: its own listener certificate is Let's Encrypt's (`roles/vault_acme`), both Traefiks use cert-manager Let's Encrypt wildcards, Omada and the registry sit behind them, the NAS has its own CA, and k3s its own. Nothing renders certificates on the hosts and no host trusts a private root.
 
-Vault runs an **SSH client CA** on the `ssh-client-signer` mount. The `trust` role trusts its public key on every host (`/etc/ssh/trusted-user-ca-keys.pem` via a `sshd_config.d` drop-in), so `vault login -method=oidc` followed by `bin/vault-ssh-agent` to load a short-lived, pocket-id-gated certificate — no static keys in `authorized_keys`.
+Vault runs an **SSH client CA** on the `ssh-client-signer` mount. The `trust` role trusts its public key on every host (`/etc/ssh/trusted-user-ca-keys.pem` via a `sshd_config.d` drop-in), so `vault login -method=oidc` followed by `bin/vault-ssh-agent` to load a short-lived, pocket-id-gated certificate — no static keys in `authorized_keys`. While the secrets store is migrated, the role trusts OpenBao's SSH CA (`openbao_addr`, port 8300) beside Vault's (`trust_ssh_ca_urls`), so a certificate from either logs in.
 
 ### Control-plane provisioning (OpenTofu)
 

@@ -1,27 +1,38 @@
-# OS-agnostic trust layer: make a host trust the Vault SSH client CA. Kept separate
-# from `base` (Debian packages, NFS client) so hosts that aren't Debian can
-# establish trust without pulling in apt/mount tasks.
-# Trust the Vault SSH client CA so OIDC-signed certs (bin/vault-ssh) can log in.
-# The /public_key endpoint is unauthenticated; fetched over Vault's Let's Encrypt
-# certificate. Stood up by bin/vault-build-ssh.
+# OS-agnostic trust layer: make a host trust the SSH client CAs (Vault's and OpenBao's, see
+# defaults/main.yml). Kept separate from `base` (Debian packages, NFS client) so hosts that
+# aren't Debian can establish trust without pulling in apt/mount tasks.
+# Trust them so OIDC-signed certs (bin/vault-ssh) can log in.
+# The /public_key endpoints are unauthenticated; fetched over their Let's Encrypt certificate.
 - name: SSH user CA trust
   block:
     # Fetch on the control node, not per-host: get_url does a HEAD under --check
     # and Vault's public_key endpoint only allows GET (405 on HEAD). uri always
     # GETs; check_mode:false keeps this read-only fetch running under --check so
     # the copy below still has content to compare.
-    - name: Fetch SSH user CA public key from Vault
+    - name: Fetch the SSH user CA public keys
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/ssh-client-signer/public_key"
+        url: "{{ item }}"
         return_content: true
+      loop: "{{ trust_ssh_ca_urls }}"
       register: trust_ssh_ca
       delegate_to: localhost
       run_once: true
       check_mode: false
 
-    - name: Install the SSH user CA public key
+    # sshd reads whatever is in the file, and an empty or garbled one would lock everybody out.
+    - name: Refuse anything that is not an SSH public key
+      ansible.builtin.assert:
+        that: item.content | trim is match('^ssh-(rsa|ed25519) [A-Za-z0-9+/=]+$')
+        fail_msg: "{{ item.item }} did not return a single SSH public key; not touching the trusted CA file"
+        quiet: true
+      loop: "{{ trust_ssh_ca.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      run_once: true
+
+    - name: Install the SSH user CA public keys
       ansible.builtin.copy:
-        content: "{{ trust_ssh_ca.content }}"
+        content: "{{ (trust_ssh_ca.results | map(attribute='content') | map('trim') | list) | join('\n') }}\n"
         dest: /etc/ssh/trusted-user-ca-keys.pem
         mode: "0644"
         owner: root
