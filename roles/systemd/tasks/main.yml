@@ -21,6 +21,29 @@
   notify:
     - Restart systemd-resolved
 
+# Hosts without their own CoreDNS (the bastion) ask the nodes' resolvers for m.falconindy.com, the
+# machines' names (the NFS mount of the NAS is one), and for the Consul zones the agent used to
+# answer. The list is reset on purpose, so this file overrides consul.conf, and everything else
+# still goes to the DHCP resolver. Removing the file restores the agent route.
+- name: Route m.falconindy.com, home and consul to the nodes' resolvers
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/zz-lan-resolver.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Ansible managed: roles/systemd
+      [Resolve]
+      DNS=
+      DNS={{ groups['k3s_servers'] | map('extract', hostvars, 'ansible_host') | join(' ') }}
+      Domains=~m.falconindy.com ~home ~consul
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - not (coredns_host_enabled | default(false) | bool)
+    - "'k3s_servers' in groups"
+  notify:
+    - Restart systemd-resolved
+
 - name: Enable systemd services
   ansible.builtin.systemd_service:
     name: "{{ item }}"

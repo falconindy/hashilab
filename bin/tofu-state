@@ -13,12 +13,12 @@
 #
 # Usage: bin/tofu-state plan
 #        bin/tofu-state init -migrate-state
-# Env:   TOFU_STATE_HOST (default bastion.node.home), TOFU_STATE_PORT (15432,
+# Env:   TOFU_STATE_HOST (default bastion.m.falconindy.com), TOFU_STATE_PORT (15432,
 #        which must match conn_str in tofu/versions.tf), TOFU_STATE_SOCKET
 
 set -euo pipefail
 
-host=${TOFU_STATE_HOST:-bastion.node.home}
+host=${TOFU_STATE_HOST:-bastion.m.falconindy.com}
 port=${TOFU_STATE_PORT:-15432}
 socket=${TOFU_STATE_SOCKET:-/var/run/postgresql/.s.PGSQL.5432}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

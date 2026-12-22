@@ -20,7 +20,7 @@
 # Usage:   bin/k3s-restore-rehearsal [--node HOST] [--snapshot FILE|latest]
 #                                    [--wrong-token] [--keep]
 #   --node        which server's copies to take the snapshot from (default
-#                 nomad1.node.home, so the rehearsal never reads the node you
+#                 nomad1.m.falconindy.com, so the rehearsal never reads the node you
 #                 normally use)
 #   --snapshot    a file name under that node's directory on the share, or `latest`
 #                 (default) for the newest scheduled etcd-snapshot-*
@@ -29,14 +29,14 @@
 #
 # Needs: docker, ssh to the nodes, jq, and for a real run `vault` logged in with
 # access to kv/k3s/token (read in this process only, written to a mode-600 file that
-# is shredded on exit). Env: KUBECTL (default "ssh nomad0.node.home kubectl"),
+# is shredded on exit). Env: KUBECTL (default "ssh nomad0.m.falconindy.com kubectl"),
 # K3S_IMAGE (default rancher/k3s:v1.36.7-k3s1, which must match the cluster's version).
 # Exit status: 0 only if every check passed.
 set -uo pipefail
 
-read -ra kc <<<"${KUBECTL:-ssh nomad0.node.home kubectl}"
+read -ra kc <<<"${KUBECTL:-ssh nomad0.m.falconindy.com kubectl}"
 image=${K3S_IMAGE:-rancher/k3s:v1.36.7-k3s1}
-node=nomad1.node.home
+node=nomad1.m.falconindy.com
 want=latest
 wrong=0
 keep=0

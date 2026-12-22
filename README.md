@@ -54,7 +54,7 @@ wan:::Rose
 | **Nomad**     | workload orchestration           |
 | **Vault**     | private PKI · SSH CA · OIDC · KV |
 
-**Topology.** Three servers (`nomad0-2.node.home`) in `dc1` each run Consul, Nomad,
+**Topology.** Three servers (`nomad0-2.m.falconindy.com`) in `dc1` each run Consul, Nomad,
 and Vault as both server and client. A `bastion` node in `dc2` and a Synology NAS join
 as clients.
 

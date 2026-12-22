@@ -25,7 +25,7 @@
 #     talks to the kubelet over a unix socket and needs no network.
 #
 # Check each node advertises the resource (an unset NODE is a node with no GPU):
-#   kubectl describe node nomad0.node.home | grep gpu.intel.com
+#   kubectl describe node nomad0.m.falconindy.com | grep gpu.intel.com
 apiVersion: v1
 kind: Namespace
 metadata:

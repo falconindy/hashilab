@@ -4,7 +4,7 @@
 # runs as 10002, so the cutover is (after the Nomad job is stopped, because two writers on one
 # directory is the data-loss case this repository avoids):
 #
-#   ssh root@nomad0.node.home 'chown -R 10002:10002 /clusterdata/docker-registry && chmod 750 /clusterdata/docker-registry'
+#   ssh root@nomad0.m.falconindy.com 'chown -R 10002:10002 /clusterdata/docker-registry && chmod 750 /clusterdata/docker-registry'
 #
 # Retain: deleting the claim must never delete the directory.
 apiVersion: v1

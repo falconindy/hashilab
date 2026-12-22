@@ -2,4 +2,4 @@
 
 d=${1##*/}
 
-pv <"$1" | ssh nasty.node.home "cat >'$d'; sudo /usr/syno/bin/synopkg install '$d'"
+pv <"$1" | ssh nasty.m.falconindy.com "cat >'$d'; sudo /usr/syno/bin/synopkg install '$d'"

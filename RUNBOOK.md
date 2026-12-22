@@ -442,15 +442,15 @@ vault kv put kv/k3s/token token="$(openssl rand -hex 32)"
 
 # 2. Converge the host(s). Firewall first, so the new ports are open before k3s
 #    tries to use them.
-ansible-playbook site.yml -i inventory/hosts.yml --tags firewall,k3s -l nomad0.node.home
+ansible-playbook site.yml -i inventory/hosts.yml --tags firewall,k3s -l nomad0.m.falconindy.com
 
 # 3. Start the FIRST server (k3s_init_host: first host under k3s_servers).
-ssh nomad0.node.home systemctl start k3s
+ssh nomad0.m.falconindy.com systemctl start k3s
 
 # 4. GATE: the node is NotReady until Cilium is up (it installs itself from the
 #    HelmChart manifest the role dropped in /var/lib/rancher/k3s/server/manifests).
-ssh nomad0.node.home kubectl get nodes
-ssh nomad0.node.home kubectl -n kube-system get pods
+ssh nomad0.m.falconindy.com kubectl get nodes
+ssh nomad0.m.falconindy.com kubectl -n kube-system get pods
 
 # 5. Growing to three servers: uncomment nomad1/nomad2 under k3s_servers in
 #    inventory/hosts.yml, converge them, and start k3s on each ONE AT A TIME,

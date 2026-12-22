@@ -17,11 +17,11 @@
 #   bin/nas-snapshot prune [keep]       delete all but the newest N (default 10)
 #   bin/nas-snapshot delete <name>      delete one snapshot by name
 #
-# Env: NAS_HOST (nasty.node.home), NAS_USER (nasty), NAS_SUBVOLUME
+# Env: NAS_HOST (nasty.m.falconindy.com), NAS_USER (nasty), NAS_SUBVOLUME
 #      (/volume1/clusterdata), NAS_SNAPSHOT_DIR (/volume1/.clusterdata-snapshots)
 set -euo pipefail
 
-host=${NAS_HOST:-nasty.node.home}
+host=${NAS_HOST:-nasty.m.falconindy.com}
 user=${NAS_USER:-nasty}
 subvol=${NAS_SUBVOLUME:-/volume1/clusterdata}
 dir=${NAS_SNAPSHOT_DIR:-/volume1/.clusterdata-snapshots}

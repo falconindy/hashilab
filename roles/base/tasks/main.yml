@@ -35,7 +35,7 @@
 - name: Add clusterdata mount point to fstab
   ansible.posix.mount:
     path: /clusterdata
-    src: nasty.node.home:/volume1/clusterdata
+    src: nasty.m.falconindy.com:/volume1/clusterdata
     fstype: nfs4
     opts: nolock,x-systemd.automount,x-systemd.device-timeout=60
     dump: 0

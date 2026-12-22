@@ -33,12 +33,12 @@
 # Needs: `flux` on the PATH, pointed at the k3s cluster (as in RUNBOOK.md). Unlike `kubectl`, which
 #        goes through ssh by default, `flux` needs its own kubeconfig; the tool checks it can read
 #        the unit BEFORE it changes anything, and stops with the fix if it cannot.
-# Env: KUBECTL (default "ssh nomad0.node.home k3s kubectl"), HANDOFF_TIMEOUT
+# Env: KUBECTL (default "ssh nomad0.m.falconindy.com k3s kubectl"), HANDOFF_TIMEOUT
 #      (seconds to wait for each stop or start, default 180)
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-read -ra kc <<<"${KUBECTL:-ssh nomad0.node.home k3s kubectl}"
+read -ra kc <<<"${KUBECTL:-ssh nomad0.m.falconindy.com k3s kubectl}"
 timeout=${HANDOFF_TIMEOUT:-180}
 flux_ns=flux-system
 flux_source=homelab

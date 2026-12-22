@@ -3,7 +3,7 @@
 # for the CloudNativePG clusters, so its durability is the NAS's and its snapshots cover it. The
 # directory must exist on a node before the claim binds, owned by the UID RustFS runs as (10001):
 #
-#   ssh root@nomad0.node.home 'mkdir /clusterdata/rustfs && chown 10001:10001 /clusterdata/rustfs && chmod 750 /clusterdata/rustfs'
+#   ssh root@nomad0.m.falconindy.com 'mkdir /clusterdata/rustfs && chown 10001:10001 /clusterdata/rustfs && chmod 750 /clusterdata/rustfs'
 #
 # Retain: deleting the claim must never delete the directory.
 apiVersion: v1

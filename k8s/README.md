@@ -66,12 +66,12 @@ kubectl apply --dry-run=server -f k8s/<app>.yaml
 
 There is no VIP in front of the three API servers: the default context (`k3s-nomad0`) uses nomad0,
 and `--context k3s-nomad1` or `k3s-nomad2` reach the others. **Break-glass:** if
-pocket-id is down, `ssh nomad0.node.home k3s kubectl ...` uses the node's own admin
+pocket-id is down, `ssh nomad0.m.falconindy.com k3s kubectl ...` uses the node's own admin
 credentials and needs neither pocket-id nor OIDC. Before OIDC is switched on (or if
 you have not set up the plugin), apply through a server:
 
 ```bash
-ssh nomad0.node.home k3s kubectl apply -f - < k8s/<app>.yaml
+ssh nomad0.m.falconindy.com k3s kubectl apply -f - < k8s/<app>.yaml
 ```
 
 ## Mirror the Nomad job

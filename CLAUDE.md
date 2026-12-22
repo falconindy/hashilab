@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This repo manages a homelab built on the HashiCorp stack: **Consul** (DNS + KV) and **Vault** (PKI + secrets), with the workloads on k3s (`k8s/`, Flux). Ansible configures the underlying OS and deploys the daemons. Nomad is retired.
 
-Cluster topology: three servers (`nomad0-2.node.home`) running in `dc1` act as Consul/Vault servers and k3s servers, plus a bastion node in `dc2`.
+Cluster topology: three servers (`nomad0-2.m.falconindy.com`) running in `dc1` act as Consul/Vault servers and k3s servers, plus a bastion node in `dc2`.
 
 ## Formatting and pre-commit
 
@@ -40,12 +40,12 @@ Then run as usual:
 ```bash
 ansible-playbook site.yml -i inventory/hosts.yml                    # full run
 ansible-playbook site.yml -i inventory/hosts.yml --tags consul      # single role
-ansible-playbook site.yml -i inventory/hosts.yml -l nomad0.node.home  # single host
+ansible-playbook site.yml -i inventory/hosts.yml -l nomad0.m.falconindy.com  # single host
 ```
 
 Available tags match role names: `trust`, `base`, `firewall`, `systemd`, `consul`, `vault`, `vault_agent`, `k3s`, `node_exporter`, `vault_acme`, `synology`. The `trust` role (home Root CA + Vault SSH client CA) is OS-agnostic and runs on every host; `base` (apt packages, editor, clusterdata NFS mount, and on nomad0-2 the `vg_local` volume group on `sda4` that TopoLVM serves local volumes from, which it refuses to build on any device that is not a free LVM physical volume, and a timer that publishes each SSD's SMART data to node-exporter as `smartmon_*`, with the `Smart*` alerts in `k8s/platform/observability/prometheus.yaml`) is gated to Debian hosts so non-Debian nodes can take `trust` without it.
 
-The Synology NAS (`nasty.node.home`) is not Debian, so `site.yml` splits into two plays: `Deploy All` (`hosts: all:!synology`) for the Debian fleet, and `Deploy Synology` (`hosts: synology`) running the thin `synology` role — which manages the NAS's Consul client `consul.hcl` plus its `home-ca.pem` trust anchor (via `synopkg restart` on change). nasty is a bare `auto_encrypt` client: it serves no HTTP/gRPC and the servers issue and rotate its RPC cert, so the only TLS material delivered to it is the static home Root CA — there's no per-node cert to provision. The Consul package itself stays managed out of band. Connection identity for the NAS lives in `inventory/group_vars/synology.yml` (SSH as `nasty` + sudo, since DSM forbids root SSH).
+The Synology NAS (`nasty.m.falconindy.com`) is not Debian, so `site.yml` splits into two plays: `Deploy All` (`hosts: all:!synology`) for the Debian fleet, and `Deploy Synology` (`hosts: synology`) running the thin `synology` role — which manages the NAS's Consul client `consul.hcl` plus its `home-ca.pem` trust anchor (via `synopkg restart` on change). nasty is a bare `auto_encrypt` client: it serves no HTTP/gRPC and the servers issue and rotate its RPC cert, so the only TLS material delivered to it is the static home Root CA — there's no per-node cert to provision. The Consul package itself stays managed out of band. Connection identity for the NAS lives in `inventory/group_vars/synology.yml` (SSH as `nasty` + sudo, since DSM forbids root SSH).
 
 ## Architecture
 
