@@ -2,7 +2,7 @@
 # The tofu state backend: a Postgres on the bastion, reachable only through an
 # SSH tunnel to its unix socket (bin/tofu-state). No LAN port, no TLS cert, no
 # password: peer auth maps the SSH login (root) to the `tofu` role, so the state
-# store has no dependency on Vault, Consul or k3s beyond the SSH cert you already
+# store has no dependency on Vault or k3s beyond the SSH cert you already
 # need to reach the host. Installed by Ansible, not tofu, because it has to exist
 # before tofu can run.
 

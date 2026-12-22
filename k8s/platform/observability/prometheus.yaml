@@ -144,8 +144,7 @@ data:
             target_label: node
 
       # node_exporter on the k3s nodes (k8s/platform/observability/node-exporter.yaml): a host-network
-      # DaemonSet, so the pod address is the node's. `instance` is the node name, as it was when
-      # these were found through Consul.
+      # DaemonSet, so the pod address is the node's. `instance` is the node name.
       - job_name: node-exporter
         kubernetes_sd_configs:
           - role: pod
@@ -217,8 +216,7 @@ data:
 
       # ── k3s ────────────────────────────────────────────────────────
       # Discovered through the Kubernetes API with this pod's ServiceAccount (`prometheus`,
-      # k8s/platform/observability/access.yaml), not Consul: the k3s components are not in the
-      # catalog. Node-level targets are reached by node address; pod targets by pod IP.
+      # k8s/platform/observability/access.yaml). Node-level targets are reached by node address; pod targets by pod IP.
       - job_name: apiserver
         scheme: https
         metrics_path: /metrics
@@ -649,7 +647,7 @@ data:
 
           # --- Root filesystem space ---
           # nomad0-2 run on a ~99G root (the rest of the disk is the `vg_local` volume group that
-          # TopoLVM serves local volumes from) that holds Consul/Nomad/Vault raft data, docker
+          # TopoLVM serves local volumes from) that holds Vault raft data and the k3s etcd, docker
           # images and Nomad allocation dirs, so a full root on a quorum
           # node is an outage, not a nuisance. node_exporter reports the
           # host's real "/" (not the container's) via --path.rootfs. The

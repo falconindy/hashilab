@@ -127,8 +127,8 @@ function initTabs() {
   }
 }
 
-// Prometheus's /api/v1/alerts has no blocking-query support (unlike Consul),
-// so this polls on a timer instead of long-polling. Deliberately independent
+// Prometheus's /api/v1/alerts has no blocking-query support, so this polls on
+// a timer instead of long-polling. Deliberately independent
 // of the tiles: the banner should render as soon as it has data, and a
 // Prometheus outage should never block the service tiles.
 async function watchAlerts() {
@@ -733,7 +733,7 @@ function versionCardHtml(product, rows, latest) {
   `;
 }
 
-// Tiles and their health refresh on a timer (the Consul long-poll is gone with Consul). The tile list
+// Tiles and their health refresh on a timer . The tile list
 // and the health are fetched separately: the list needs the cluster, the health needs Prometheus, and
 // either one failing must not take the other's tiles down.
 async function refreshTiles() {

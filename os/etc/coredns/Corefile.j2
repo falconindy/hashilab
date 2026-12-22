@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 #
-# The LAN resolver on this node (roles/coredns). Three zones, no Consul:
+# The LAN resolver on this node (roles/coredns). Three zones:
 #   i.falconindy.com  answered here, statically (every one-label name, and the apex), except the
 #                     names below that must work with k3s down: they go straight to their hosts
 #   vault.i...        the three Vault servers (a more specific zone than i.falconindy.com, so it

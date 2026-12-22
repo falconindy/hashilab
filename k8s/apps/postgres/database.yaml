@@ -8,7 +8,7 @@
 # minSyncReplicas, which CloudNativePG removes in 1.33): with all three up a committed write is on
 # two nodes before it is acknowledged, and one node down (a drain, a reboot) leaves writes going
 # to the other standby. `dataDurability: required` blocks commits when no standby is healthy, so
-# two nodes down stops writes, which is also when etcd and Consul lose quorum; it is what
+# two nodes down stops writes, which is also when etcd loses quorum; it is what
 # immich-db runs, and it is the one with no data loss to explain. Change it to `preferred` if a
 # stalled recorder is worse than a lost second.
 # Maintenance, one node at a time: if it holds the primary, switch over first (the primary's

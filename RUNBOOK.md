@@ -47,87 +47,13 @@ Useful around the edges:
 Day-to-day admin access does not use root — see [OIDC login](#) via Pocket-ID
 (`bin/vault-build-oidc`) and the `admin` policy (`admin.hcl`).
 
-## Rotate a gossip encryption key (Consul or Nomad)
-
-Serf gossip is encrypted with a single **symmetric key shared by every agent** in a
-pool — for Consul, every agent (servers, Debian clients, the NAS); for Nomad, only the
-servers gossip. Unlike the TLS certs it is not per-node and not reissued: it's rotated
-in place through the **keyring**, which holds several keys at once so the pool can
-decrypt both old and new traffic during the change. The live key lives in each agent's
-persisted keyring (`data_dir/serf/`) and propagates over gossip.
-
-The `encrypt = "..."` line in config is the **current primary, read from Vault KV**
-(`kv/consul/gossip`, `kv/nomad/gossip`) by Ansible at deploy time. But **running agents
-ignore it** — the persisted keyring is authoritative once initialized; `encrypt` only
-seeds a from-scratch agent. Two consequences:
-
-- **Rotating the running fleet is the keyring ceremony below, not an Ansible run.**
-- You `vault kv put` the new key as _part of_ that ceremony, so the next from-scratch
-  node bootstraps on the current key. Keep Vault equal to the live primary.
-
-You rarely need this — a suspected key exposure, or periodic hygiene. `bin/supercow`
-drops you in a subshell holding both the Consul and Nomad management tokens the keyring
-ops require.
-
-### Consul
-
-```bash
-export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
-export CONSUL_CACERT=/etc/ssl/certs/home.pem
-
-old=$(vault kv get -field=key kv/consul/gossip)   # capture before overwriting
-new=$(consul keygen)
-vault kv put kv/consul/gossip key="$new"          # so future from-scratch nodes bootstrap on it
-
-consul keyring -install "$new"   # add to every agent's keyring (not yet primary)
-consul keyring -list             # GATE: every key at [N/N] per pool before continuing
-consul keyring -use "$new"       # make it primary (agents encrypt outbound with it)
-consul keyring -remove "$old"    # drop the old key everywhere
-consul keyring -list             # confirm one key, at [N/N]
-```
-
-### Nomad
-
-Only the servers gossip. Same shape, using the `NOMAD_TOKEN` supercow also set:
-
-```bash
-old=$(vault kv get -field=key kv/nomad/gossip)
-new=$(nomad operator gossip keyring generate)   # same key format as consul keygen
-vault kv put kv/nomad/gossip key="$new"
-
-nomad operator gossip keyring install "$new"
-nomad operator gossip keyring list              # GATE: all servers hold it
-nomad operator gossip keyring use "$new"
-nomad operator gossip keyring remove "$old"
-nomad operator gossip keyring list
-```
-
-Safety notes:
-
-- **Never `remove` until `list` shows the new key at full count in every pool.** The
-  keyring reaches agents over gossip, so an unreachable one silently misses the install
-  and drops out when the old key goes. Re-run `install` to re-add it first.
-- No per-node SSH is needed — keyring changes propagate through the mesh, the NAS
-  included. Consul runs a single `global` datacenter (one LAN pool, no separate WAN).
-- **The Vault write is not the rotation.** Writing `kv/*/gossip` and re-deploying config
-  does not re-key running agents (they ignore `encrypt`) — the keyring ceremony does.
-  Conversely, a _new_ node now joins with no manual step: Ansible renders the live key.
-- The next `ansible-playbook` run renders the new `encrypt` and, because the value
-  changed, flags a Consul/Nomad rolling restart. It's harmless (the keyring already
-  rotated) — run it at leisure or skip it.
-
-First-time setup (before the roles can render these): seed each secret with the current
-live primary and bound its history —
-`vault kv put kv/consul/gossip key=<current>` (likewise `kv/nomad/gossip`), then
-`vault kv metadata put -max-versions=3 kv/consul/gossip` (likewise Nomad).
-
 ## Rotate the pki_int_internal intermediate CA
 
 Rotates the intermediate CA certs themselves — the certs `pki` (the root)
 issues to `pki_int_internal`. This is a 5-year-TTL CA certs with
 no automatic renewal, so rotating it is a manual, live-cluster procedure.
-(Leaf certs issued _by_ the intermediate — the Consul/Nomad/Vault/omada-controller
-daemon certs — already auto-rotate on their own and aren't covered here.)
+(Leaf certs issued _by_ the intermediate already auto-rotate on their own and aren't
+covered here.)
 
 The root (`pki`)'s own cert is a separate, larger-blast-radius operation —
 it's the trust anchor baked into `/etc/ssl/certs/home.pem` on every node, so
@@ -190,7 +116,7 @@ vault delete "$mount/issuer/<old-issuer-id>"
 ```
 
 Deleting a still-referenced issuer breaks every leaf cert it signed — the same
-"clean rollback into an outage" trap as the Connect CA cleanup below.
+"clean rollback into an outage" trap as any issuer cleanup.
 
 ## Rotate the pki root CA (cross-signing)
 
@@ -205,23 +131,6 @@ themselves) are untouched throughout — you control the fleet-wide trust
 rollout and the cutover as two separate, reversible steps instead of one
 flag day. Rare — a root nearing its 10-year TTL, or a suspected root-key
 compromise.
-
-`pki_int_connect` (Consul's mesh CA intermediate) isn't rotated by this
-procedure the way `pki_int_internal` is — but it's not immune to
-it either. Consul's Vault CA provider config (see [Migrate Consul Connect to
-the Vault CA provider](#migrate-consul-connect-to-the-vault-ca-provider)
-below) has no pinned `issuer_ref`: `RootPKIPath: "pki/"` means Consul always
-signs its intermediate against whatever `pki`'s **current default issuer**
-is at request time. So flipping that default — the root mount's own
-`config/issuers` write, down in cleanup below — silently changes what
-Consul gets _the next time it rotates its own intermediate_, on Consul's
-own schedule, using Consul's own internal cross-sign (old intermediate →
-new intermediate) for sidecar continuity — a separate mechanism from the
-Vault-level cross-sign this procedure does for `pki_int_internal`.
-Mesh trust itself is unaffected by the fleet trust-store staging below —
-sidecars trust whatever Consul's own Connect CA roots API serves them, not
-`/etc/ssl/certs/home.pem` — but don't leave the pickup to chance: the
-cleanup step forces and confirms it explicitly.
 
 ```bash
 export VAULT_ADDR=https://vault.i.falconindy.com:8200
@@ -305,30 +214,7 @@ own):
 vault write pki/config/issuers default=root-2031   # root mount's own default
 ```
 
-This is also the point where `pki_int_connect` picks up the new root — see
-the caveat above. Don't leave that to Consul's own timing; force it and
-check before going further:
-
-```bash
-supercow   # CONSUL_HTTP_TOKEN = mgmt
-export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
-export CONSUL_CACERT=/etc/ssl/certs/home.pem
-
-# Re-apply the SAME provider config Consul already has — forces it to
-# regenerate its intermediate now, against pki's new default, instead of
-# whenever it next decides to on its own.
-consul connect ca get-config > /tmp/ca-config.current.json
-consul connect ca set-config -config-file=/tmp/ca-config.current.json
-
-# GATE: the new pki_int_connect intermediate (signed under root-2031) is
-# Active; Consul's own cross-signed prior intermediate is still listed so
-# in-flight sidecars aren't broken mid-rollout.
-curl -s --cacert "$CONSUL_CACERT" -H "X-Consul-Token: $CONSUL_HTTP_TOKEN" \
-  "$CONSUL_HTTP_ADDR/v1/connect/ca/roots" | jq '{ActiveRootID, Roots: [.Roots[] | {Name, Active}]}'
-```
-
-Only once that settles — the mesh no longer needs `root-2026` — is it safe
-to remove it:
+Only once nothing still chains to `root-2026` is it safe to remove it:
 
 ```bash
 vault delete "$mount/issuer/$old_issuer"   # the pre-rotation pki_int_internal cert
@@ -337,97 +223,6 @@ vault delete pki/issuer/root-2026          # the old root itself
 
 Same "clean rollback into an outage" trap as the intermediate cleanup above:
 don't delete an issuer anything might still be presenting.
-
-## Migrate Consul Connect to the Vault CA provider
-
-Switches Connect's mesh CA from the built-in provider (root key in Consul's Raft)
-to Vault (`pki` root + the `pki_int_connect` intermediate Consul manages). The
-Vault side is tofu (`module.vault_pki_int_connect`); this is the live-cluster
-cutover, which is **not** a tofu resource — editing `server.hcl` alone does
-nothing on a running cluster (Consul reads `ca_config` from the agent file only
-at first bootstrap; after that the CA config lives in Consul state and changes
-only via `consul connect ca set-config`).
-
-Prereqs: `tofu apply` has created the mount/policy/role and stashed `role_id`;
-the consul role has been deployed so `server.hcl` carries the matching block (so
-a rebuilt server comes up on Vault too). Do the cutover in a maintenance window.
-
-```bash
-supercow                                  # CONSUL_HTTP_TOKEN = mgmt, VAULT_TOKEN set
-export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
-export CONSUL_CACERT=/etc/ssl/certs/home.pem
-
-# The CA CLI is only get-config/set-config — the roots live on the HTTP API.
-# Helper to list them (which root is Active + what's still in the trust bundle):
-ca_roots() { curl -s --cacert "$CONSUL_CACERT" -H "X-Consul-Token: $CONSUL_HTTP_TOKEN" \
-  "$CONSUL_HTTP_ADDR/v1/connect/ca/roots" | jq '{ActiveRootID, Roots: [.Roots[] | {Name, Active}]}'; }
-
-# Pre-flight — capture the rollback target and a safety net.
-consul connect ca get-config > /tmp/ca-config.before.json   # the built-in config, verbatim
-consul snapshot save connect-ca-preflight.snap
-ca_roots                                                     # note the current Active root
-
-# Build the Vault provider config. role_id is the one tofu stashed.
-role_id=$(vault kv get -field=role_id kv/consul/connect-ca)
-cat > /tmp/ca-config.vault.json <<EOF
-{
-  "Provider": "vault",
-  "Config": {
-    "Address": "https://vault.service.home:8200",
-    "RootPKIPath": "pki/",
-    "IntermediatePKIPath": "pki_int_connect/",
-    "AuthMethod": {
-      "Type": "approle",
-      "MountPath": "approle",
-      "Params": { "role_id": "$role_id" }
-    }
-  }
-}
-EOF
-
-consul connect ca set-config -config-file=/tmp/ca-config.vault.json
-
-# GATE: the Vault-issued root is now Active, and the old built-in root is still
-# in the trust bundle (cross-signed) so existing leaf certs stay valid.
-ca_roots                              # Vault root Active=true; built-in root still listed (Active=false)
-consul connect ca get-config          # Provider = vault
-```
-
-Then watch Envoy/xDS settle across the fleet (this is the same failure surface as
-the WI-token TTL incident — leaf issuance breaking shows up as xDS "ACL not
-found" churn). Consul cross-signs the new intermediate from the old CA, so a
-healthy cutover is zero-downtime.
-
-### Rollback
-
-The Vault-side `tofu apply` is inert until the cutover points Consul at it, so
-before the `set-config` there's nothing to undo. After it, replay the captured
-built-in config:
-
-```bash
-supercow
-consul connect ca set-config -config-file=/tmp/ca-config.before.json
-ca_roots                              # built-in root Active again; Vault root still listed (Active=false)
-```
-
-This cross-signs the returning built-in root **from the currently-active Vault
-CA**, so it's zero-downtime _as long as Vault is reachable_. If you're rolling
-back because Vault is down, cross-signing isn't possible — force it, accepting a
-brief mesh-wide disruption until every proxy has the new root:
-
-```bash
-consul connect ca set-config -config-file=/tmp/ca-config.before.json -force-without-cross-signing
-```
-
-`consul snapshot restore connect-ca-preflight.snap` is the last resort — it
-rewinds **all** Consul state, not just the CA, so reserve it for a wedged control
-plane.
-
-**Vault cleanup ordering:** after a rollback, leave `pki_int_connect` and the
-`consul-connect-ca` role/policy in place until `ca_roots` no longer lists the
-Vault root (it drops out once its leaf certs have rotated away). Only then `tofu
-destroy` the module — deleting the mount while its certs are still in the trust
-bundle turns a clean rollback into an outage.
 
 ## Bootstrap or grow the k3s cluster
 
@@ -638,19 +433,12 @@ the service (`bin/k8s-handoff` or `nomad job stop`), then on the NAS copy its
 directory out of the snapshot over the live one (snapshots are read-only and at
 `/volume1/.clusterdata-snapshots/<name>/<service>/`), and start it again.
 
-## Consul snapshots
-
-Retired with Consul: the nightly `consul-snapshot` CronJob is gone. The last snapshots are in
-`/clusterdata/consul-snapshots/` (mode 600, newest last); check one with
-`consul snapshot inspect <file>`. Restoring one needs a Consul server and a management token, and
-rewinds the catalog, KV and ACLs to that moment.
-
 ## The `*.i.falconindy.com` front door
 
 App names move to `<service>.i.falconindy.com` (K3S_MIGRATION.md, section 11.3). The k3s
-Traefik is the front door for all of them; infrastructure keeps `.home` and `.consul`.
-The old `<service>.service.home` app names no longer resolve; infrastructure names (`vault`, the
-nodes, the registry) stay on `.home` and `.consul`.
+Traefik is the front door for all of them; infrastructure is named under
+`m.falconindy.com` (the machines) and `vault.i.falconindy.com`. The old `<service>.service.home`
+and `.consul` names no longer resolve.
 
 **How a request flows.** A static wildcard (the `i.falconindy.com` zone block in the nodes' resolver,
 `os/etc/coredns/Corefile.j2` from `roles/coredns`, and the same in
@@ -699,9 +487,8 @@ there; the Secret follows within the hour. There is deliberately no ACME contact
 **Where the names do and do not resolve**
 
 - **Resolve:** LAN clients (DHCP hands out the nodes' CoreDNS, `10.0.100.100` to `.102`), k3s
-  pods, the three dc1 nodes' own processes (`/etc/systemd/resolved.conf.d/zz-lan-resolver.conf`,
-  from `roles/coredns`, sends `home`, `consul` and `i.falconindy.com` to the node's own CoreDNS;
-  everything else still goes upstream directly), and the bastion (through its DHCP resolvers).
+  pods, and every host's own processes (a static `/etc/resolv.conf` listing the nodes' CoreDNS;
+  the bastion lists the three nodes and `1.1.1.1`).
 - **Devices that bypass the LAN resolver** (Android Private DNS pinned to a provider, browser
   secure DNS) cannot resolve the names, and a real domain leaks such lookups to a public
   resolver. Away from home, add a Tailscale split-DNS entry for `i.falconindy.com` pointing at

@@ -67,7 +67,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       hostNetwork: true
-      # The node's own resolver, which routes `.home` to Consul and everything else upstream.
+      # The node's own resolver, which answers the LAN names itself and sends everything else upstream.
       # (ClusterFirst would fall back to this anyway for a host-network pod; naming it says what is
       # intended.)
       dnsPolicy: Default

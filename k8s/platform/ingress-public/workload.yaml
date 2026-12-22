@@ -6,7 +6,7 @@
 # below lists the public hosts.
 #
 # What makes it different from the internal Traefik, on purpose:
-#   - No Kubernetes provider and no Consul provider: routes are the ConfigMap `routes` below (a
+#   - No Kubernetes provider: routes are the ConfigMap `routes` below (a
 #     reviewed file in git), so the pod needs no API credentials, no ServiceAccount token and no
 #     ClusterRole. It is built from plain manifests, not the Helm chart, so nothing the chart adds
 #     for its providers (a ClusterRole, an IngressClass) exists either.

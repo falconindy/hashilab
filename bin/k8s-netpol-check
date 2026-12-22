@@ -381,7 +381,6 @@ if [ "$do_edge" -eq 1 ]; then
   expect blocked "the Kubernetes API (service address)" "$edge" edge https://10.43.0.1/
   expect blocked "the Kubernetes API on a node (:6443)" "$edge" edge "https://${nodes[0]}:6443/"
   expect blocked "Vault (:8200)" "$edge" edge "https://${nodes[0]}:8200/"
-  expect blocked "Consul (:8501)" "$edge" edge "https://${nodes[0]}:8501/"
   expect blocked "ssh on a node (:22)" "$edge" edge "http://${nodes[0]}:22/"
   expect blocked "the internal ingress address (10.0.100.200:443)" "$edge" edge https://10.0.100.200/
   expect blocked "the LAN (the router)" "$edge" edge http://10.0.1.1/

@@ -1,12 +1,11 @@
 # homelab
 
-A self-hosted homelab built on the **HashiCorp stack** — [Consul](https://www.consul.io/),
-[Nomad](https://www.nomadproject.io/), and [Vault](https://www.vaultproject.io/) — where
+A self-hosted homelab built around [Vault](https://www.vaultproject.io/) and k3s — where
 everything is declarative, every wire is encrypted, and nothing is clicked into place by hand.
 
-Three mini-PCs and a NAS run a fleet of containerized services behind a zero-trust service
-mesh. The OS is configured by Ansible, the control plane is provisioned by OpenTofu, the
-workloads are scheduled by Nomad, and dependency bumps arrive as Renovate PRs. Certificates
+Three mini-PCs and a NAS run a fleet of containerized services behind default-deny network
+policy. The OS is configured by Ansible, the control plane is provisioned by OpenTofu, the
+workloads are scheduled by k3s, and dependency bumps arrive as Renovate PRs. Certificates
 rotate themselves. SSH has no static keys. Secrets never touch the repo.
 
 ---
@@ -23,10 +22,10 @@ subgraph dc1["dc1"]
     nomad0["nomad0<br>server + client"]
     nomad1["nomad1<br>server + client"]
     nomad2["nomad2<br>server + client"]
-    nas["nas<br>client-only"]
+    nas["nas"]
 end
 subgraph dc2["dc2"]
-    bastion["bastion<br>client-only"]
+    bastion["bastion"]
 end
 
 lan(["LAN"])
@@ -50,13 +49,11 @@ wan:::Rose
 
 | Control plane | Role                             |
 | ------------- | -------------------------------- |
-| **Consul**    | service discovery · DNS · ACLs   |
-| **Nomad**     | workload orchestration           |
+| **k3s**       | workload orchestration           |
 | **Vault**     | private PKI · SSH CA · OIDC · KV |
 
-**Topology.** Three servers (`nomad0-2.m.falconindy.com`) in `dc1` each run Consul, Nomad,
-and Vault as both server and client. A `bastion` node in `dc2` and a Synology NAS join
-as clients.
+**Topology.** Three servers (`nomad0-2.m.falconindy.com`) in `dc1` each run k3s
+and Vault as servers. A `bastion` node in `dc2` and a Synology NAS are separate hosts.
 
 **Two front doors, same services.** An internal **Traefik** on k3s routes
 `<name>.i.falconindy.com` for anything on the LAN, with a cert-manager Let's Encrypt wildcard.
@@ -65,11 +62,6 @@ A separate **public edge** handles traffic from the outside world: a Traefik on 
 which the router port-forwards to. It serves the three public names
 (`<name>.falconindy.com`) with a cert-manager Let's Encrypt wildcard, behind a geo filter,
 and routes straight to each app's pod Service.
-
-**The mesh.** Every service talks to every other service through
-[Consul Connect](https://developer.hashicorp.com/consul/docs/connect) — Envoy sidecar
-proxies doing mutual TLS. Intentions are default-deny, so nothing reaches anything it
-wasn't explicitly allowed to.
 
 **PKI, all the way down.** Vault runs a self-signed root CA plus two intermediates.
 Both Traefiks serve cert-manager Let's Encrypt wildcards (`*.i.falconindy.com` inside,
@@ -84,8 +76,7 @@ certificate off Vault's SSH CA, and connect. Ansible drives the whole fleet the 
 
 ## What runs here
 
-All of these are Nomad jobs under [`jobs/`](jobs/), scheduled across the cluster and
-discovered through Consul. A few highlights:
+These run on k3s, from the manifests under [`k8s/`](k8s/) that Flux applies. A few highlights:
 
 | Domain                  | Services                                                                         |
 | ----------------------- | -------------------------------------------------------------------------------- |
@@ -97,13 +88,13 @@ discovered through Consul. A few highlights:
 | **Networking**          | Omada controller, Tailscale,                                                     |
 | **Utilities**           | The Lounge (IRC), Stirling PDF                                                   |
 
-**Discovery is automatic.** Tag a service `traefik.enable=true` and it's routed at
-`<name>.service.home` with a fresh TLS cert. Prometheus scrapes every target straight
-from the Consul catalog — there are no static target lists anywhere.
+**Routing is declarative.** An `IngressRoute` next to each app answers
+`<name>.i.falconindy.com` with the shared wildcard certificate. Prometheus finds its
+targets through the Kubernetes API.
 
 **A dashboard that follows along.** [`www/homelabdash/`](www/homelabdash/) is a static
-SPA that long-polls the Consul HTTP API (blocking queries on `x-consul-index`) to show
-the live service catalog and health, updating the instant anything changes.
+SPA that lists the cluster's annotated `IngressRoute`s as tiles and polls Prometheus for
+their health, certificate expiry and server uptime.
 
 ---
 
@@ -113,7 +104,7 @@ The repo is the source of truth. Three tools keep the cluster matching it.
 
 ### Ansible — the machines
 
-Configures the OS and installs/configures the Consul, Nomad, and Vault daemons,
+Configures the OS and installs/configures the Vault daemon and k3s,
 plus supporting bits (systemd units, the NFS `clusterdata` mount).
 Roles map one-to-one to `--tags`.
 
@@ -123,19 +114,18 @@ bin/vault-ssh-agent                               # load a signed SSH cert
 ansible-playbook site.yml -i inventory/hosts.yml  # converge the fleet
 ```
 
-The Synology NAS isn't Debian, so it gets its own thin play that manages only its
-Consul client config — everything else on the NAS stays out of band.
+The Synology NAS isn't Debian, so it gets its own thin play that installs only the
+`clusterdata` snapshot script — everything else on the NAS stays out of band.
 
 ### OpenTofu — the control plane
 
-Everything _inside_ Vault/Nomad/Consul that would otherwise be a pile of `vault write`
+Everything _inside_ Vault that would otherwise be a pile of `vault write`
 commands is declared in [`tofu/`](tofu/), one module per engine: the three PKI CAs, the
-SSH CA, OIDC login, the Vault→Nomad and Vault→Consul dynamic-secrets engines, and the
-full Consul ACL layer (daemon tokens, the Nomad workload-identity flow, policies).
+SSH CA, OIDC login, the Kubernetes workload-identity roles and the policies.
 
 CA-generating steps sit behind a `bootstrap` flag so a routine `plan` can never
 regenerate a live CA — a running cluster is _adopted_ with `tofu import`, not rebuilt.
-State lives in Consul, never in the repo. See
+State lives in a Postgres on the bastion (reached by `bin/tofu-state`), never in the repo. See
 [`tofu/README.md`](tofu/README.md) for per-module setup.
 
 ### Renovate — the dependencies
@@ -162,13 +152,12 @@ CLAUDE.md     detailed architecture notes
 
 ### Operator tooling (`bin/`)
 
-| Script                                     | Purpose                                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `vault-ssh-agent`                          | Mint a short-lived SSH cert off the Vault CA and connect (or feed ssh-agent for Ansible)   |
-| `supercow`                                 | Break-glass subshell holding fresh Consul **and** Nomad management tokens, revoked on exit |
-| `cfctl`                                    | Manage `#managed` Cloudflare CNAMEs from Vault-stored credentials                          |
-| `deploy-www` / `deploy-grafana-dashboards` | Rsync the SPA / dashboards to `clusterdata`                                                |
-| `registryctl`                              | Manage the private Docker registry                                                         |
+| Script                                     | Purpose                                                                                  |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `vault-ssh-agent`                          | Mint a short-lived SSH cert off the Vault CA and connect (or feed ssh-agent for Ansible) |
+| `cfctl`                                    | Manage `#managed` Cloudflare CNAMEs from Vault-stored credentials                        |
+| `deploy-www` / `deploy-grafana-dashboards` | Rsync the SPA / dashboards to `clusterdata`                                              |
+| `registryctl`                              | Manage the private Docker registry                                                       |
 
 ---
 

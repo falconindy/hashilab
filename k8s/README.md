@@ -206,15 +206,9 @@ spec:
 Pods reach `vault.i.falconindy.com` and the machines (`<host>.m.falconindy.com`) because
 `platform/coredns-custom/coredns-custom.yaml` answers them like the LAN resolvers do.
 
-## Consul
-
-Nothing on k3s uses Consul: no DNS, no KV keys, no catalog sync, no Prometheus discovery, no
-intentions. Address a service on k3s as `<service>.<namespace>.svc`. Consul itself is being removed
-from the hosts (K3S_MIGRATION.md, Phase 9b).
-
 ## Showing a k3s service on the dashboard
 
-The homelab dashboard builds its tiles from the cluster's **IngressRoutes**, not from Consul: an
+The homelab dashboard builds its tiles from the cluster's **IngressRoutes**: an
 IngressRoute annotated `lab.home/dashboard: "true"` is a tile. The page lists them every 30 s through a
 read-only proxy that the dashboard's own nginx serves under `/k8s/` (`apps/static-www`: a loopback-only
 `kubectl proxy` sidecar whose ServiceAccount may only _list_ IngressRoutes), because a browser cannot
@@ -234,46 +228,15 @@ metadata:
   name is that host's first label), else the first host.
 - **Health** comes from Prometheus, which the page already polls: a k3s tile by its Deployment's
   available against desired replicas (the Deployment is the route's Service name, or the `-workload`
-  annotation), a Nomad-hosted tile (a front-door route, which forwards to `nomad-traefik`) by the worst of
-  its Consul checks, as the consul-exporter reports them. A tile Prometheus has no answer for shows
+  annotation). A tile Prometheus has no answer for shows
   UNKNOWN, never healthy, and so does a Deployment scaled to zero.
 - **A hidden service** is simply a route without the annotation.
 - **The page needs the proxy.** `static-www` must be serving `/k8s/` (`GET /k8s/apis/traefik.io/v1alpha1/ingressroutes`
   returns the list) before a page that uses it is deployed.
 
-## Flipping a name
-
-`<name>.service.home` reaches the k3s Traefik through a `dns/flip/<name>` key in Consul's KV store
-(`consul kv put dns/flip/<name> "<why>"`, from inside `bin/supercow`; `consul kv delete` undoes it), which
-CoreDNS turns into a rewrite ahead of everything else. The `.i.falconindy.com` name needs no flip. Lessons
-from moving services, each found by running it:
-
-- **Flipping a name that other systems call** (found moving VictoriaLogs, 2026-12-11, where all
-  three bit at once and no log line was delivered for 14 minutes). A flip changes where the name
-  points; it does not check the callers:
-  - **The k3s Traefik's allow-list must admit them.** `internal-only` (platform/traefik-internal/config.yaml)
-    admits the LANs, the Nomad bridge and the pod network. Requests from Nomad containers reach it
-    with a pod-network source address, so a caller is refused (403) unless that network is listed.
-    The Traefik's own access log shows the source addresses it refused.
-  - **A host without CoreDNS cannot see a flip.** The flip is implemented in CoreDNS. The bastion
-    has none: its resolver stub answers `.service.home` from the local Consul agent alone, so a
-    flipped name does not resolve there once the Nomad job has gone from Consul. A job that must
-    reach a flipped name from the bastion needs the LAN CoreDNS servers (`10.0.100.100`, `.101`,
-    `.102`) as its DNS (the Nomad Vector job did, until it was dropped from the bastion), or an
-    `.i.falconindy.com` name, which every host's resolver answers without a flip.
-  - **Long-lived clients keep the old address.** A sender that never goes idle keeps its HTTP
-    connection to the old Nomad Traefik, which answers 404 once the route is gone, and never
-    re-resolves. Restart them after the flip (delete a pod; `nomad job restart`).
-  - **Nothing buffers an outage.** Vector did not retry-and-backfill: the minutes between stopping
-    the old service and the callers recovering are simply absent from VictoriaLogs. Expect a loss
-    the length of the gap and keep the gap short.
-- **Check the `.i` name too, not only `.service.home`.** A front-door pass-through for the service must
-  be deleted and the k3s route given the `.i` host in the same commit, or the name answers 404 once
-  the Nomad job is gone (Prometheus and VictoriaLogs both missed this).
-
 ## Network policy
 
-The Cilium equivalent of the Consul intentions. Every namespace is default-deny in both
+Every namespace is default-deny in both
 directions **unless** it is labelled `lab.home/network-policy: exempt`, and the app states
 what it needs in a `CiliumNetworkPolicy` next to its manifests. A namespace you forget to
 label is denied, not allowed, so a new app needs **no label at all**.

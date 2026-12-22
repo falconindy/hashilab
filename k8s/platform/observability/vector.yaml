@@ -13,7 +13,7 @@
 #
 # VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml) and is reached through
 # its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
-# Traefik hop, no TLS and no Consul DNS in the path.
+# Traefik hop, no TLS in the path.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

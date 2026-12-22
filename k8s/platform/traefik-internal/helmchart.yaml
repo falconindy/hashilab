@@ -54,8 +54,7 @@ spec:
         enabled: true
         allowCrossNamespace: false
         # The front door passes requests for services still on Nomad through to the Nomad
-        # Traefik, as an ExternalName backend (platform/front-door) so the hop follows it by
-        # name through Consul DNS.
+        # Traefik, as an ExternalName backend (platform/front-door).
         allowExternalNameServices: true
       kubernetesIngress:
         enabled: false

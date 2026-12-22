@@ -1,8 +1,7 @@
 # The Synology NAS's web interface (DSM) at nas.i.falconindy.com, straight from the k3s Traefik:
 # nothing runs in this namespace. The NAS is not a pod, so the Service has no selector and its one
-# endpoint is written by hand (an EndpointSlice), the NAS's own address, not a name that Consul
-# or DNS has to answer. DSM serves plain HTTP on 5000 here (the port the `synology` role's Consul
-# service named); Traefik is the only TLS this name has. The Traefik namespace is not under the
+# endpoint is written by hand (an EndpointSlice), the NAS's own address, not a name that
+# DNS has to answer. DSM serves plain HTTP on 5000 here; Traefik is the only TLS this name has. The Traefik namespace is not under the
 # network-policy baseline, so nothing else has to admit this hop.
 #
 # Health: a tile for a route with no Deployment has no answer, so the dashboard shows it UNKNOWN

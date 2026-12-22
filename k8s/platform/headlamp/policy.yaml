@@ -27,7 +27,7 @@ spec:
             - { port: "4466", protocol: TCP }
   egress:
     # The entity is the API servers' addresses, which are the nodes' own, on EVERY port
-    # unless limited: without the port this would also reach e.g. the Consul API.
+    # unless limited: without the port this would also reach every other port on the nodes.
     - toEntities: [kube-apiserver]
       toPorts:
         - ports:

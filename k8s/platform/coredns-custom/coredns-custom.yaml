@@ -4,7 +4,7 @@
 # key in this ConfigMap into its Corefile.
 #
 # Each is the same answer the LAN gets from the CoreDNS on nomad0-2 (roles/coredns), kept in step
-# by hand. The `home` and `consul` zones are no longer forwarded anywhere: Consul DNS is retired.
+# by hand.
 apiVersion: v1
 kind: ConfigMap
 metadata:

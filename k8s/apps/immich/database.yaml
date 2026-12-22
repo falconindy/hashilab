@@ -64,7 +64,7 @@ spec:
     # Quorum synchronous replication of one standby out of two: any one of them acknowledging is
     # enough, so a single node down does not stall writes, and `required` means a commit is never
     # acknowledged from the primary alone. Two nodes down stalls writes, which is also the case where
-    # etcd and Consul lose quorum. (The `synchronous` stanza, not the legacy minSyncReplicas, which
+    # etcd loses quorum. (The `synchronous` stanza, not the legacy minSyncReplicas, which
     # CloudNativePG removes in 1.33.)
     synchronous:
       method: any

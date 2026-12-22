@@ -4,8 +4,8 @@
 # The controller and the node plugin do their whole job through the Kubernetes API (they watch
 # and write `LogicalVolume` objects and PVCs); lvmd is reached by the node plugin over a unix
 # socket on the host, not the network. So the only thing to allow is the API server, on port
-# 6443: the `kube-apiserver` entity is the nodes' own addresses on EVERY port unless limited
-# (Consul's API lives there too). Nothing connects in: the kubelet's probes come from the host,
+# 6443: the `kube-apiserver` entity is the nodes' own addresses on EVERY port unless limited.
+# Nothing connects in: the kubelet's probes come from the host,
 # which Cilium always lets through, and Prometheus does not scrape these.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
