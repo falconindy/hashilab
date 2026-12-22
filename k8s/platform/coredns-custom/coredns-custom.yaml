@@ -56,8 +56,10 @@ data:
   m.falconindy.com.db: |
     $ORIGIN m.falconindy.com.
     $TTL 60
-    @ IN SOA nomad0.m.falconindy.com. hostmaster.m.falconindy.com. 1 3600 600 86400 60
+    @ IN SOA nomad0.m.falconindy.com. hostmaster.m.falconindy.com. 2 3600 600 86400 60
     @ IN NS nomad0.m.falconindy.com.
+    @ IN NS nomad1.m.falconindy.com.
+    @ IN NS nomad2.m.falconindy.com.
     bastion IN A 10.0.1.99
     nasty IN A 10.0.100.50
     nomad0 IN A 10.0.100.100
