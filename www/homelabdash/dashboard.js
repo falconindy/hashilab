@@ -1,4 +1,3 @@
-const CONSUL_ADDR = "https://consul.service.home:8501";
 const PROM_ADDR = "https://prometheus.i.falconindy.com";
 // The tiles come from the cluster's IngressRoutes, listed through a read-only Kubernetes API proxy that
 // the same nginx serves under /k8s/ (k8s/apps/static-www): the browser cannot call the API server itself.
@@ -551,18 +550,14 @@ function renderTraefikCerts() {
 }
 
 // ---- HashiCorp versions ----
-// Running versions come straight from each product's own API (all readable
-// without a token): Consul's LAN members carry `Tags.build`, and Vault reports `version` on the
-// unauthenticated /v1/sys/health. Vault has no version metric and Consul's
-// consul_version is servers-only, so Prometheus isn't a usable source here.
+// The running version comes straight from the product's own API, readable without a token: Vault
+// reports `version` on the unauthenticated /v1/sys/health. Vault has no version metric, so
+// Prometheus isn't a usable source here.
 // The latest release comes from HashiCorp's releases API, which sends
 // Access-Control-Allow-Origin: *. license_class=oss is required: without it,
 // Vault's /latest can be an enterprise build like 2.2.1+ent.hsm.fips1403.
 const RELEASES_API = "https://api.releases.hashicorp.com/v1/releases";
-const VERSION_PRODUCTS = [
-  { key: "consul", label: "Consul" },
-  { key: "vault", label: "Vault" },
-];
+const VERSION_PRODUCTS = [{ key: "vault", label: "Vault" }];
 // Releases land every few weeks; there's no point hitting the API on every
 // running-version poll. A failed fetch retries sooner, keeping the last good
 // value in the meantime.
@@ -576,18 +571,6 @@ async function fetchJson(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
-}
-
-async function loadConsulVersions() {
-  const members = await fetchJson(`${CONSUL_ADDR}/v1/agent/members`);
-  return (
-    members
-      // Serf status 1 = alive; a left/failed member would only show a stale
-      // version.
-      .filter((m) => m.Status === 1)
-      // build is "<version>:<short sha>"
-      .map((m) => ({ host: m.Name, version: m.Tags?.build?.split(":")[0] }))
-  );
 }
 
 // The Vault certificate is Let's Encrypt's, for vault.i.falconindy.com, and carries no server's
@@ -636,7 +619,6 @@ async function loadLatestVersions() {
 
 async function loadVersions() {
   const loaders = {
-    consul: loadConsulVersions,
     vault: loadVaultVersions,
   };
   // allSettled so one unreachable API doesn't blank the other products.

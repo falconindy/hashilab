@@ -146,7 +146,7 @@ bring-up. The provider parses the scheme from `CONSUL_HTTP_ADDR`; if yours lacks
 it, also set `CONSUL_HTTP_SSL=true`:
 
 ```bash
-export CONSUL_HTTP_ADDR=https://consul.service.home:8501
+export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
 export CONSUL_CACERT=/etc/ssl/certs/home.pem
 export CONSUL_HTTP_TOKEN=<a Consul management token>   # break-glass / bootstrap token
 ```

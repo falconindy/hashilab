@@ -13,19 +13,17 @@
   notify:
     - Reload systemd-networkd config
 
-- name: Update systemd-resolved config
-  ansible.builtin.copy:
-    src: os/etc/systemd/resolved.conf.d
-    dest: /etc/systemd
-    mode: "0644"
+# Sent `home` and `consul` to the local Consul agent's DNS; nothing resolves through it any more.
+- name: Remove the Consul DNS route
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d/consul.conf
+    state: absent
   notify:
     - Restart systemd-resolved
 
 # Hosts without their own CoreDNS (the bastion) ask the nodes' resolvers for m.falconindy.com, the
-# machines' names (the NFS mount of the NAS is one), and for the Consul zones the agent used to
-# answer. The list is reset on purpose, so this file overrides consul.conf, and everything else
-# still goes to the DHCP resolver. Removing the file restores the agent route.
-- name: Route m.falconindy.com, home and consul to the nodes' resolvers
+# machines' names (the NFS mount of the NAS is one). Everything else still goes to the DHCP resolver.
+- name: Route m.falconindy.com to the nodes' resolvers
   ansible.builtin.copy:
     dest: /etc/systemd/resolved.conf.d/zz-lan-resolver.conf
     owner: root
@@ -36,7 +34,7 @@
       [Resolve]
       DNS=
       DNS={{ groups['k3s_servers'] | map('extract', hostvars, 'ansible_host') | join(' ') }}
-      Domains=~m.falconindy.com ~home ~consul
+      Domains=~m.falconindy.com
   when:
     - ansible_facts['os_family'] == 'Debian'
     - not (coredns_host_enabled | default(false) | bool)

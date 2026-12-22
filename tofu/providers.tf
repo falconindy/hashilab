@@ -15,7 +15,7 @@ provider "vault" {}
 # CONSUL_HTTP_TOKEN must be a *management* token (bin/supercow, or the
 # bootstrap token during initial bring-up):
 #
-#   export CONSUL_HTTP_ADDR=https://consul.service.home:8501
+#   export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
 #   export CONSUL_CACERT=/etc/ssl/certs/home.pem
 #   export CONSUL_HTTP_TOKEN=<a Consul management token>
 #

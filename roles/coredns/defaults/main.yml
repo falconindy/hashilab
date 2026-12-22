@@ -19,12 +19,6 @@ coredns_adguard: "127.0.0.1:30053"
 coredns_fallback_upstreams: ["tls://8.8.8.8", "tls://8.8.4.4"]
 coredns_fallback_servername: dns.google
 
-# `home` and `consul`: the Consul agents' DNS, the local one first and then the other nodes'.
-coredns_consul_dns: >-
-  {{ ['127.0.0.1:8600'] +
-     (groups['consul_servers'] | difference([inventory_hostname])
-      | map('extract', hostvars, 'ansible_host') | map('regex_replace', '$', ':8600') | list) }}
-
 # The k3s ingress (MetalLB): what every one-label name under i.falconindy.com, and the apex,
 # resolves to. Nothing under `service.home` points here any more.
 coredns_ingress_address: 10.0.100.200

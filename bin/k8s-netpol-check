@@ -376,10 +376,6 @@ if [ "$do_edge" -eq 1 ]; then
     printf '  FAIL  %s\n' "the cluster resolver does not answer from the edge pod"
     fail=$((fail + 1))
   fi
-  # The hop to the Nomad Traefik was deleted when the last app left Nomad, so the nodes' port 443
-  # is closed to the edge. Same request the old reached-check sent: an unknown Host, so a node that
-  # does answer would answer 404 at once instead of hanging.
-  expect blocked "the old hop: traefik.service.home:443" "$edge" edge -H "Host: netpol-check.service.home" https://traefik.service.home/
   expect blocked "a pod in another namespace" "$edge" edge "http://$server_ip/"
   expect blocked "a pod in an exempt namespace" "$edge" edge "http://$stranger_ip/"
   expect blocked "the Kubernetes API (service address)" "$edge" edge https://10.43.0.1/

@@ -46,8 +46,7 @@ firewall_job_ports: []
 #
 # Clients: the trusted LAN and the containers/pods, plus the local-only device VLAN, deliberately
 # for port 53 ONLY (it is never trusted for anything else): the RATGDO and cameras resolve names
-# through the LAN resolvers, which they reached through the DNAT before. The nodes also reach each
-# other's Consul DNS (8600), which the forwarders ask when their own agent is down.
+# through the LAN resolvers, which they reached through the DNAT before.
 firewall_dns_forwarder: false
 firewall_dns_extra_cidrs:
   - 10.0.20.0/24

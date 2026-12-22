@@ -79,7 +79,6 @@ table inet homelab {
     meta l4proto { tcp, udp } th dport 8301 ip saddr @cluster_v4 counter accept comment "consul serf lan"
     tcp dport 8501 ip saddr @trusted_v4 counter accept comment "consul https api"
     tcp dport 8503 ip saddr @containers_v4 counter accept comment "consul grpc tls"
-    meta l4proto { tcp, udp } th dport 8600 ip saddr @containers_v4 counter accept comment "consul dns"
 {% endif %}
 {% if 'consul_servers' in group_names %}
     tcp dport 8300 ip saddr @cluster_v4 counter accept comment "consul server rpc"
@@ -91,9 +90,6 @@ table inet homelab {
     meta l4proto { tcp, udp } th dport 53 ip saddr @trusted_v4 counter accept comment "dns forwarder (lan, containers, pods)"
 {% if firewall_dns_extra_cidrs %}
     meta l4proto { tcp, udp } th dport 53 ip saddr { {{ firewall_dns_extra_cidrs | join(', ') }} } counter accept comment "dns forwarder (local-only device VLAN, port 53 only)"
-{% endif %}
-{% if 'consul_clients' in group_names %}
-    meta l4proto { tcp, udp } th dport 8600 ip saddr @cluster_v4 counter accept comment "consul dns (peer forwarders)"
 {% endif %}
 
 {% endif %}

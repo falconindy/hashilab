@@ -25,10 +25,9 @@
 #     (k8s/README.md) says a k3s workload does not get.
 #   - the k3s jobs use in-cluster discovery and the ServiceAccount's own token and CA.
 #   - `omada` is found as a pod.
-#   - the Consul agents' certificate probe discovers through Consul (`consul.service.home:8501`,
-#     anonymous) and goes away with Consul. It names `datacenter: global` (the one Consul
-#     datacenter): without it Prometheus asks the agent for its datacenter (/v1/agent/self), which
-#     needs `agent:read` and so a token, and the anonymous one is refused.
+#   - Consul is reached by the nodes' addresses (their certificates carry them as SANs), not by
+#     name: the consul-health exporter asks nomad0 only, and the agents' certificate probe lists the
+#     three servers. Both go when Consul does.
 #
 # Reached as `https://prometheus.i.falconindy.com` (the route below); in-cluster as
 # `prometheus.observability.svc:9090`. The route carries a local copy of the
@@ -131,8 +130,8 @@ data:
 
       # The Consul agents' own certificates, probed rather than read from the agent's metrics:
       # /v1/agent/metrics needs a Consul token, which a Prometheus on k3s will not have (the Consul
-      # freeze), while a TLS handshake needs nothing. The servers are found as the `consul` service, so
-      # the clients (the bastion, the NAS) are not probed. The probe sees the certificate the HTTPS
+      # freeze), while a TLS handshake needs nothing. Only the servers are probed, not
+      # the clients (the bastion, the NAS). The probe sees the certificate the HTTPS
       # listener serves, the one a client sees. ProbedCertExpiringSoon covers it with no rule of its
       # own, and the dashboard's Consul row reads this job. Not `consul`, which `up` and the agent
       # metrics already use.
@@ -140,19 +139,16 @@ data:
         metrics_path: /probe
         params:
           module: [tls_connect]
-        consul_sd_configs:
-          - server: consul.service.home:8501
-            datacenter: global
-            scheme: https
-            services: [consul]
+        # The three servers by address (their certificates carry it), not found through Consul.
+        static_configs:
+          - { targets: ["10.0.100.100:8501"], labels: { host: nomad0 } }
+          - { targets: ["10.0.100.101:8501"], labels: { host: nomad1 } }
+          - { targets: ["10.0.100.102:8501"], labels: { host: nomad2 } }
         relabel_configs:
-          - source_labels: [__meta_consul_address]
+          - source_labels: [__address__]
             target_label: __param_target
-            replacement: $1:8501
           - source_labels: [__param_target]
             target_label: instance
-          - source_labels: [__meta_consul_node]
-            target_label: host
           - target_label: job
             replacement: consul-tls
           - target_label: __address__
@@ -179,15 +175,6 @@ data:
             target_label: pod
           - source_labels: [__meta_kubernetes_pod_node_name]
             target_label: node
-
-      - job_name: consul-health
-        # consul-exporter (container "consul-health") is colocated with
-        # prometheus and reached over loopback, same as blackbox below.
-        # It turns per-check health state into a scrapable metric
-        # (consul_health_service_status) for the ConsulCheckCritical
-        # alert.
-        static_configs:
-          - targets: ["127.0.0.1:9107"]
 
       # node_exporter on the k3s nodes (k8s/platform/observability/node-exporter.yaml): a host-network
       # DaemonSet, so the pod address is the node's. `instance` is the node name, as it was when
@@ -1448,7 +1435,7 @@ spec:
         - name: consul-health
           image: prom/consul-exporter:v0.13.0
           args:
-            - --consul.server=https://consul.service.home:8501
+            - --consul.server=https://10.0.100.100:8501
             - --consul.ca-file=/etc/home-ca/home.pem
             - --web.listen-address=127.0.0.1:9107
           resources:

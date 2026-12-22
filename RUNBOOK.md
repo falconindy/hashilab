@@ -72,7 +72,7 @@ ops require.
 ### Consul
 
 ```bash
-export CONSUL_HTTP_ADDR=https://consul.service.home:8501
+export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
 export CONSUL_CACERT=/etc/ssl/certs/home.pem
 
 old=$(vault kv get -field=key kv/consul/gossip)   # capture before overwriting
@@ -311,7 +311,7 @@ check before going further:
 
 ```bash
 supercow   # CONSUL_HTTP_TOKEN = mgmt
-export CONSUL_HTTP_ADDR=https://consul.service.home:8501
+export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
 export CONSUL_CACERT=/etc/ssl/certs/home.pem
 
 # Re-apply the SAME provider config Consul already has — forces it to
@@ -354,7 +354,7 @@ a rebuilt server comes up on Vault too). Do the cutover in a maintenance window.
 
 ```bash
 supercow                                  # CONSUL_HTTP_TOKEN = mgmt, VAULT_TOKEN set
-export CONSUL_HTTP_ADDR=https://consul.service.home:8501
+export CONSUL_HTTP_ADDR=https://10.0.100.100:8501
 export CONSUL_CACERT=/etc/ssl/certs/home.pem
 
 # The CA CLI is only get-config/set-config — the roots live on the HTTP API.

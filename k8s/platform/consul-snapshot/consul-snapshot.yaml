@@ -196,10 +196,7 @@ spec:
                   echo "Deleting any snapshots older than 30 days"
                   find /snapshots -name 'consul-*.snap' -type f -mtime +30 -exec rm -v {} +
               env:
-                - {
-                    name: CONSUL_HTTP_ADDR,
-                    value: "https://consul.service.home:8501",
-                  }
+                - { name: CONSUL_HTTP_ADDR, value: "https://10.0.100.100:8501" }
                 - { name: CONSUL_CACERT, value: /etc/home-ca/home.pem }
                 - { name: HOME, value: /tmp }
               resources:

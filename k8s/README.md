@@ -203,8 +203,8 @@ spec:
   destination: { name: <secret-name>, create: true }
 ```
 
-Pods reach `vault.service.home` because `platform/coredns-custom/coredns-custom.yaml` forwards the `home`
-and `consul` zones to the LAN resolvers.
+Pods reach `vault.i.falconindy.com` and the machines (`<host>.m.falconindy.com`) because
+`platform/coredns-custom/coredns-custom.yaml` answers them like the LAN resolvers do.
 
 ## Consul is frozen
 
@@ -213,8 +213,7 @@ uses it keeps working, and **nothing new is built on it**. What k3s still gets f
 know what you are not extending:
 
 - the **`dns/flip/<name>` keys** in Consul's KV store, which point a name at the k3s Traefik;
-- **DNS**: `.service.home` and `.consul` names reach pods through CoreDNS, which forwards them to
-  the LAN resolvers, which ask Consul (`vault.service.home`);
+- **DNS**: none. `.service.home` and `.consul` no longer resolve anywhere;
 - **Prometheus** (on k3s since Phase 4), which finds the Nomad-side targets (the nodes, Vault, Traefik,
   CoreDNS, the sidecars) through the Consul catalog, anonymously, with `datacenter: global`;
 - **tofu**: the mesh's default intentions (`tofu/modules/consul/`).

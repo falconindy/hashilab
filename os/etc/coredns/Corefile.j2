@@ -1,19 +1,17 @@
 # {{ ansible_managed }}
 #
-# The LAN resolver on this node (roles/coredns). Four zones, no Consul template:
+# The LAN resolver on this node (roles/coredns). Three zones, no Consul:
 #   i.falconindy.com  answered here, statically (every one-label name, and the apex), except the
 #                     names below that must work with k3s down: they go straight to their hosts
 #   vault.i...        the three Vault servers (a more specific zone than i.falconindy.com, so it
 #                     wins). Not through Traefik: Vault is what k3s's secrets come from.
 #   m.falconindy.com  the machines, by name, never with TLS: <host>.m.falconindy.com
-#   home, consul      Consul DNS (the agents on the nodes): the infrastructure names (vault, the
-#                     nodes, the registry). No app name lives under service.home any more.
 #   everything else   AdGuard on k3s, or a public resolver when AdGuard does not answer
 # The `reload` plugin picks up edits to this file, so a change does not restart the resolver.
 
 (common) {
     # The LAN address, for the LAN and the pods, and loopback, which is this node's own resolver
-    # (systemd-resolved sends home, consul and i.falconindy.com here: tasks/main.yml).
+    # (systemd-resolved sends i.falconindy.com and m.falconindy.com here: tasks/main.yml).
     bind 127.0.0.1 {{ coredns_bind }}
     errors
     reload
@@ -32,19 +30,6 @@
         success 1000
         prefetch 5 10m
         serve_stale 1h immediate
-    }
-}
-
-home:{{ coredns_port }} consul:{{ coredns_port }} {
-    import common
-
-    forward . {{ coredns_consul_dns | join(' ') }} {
-        policy sequential
-        health_check 5s
-    }
-
-    header {
-        response set ra
     }
 }
 

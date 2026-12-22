@@ -11,8 +11,9 @@ locals {
   oidc_discovery_url = "https://id.falconindy.com"
 
   # Consul HTTP API as host:port (no scheme) — the Vault Consul secrets engine
-  # wants address + scheme split (see module.vault_consul).
-  consul_address = "consul.service.home:8501"
+  # wants address + scheme split (see module.vault_consul). Every Vault server runs a Consul
+  # agent whose certificate carries 127.0.0.1, so Vault asks its own node's agent, with no DNS.
+  consul_address = "127.0.0.1:8501"
 
   # The base for the AIA/CRL/OCSP URLs baked into issued certs. Nothing fetches
   # them: certs are served full-chain against a trusted root and CRL/OCSP are not

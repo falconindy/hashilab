@@ -89,10 +89,8 @@
 
 # Only now does the host itself use the resolver: switching resolved before the service is up
 # would leave the node without DNS (and without the means to fetch the release above). Its list is
-# reset on purpose: the node's own CoreDNS, which sends `home` and `consul` to the Consul agents
-# (the local one first) and answers i.falconindy.com, replaces the agent as the only server for
-# those zones. Everything else still goes where it went. The `consul.conf` drop-in is untouched, so
-# removing this file restores the old route.
+# reset on purpose: the node's own CoreDNS, which answers i.falconindy.com and m.falconindy.com
+# itself, is the only server for those zones. Everything else still goes where it went.
 - name: Wait for the resolver to answer on loopback
   ansible.builtin.wait_for:
     host: 127.0.0.1
@@ -100,7 +98,7 @@
     timeout: 30
   ignore_errors: "{{ ansible_check_mode }}"
 
-- name: Route home, consul, i.falconindy.com and m.falconindy.com to this node's resolver
+- name: Route i.falconindy.com and m.falconindy.com to this node's resolver
   ansible.builtin.copy:
     dest: /etc/systemd/resolved.conf.d/zz-lan-resolver.conf
     owner: root
