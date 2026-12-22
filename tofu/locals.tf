@@ -3,15 +3,9 @@
 # input (that's module encapsulation) — but the *value* lives here once and is
 # passed in explicitly below, instead of repeating the literal in every block.
 #
-# Note these are cluster *data* (baked into issued-cert URLs and OIDC redirect
-# URIs), not provider connection config — the vault provider still reads
+# Note these are cluster *data* (the Vault address the roles and OIDC config point at), not provider connection config — the vault provider still reads
 # VAULT_ADDR from the environment (see providers.tf).
 locals {
   vault_address      = "https://vault.i.falconindy.com:8200"
   oidc_discovery_url = "https://id.falconindy.com"
-
-  # The base for the AIA/CRL/OCSP URLs baked into issued certs. Nothing fetches
-  # them: certs are served full-chain against a trusted root and CRL/OCSP are not
-  # relied on, and the PKI mounts are on their way out.
-  vault_pki_url_base = local.vault_address
 }

@@ -1,23 +1,18 @@
 # tofu/ — declarative Vault control plane
 
 OpenTofu configuration that manages the Vault control plane declaratively: the
-PKI engines, the SSH client CA, OIDC login for Vault and the Kubernetes
+SSH client CA, OIDC login for Vault and the Kubernetes
 workload-identity roles. State tracking
 gives idempotence and drift detection; the key-generating steps are fenced behind a `bootstrap` flag so
 day-to-day runs can't regenerate a live CA.
 
 Modules live under `modules/vault/`, and the block labels carry the same
-namespace (`module.vault_pki`, `module.vault_ssh`, …).
+namespace (`module.vault_ssh`, `module.vault_oidc`, …).
 
 ## Modules
 
-The PKI engines and the SSH client CA:
+The SSH client CA:
 
-- `modules/vault/pki` — the self-signed root CA (`home`, 10y): the `pki` mount,
-  the self-signed root, `config/cluster`, `config/urls`, and the `servers` role.
-- `modules/vault/pki_int_internal` — the internal-client-cert intermediate:
-  signed by the root, with no ACME, and its `intermediate` role sets
-  `no_store=true` with a longer `max_ttl` (4380h).
 - `modules/vault/ssh` — the `ssh-client-signer` mount, the CA signing keypair, and
   the `admin` signing role. (Signing is authorized by the `admin` Vault policy,
   which has `path "*"`; there's no dedicated lower-privilege SSH-signing policy.)
@@ -86,21 +81,18 @@ tfvars — that's expected; it's how the value gets asserted.
 
 ## The `bootstrap` flag (the safety gate)
 
-The key-generating resources — the root's self-sign, each intermediate's
-CSR/root-sign/set-signed chain, and the SSH CA signing keypair — are the only
-destructive-if-misapplied parts. They're gated behind `var.bootstrap`, **default
-false**. So by default a plan/apply only manages mounts, roles, and config (all
-idempotent, all importable) and can never propose minting a new root, re-signing
-a live intermediate, or regenerating the SSH CA. Each would detonate trust across
-the fleet (nodes trust the root at `/etc/ssl/certs/home.pem` and the SSH CA at
-`/etc/ssh/trusted-user-ca-keys.pem`).
+The SSH CA signing keypair is the only destructive-if-misapplied part. It's gated
+behind `var.bootstrap`, **default false**. So by default a plan/apply only manages
+mounts, roles, and config (all idempotent, all importable) and can never propose
+regenerating the SSH CA, which would detonate trust across the fleet (nodes trust
+the SSH CA at `/etc/ssh/trusted-user-ca-keys.pem`).
 
 - Existing cluster: leave `bootstrap = false` and `import` (below).
-- Green field: set `bootstrap = true` for the initial apply that mints the CAs.
+- Green field: set `bootstrap = true` for the initial apply that mints the SSH CA.
 
 ## Green field (nothing exists yet)
 
-One apply builds root then intermediate in dependency order:
+One apply builds the SSH CA:
 
 ```bash
 tofu -chdir=tofu init
@@ -108,37 +100,24 @@ tofu -chdir=tofu plan  -var bootstrap=true
 tofu -chdir=tofu apply -var bootstrap=true
 ```
 
-After the CAs exist, drop the flag back to false for subsequent runs.
+After the CA exists, drop the flag back to false for subsequent runs.
 
 ## Existing cluster — IMPORT, do not apply blind
 
-These engines already exist and are trusted everywhere. With `bootstrap=false`
-(the default) the key-generating resources aren't in the plan at all, so there's
-no re-mint risk — but you still must import the mounts/roles/config so the plan
-diffs against reality instead of proposing to create them:
+This engine already exists and is trusted everywhere. With `bootstrap=false`
+(the default) the key-generating resource isn't in the plan at all, so there's
+no re-mint risk — but you still must import the mount/role so the plan diffs
+against reality instead of proposing to create them:
 
 ```bash
 cd tofu && tofu init
-
-# ── root (pki) ──
-tofu import 'module.vault_pki.vault_mount.pki' pki
-tofu import 'module.vault_pki.vault_pki_secret_backend_config_cluster.this' pki/config/cluster
-tofu import 'module.vault_pki.vault_pki_secret_backend_config_urls.this'    pki/config/urls
-tofu import 'module.vault_pki.vault_pki_secret_backend_role.servers'        pki/roles/servers
-
-# ── internal intermediate (pki_int_internal) ──
-tofu import 'module.vault_pki_int_internal.vault_mount.pki_int_internal' pki_int_internal
-tofu import 'module.vault_pki_int_internal.vault_pki_secret_backend_config_cluster.this' pki_int_internal/config/cluster
-tofu import 'module.vault_pki_int_internal.vault_pki_secret_backend_config_urls.this'    pki_int_internal/config/urls
-tofu import 'module.vault_pki_int_internal.vault_pki_secret_backend_config_auto_tidy.this' pki_int_internal/config/auto-tidy
-tofu import 'module.vault_pki_int_internal.vault_pki_secret_backend_role.intermediate'   pki_int_internal/roles/intermediate
 
 # ── SSH client-cert CA (ssh-client-signer) ──
 tofu import 'module.vault_ssh.vault_mount.ssh' ssh-client-signer
 tofu import 'module.vault_ssh.vault_ssh_secret_backend_role.admin' ssh-client-signer/roles/admin
 # The CA keypair (vault_ssh_secret_backend_ca) is bootstrap-gated and not
 # imported — its private half isn't readable, so it's treated as cold-start-only
-# like the PKI key material.
+# like any key material.
 
 # ── OIDC auth method (oidc) ──
 tofu import 'module.vault_oidc.vault_jwt_auth_backend.oidc'      oidc
@@ -152,32 +131,14 @@ tofu import 'module.vault_oidc.vault_jwt_auth_backend_role.role' auth/oidc/role/
 tofu import 'vault_policy.this["admin.hcl"]' admin
 ```
 
-The key-generating resources (root `root_cert`; intermediate
-`intermediate_cert_request` / `root_sign_intermediate` / `intermediate_set_signed`)
-model a one-shot _action_, not readable state — they have nothing to import,
-which is why they're gated behind `bootstrap` and simply absent from an
-existing-cluster plan. That "generation is an action, not state" seam is exactly
-the awkward-to-declarative part; the mount/role/config resources are the clean
-win.
+The SSH CA's key-generating resource models a one-shot _action_, not readable
+state — it has nothing to import, which is why it's gated behind `bootstrap` and
+simply absent from an existing-cluster plan.
 
 ## Resources by module
 
 What each module manages. Resources marked _bootstrap_ only exist when
 `bootstrap = true`.
-
-### modules/vault/pki
-
-- `vault_mount.pki` — the mount (10y max-lease-ttl)
-- `vault_pki_secret_backend_root_cert` — self-signed root (_bootstrap_)
-- `vault_pki_secret_backend_config_cluster` / `..._config_urls` — AIA/cluster config
-- `vault_pki_secret_backend_role` — the `servers` role
-
-### modules/vault/pki_int_internal
-
-- `vault_mount.pki_int_internal` — the mount (no ACME)
-- the same three-resource sign chain (_bootstrap_)
-- `vault_pki_secret_backend_config_cluster` / `..._config_urls` / `..._config_auto_tidy`
-- `vault_pki_secret_backend_role` — the `intermediate` role, `no_store=true`
 
 ### modules/vault/ssh
 

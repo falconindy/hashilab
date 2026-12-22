@@ -36,10 +36,10 @@ path "sys/mounts" {
   capabilities = ["read"]
 }
 
-# Read and manage all secret engine data (KV, PKI, etc.).
+# Read and manage all secret engine data (KV, SSH, etc.).
 #
 # Tighten this if desired: drop the bare "*" and instead enumerate the mounts in
-# use (e.g. "secret/*", "kv/*", "pki/*", "pki_int_internal/*") so a
+# use (e.g. "secret/*", "kv/*", "ssh-client-signer/*") so a
 # typo can't reach a path you didn't intend.
 path "*" {
   capabilities = ["create", "read", "update", "delete", "list", "sudo"]

@@ -10,7 +10,7 @@ locals {
 
 # ── The auth method ──────────────────────────────────────────────────────────
 # Equivalent to: `vault auth enable oidc` + `vault write auth/oidc/config ...`.
-# No key material here — pure config, fully idempotent, so unlike the PKI/SSH
+# No key material here — pure config, fully idempotent, so unlike the SSH
 # modules there's no bootstrap gate.
 resource "vault_jwt_auth_backend" "oidc" {
   type               = "oidc"

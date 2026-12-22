@@ -1,9 +1,9 @@
 variable "bootstrap" {
   description = <<-EOT
-    Green-field cold start: generate the root, then generate + sign + import the
-    intermediate. Leave false for an existing cluster (import the mounts/roles/
-    config instead — see README). Applies to the PKI/SSH modules (the OIDC module
-    has no key material, so it's always managed).
+    Green-field cold start: generate the SSH client CA's signing keypair. Leave
+    false for an existing cluster (import the mount/role instead — see README).
+    Applies to the SSH module (the OIDC module has no key material, so it's
+    always managed).
   EOT
   type        = bool
   default     = false
@@ -18,24 +18,6 @@ variable "vault_oidc_client_secret" {
   description = "Pocket-ID \"Vault\" client secret. Supply in secrets.auto.tfvars (gitignored)."
   type        = string
   sensitive   = true
-}
-
-module "vault_pki" {
-  source = "./modules/vault/pki"
-
-  # Root has no ACME; its cluster path only backs OCSP.
-  cluster_base = local.vault_pki_url_base
-  bootstrap    = var.bootstrap
-}
-
-module "vault_pki_int_internal" {
-  source = "./modules/vault/pki_int_internal"
-
-  # No ACME; cluster path only backs OCSP, like the root.
-  cluster_base    = local.vault_pki_url_base
-  root_backend    = module.vault_pki.backend
-  root_issuer_ref = module.vault_pki.issuer_name
-  bootstrap       = var.bootstrap
 }
 
 module "vault_ssh" {
@@ -96,22 +78,6 @@ module "vault_k8s_wi" {
       }
     }
   }
-}
-
-output "vault_pki_backend" {
-  value = module.vault_pki.backend
-}
-
-output "vault_pki_role" {
-  value = module.vault_pki.role_name
-}
-
-output "vault_pki_int_internal_backend" {
-  value = module.vault_pki_int_internal.backend
-}
-
-output "vault_pki_int_internal_role" {
-  value = module.vault_pki_int_internal.role_name
 }
 
 output "vault_ssh_backend" {
