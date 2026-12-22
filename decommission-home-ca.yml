@@ -1,0 +1,43 @@
+---
+# One-shot: take the home Root CA out of every host's trust store. Delete this file once it has been
+# run everywhere.
+#
+# Vault's PKI mounts are being retired and nothing presents a certificate from the home CA any more
+# (every endpoint is Let's Encrypt, the NAS's own, or k3s's), so the `trust` role no longer installs
+# it. The role never removes what it once put there, so this deletes /usr/local/share/ca-certificates
+# /home.crt and rebuilds the store, which drops the /etc/ssl/certs/home.pem link with it.
+#
+#   ansible-playbook decommission-home-ca.yml -i inventory/hosts.yml -e home_ca_decommission=yes
+#
+# Run it before the tofu apply that destroys the `pki` mount (nothing here reads Vault, so the order
+# is only a matter of not leaving hosts trusting a CA that no longer exists). Safe to re-run: it
+# changes nothing once the file is gone. Pass `--check` first to see which hosts still have it.
+
+- name: Remove the home Root CA from the Debian hosts' trust store
+  hosts: all:!synology
+  become: true
+  become_method: ansible.builtin.sudo
+  gather_facts: false
+  pre_tasks:
+    - name: Refuse to run without the explicit flag
+      ansible.builtin.assert:
+        that: home_ca_decommission | default('no') == 'yes'
+        fail_msg: "This removes the home Root CA from every host. Pass -e home_ca_decommission=yes."
+        quiet: true
+  tasks:
+    - name: Remove the CA certificate
+      ansible.builtin.file:
+        path: /usr/local/share/ca-certificates/home.crt
+        state: absent
+      register: home_ca_decommission_file
+
+    - name: Rebuild the trust store without it # noqa: no-handler
+      ansible.builtin.command: update-ca-certificates --fresh
+      when: home_ca_decommission_file.changed
+      changed_when: true
+
+    - name: Check that the bundle link is gone
+      ansible.builtin.stat:
+        path: /etc/ssl/certs/home.pem
+      register: home_ca_decommission_link
+      failed_when: home_ca_decommission_link.stat.exists
