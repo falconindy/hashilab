@@ -6,8 +6,7 @@
 #   pod       = the pod name
 #   container = the container name
 #   node      = the node the pod runs on
-# plus `platform: k3s`. Lines shipped before this naming carry older fields (`nomad_job`,
-# `nomad_group`, `nomad_task`, `k8s_pod`) instead.
+# plus `platform: k3s`.
 #
 # VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml) and is reached through
 # its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
