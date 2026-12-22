@@ -536,7 +536,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max by (instance) (1 - node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"} / node_filesystem_size_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"})",
+          "expr": "max by (instance) (1 - node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"} / node_filesystem_size_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"})",
           "format": "table",
           "instant": true
         },
@@ -839,7 +839,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "CPU pressure (PSI)",
-      "description": "Share of time at least one task was runnable but waiting for a CPU. Only hosts with pressure stall info (the Nomad nodes) report this.",
+      "description": "Share of time at least one task was runnable but waiting for a CPU. Only hosts with pressure stall info (the k3s nodes) report this.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1345,7 +1345,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sort_desc(1 - node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"} / node_filesystem_size_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"})",
+          "expr": "sort_desc(1 - node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"} / node_filesystem_size_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"})",
           "legendFormat": "{{instance}} {{mountpoint}}",
           "instant": true
         }
@@ -1436,7 +1436,7 @@
           },
           "format": "table",
           "instant": true,
-          "expr": "(node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"} / (-deriv(node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"}[24h])) / 3600 < 336) and (deriv(node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"}[24h]) < 0)"
+          "expr": "(node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"} / (-deriv(node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"}[24h])) / 3600 < 336) and (deriv(node_filesystem_avail_bytes{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"}[24h]) < 0)"
         }
       ],
       "transformations": [
@@ -1538,7 +1538,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "1 - node_filesystem_files_free{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"} / node_filesystem_files{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/opt/nomad/alloc_mounts/.*|/run.*\"}",
+          "expr": "1 - node_filesystem_files_free{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"} / node_filesystem_files{instance=~\"$instance\", fstype!~\"tmpfs|devtmpfs|overlay|squashfs|ramfs|vfat|nfs4\", mountpoint!~\"/volume[0-9]+/@.*|/tmp/.*|/var/lib/docker.*|/run.*\"}",
           "legendFormat": "{{instance}} {{mountpoint}}"
         }
       ]
@@ -1820,7 +1820,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "rate(node_network_receive_bytes_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|nomad|sit0|flannel.*|cali.*\"}[$__rate_interval]) * 8",
+          "expr": "rate(node_network_receive_bytes_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|sit0|flannel.*|cali.*\"}[$__rate_interval]) * 8",
           "legendFormat": "{{instance}} {{device}}"
         }
       ]
@@ -1878,7 +1878,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "rate(node_network_transmit_bytes_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|nomad|sit0|flannel.*|cali.*\"}[$__rate_interval]) * 8",
+          "expr": "rate(node_network_transmit_bytes_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|sit0|flannel.*|cali.*\"}[$__rate_interval]) * 8",
           "legendFormat": "{{instance}} {{device}}"
         }
       ]
@@ -1936,7 +1936,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "rate(node_network_receive_errs_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|nomad|sit0|flannel.*|cali.*\"}[$__rate_interval]) + rate(node_network_receive_drop_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|nomad|sit0|flannel.*|cali.*\"}[$__rate_interval])",
+          "expr": "rate(node_network_receive_errs_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|sit0|flannel.*|cali.*\"}[$__rate_interval]) + rate(node_network_receive_drop_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|sit0|flannel.*|cali.*\"}[$__rate_interval])",
           "legendFormat": "{{instance}} {{device}} rx"
         },
         {
@@ -1945,7 +1945,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "rate(node_network_transmit_errs_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|nomad|sit0|flannel.*|cali.*\"}[$__rate_interval]) + rate(node_network_transmit_drop_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|nomad|sit0|flannel.*|cali.*\"}[$__rate_interval])",
+          "expr": "rate(node_network_transmit_errs_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|sit0|flannel.*|cali.*\"}[$__rate_interval]) + rate(node_network_transmit_drop_total{instance=~\"$instance\", device!~\"lo|docker.*|veth.*|br-.*|cni.*|cilium.*|lxc.*|sit0|flannel.*|cali.*\"}[$__rate_interval])",
           "legendFormat": "{{instance}} {{device}} tx"
         }
       ]
