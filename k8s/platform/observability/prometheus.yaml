@@ -1331,6 +1331,9 @@ metadata:
   namespace: observability
   labels:
     app.kubernetes.io/name: prometheus
+    # Headlamp's Prometheus plugin tries this label first. Without it, it falls through to
+    # the pod search, which throws on our sidecars (blackbox, reload) that declare no ports.
+    headlamp-prometheus: "true"
 spec:
   selector:
     app.kubernetes.io/name: prometheus
