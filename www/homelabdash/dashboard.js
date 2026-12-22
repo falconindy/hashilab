@@ -236,18 +236,6 @@ const CERT_TYPES = [
   },
 ];
 
-// The CA cert for each PKI issuing mount, rendered to disk by
-// the Vault Secrets Operator (see k8s/platform/observability/x509-exporter.yaml)
-// and watched by x509-exporter under /certs/trust.
-const PKI_MOUNTS = [
-  { key: "pki", label: "pki", filepath: "/certs/trust/pki.pem" },
-  {
-    key: "pki_int_internal",
-    label: "pki_int_internal",
-    filepath: "/certs/trust/pki_int_internal.pem",
-  },
-];
-
 // Traefik's two wildcard certs, both read off its own
 // traefik_tls_certs_not_after metric:
 //  - public: *.falconindy.com, Let's Encrypt. The public edge on k3s serves the one
@@ -267,7 +255,6 @@ const K3S_WILDCARD_QUERY =
 let infraData = {
   uptime: [],
   certs: {},
-  pki: {},
   publicWildcard: null,
   k3sWildcard: null,
 };
@@ -298,14 +285,12 @@ async function watchInfra() {
 async function loadInfra() {
   const [
     boot,
-    x509,
     probeCerts,
     publicWildcardRows,
     k3sWildcardRows,
     ...certResults
   ] = await Promise.all([
     promQuery("node_boot_time_seconds"),
-    promQuery("x509_cert_not_after"),
     promQuery("probe_ssl_earliest_cert_expiry"),
     promQuery(PUBLIC_WILDCARD_QUERY),
     promQuery(K3S_WILDCARD_QUERY),
@@ -349,12 +334,6 @@ async function loadInfra() {
       a.host.localeCompare(b.host),
     );
   }
-
-  infraData.pki = {};
-  for (const mount of PKI_MOUNTS) {
-    const row = x509.find((r) => r.metric.filepath === mount.filepath);
-    infraData.pki[mount.key] = row ? Number(row.value[1]) - now : null;
-  }
 }
 
 // Default mirrors the 14d threshold used by the CertExpiringSoon/
@@ -389,7 +368,6 @@ function expiryChip(seconds, warnThresholdSeconds) {
 function renderInfra() {
   renderUptime();
   renderCertTypes();
-  renderPkiMounts();
   renderTraefikCerts();
 }
 
@@ -472,18 +450,6 @@ function certTypeCardHtml(key, name, rows, warnThresholdSeconds) {
       <div class="cert-breakout">${breakout || `<p class="infra-loading">No hosts reporting</p>`}</div>
     </details>
   `;
-}
-
-function renderPkiMounts() {
-  const container = document.getElementById("pki-mounts");
-  container.innerHTML = PKI_MOUNTS.map(
-    (mount) => `
-      <div class="info-card pki-row">
-        <span class="mount-name">${mount.label}</span>
-        ${expiryChip(infraData.pki[mount.key])}
-      </div>
-    `,
-  ).join("");
 }
 
 function certBreakoutRows(rows, warnThresholdSeconds) {

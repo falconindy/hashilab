@@ -394,7 +394,7 @@
       }
 
       /* ---- Infrastructure tab ----
-         Sections (uptime / cert expiration / PKI mounts) are columns in a
+         Sections (uptime / cert expiration) are columns in a
          responsive grid: side by side when there's room, stacked on narrow
          viewports. align-items: start keeps each column's height
          independent, so one section growing (e.g. an expanded cert-type
@@ -432,8 +432,7 @@
         box-shadow: var(--elev-1);
       }
 
-      .uptime-list,
-      .pki-list {
+      .uptime-list {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
         gap: 12px;
@@ -450,13 +449,12 @@
         gap: 12px;
       }
 
-      .uptime-row,
-      .pki-row {
+      .uptime-row {
         padding: 14px 18px;
         /* box-sizing is border-box, so this is the full row height (14px
            padding + 1px border on each side + the 22px expiry-chip) —
-           keeps uptime-row (no chip) the same height as pki-row/
-           cert-type-card, which are sized by their chip's content box. */
+           keeps uptime-row (no chip) the same height as
+           cert-type-card, which is sized by its chip's content box. */
         min-height: 52px;
         display: flex;
         justify-content: space-between;
@@ -474,15 +472,9 @@
         color: var(--md-on-surface-variant);
       }
 
-      .pki-row .mount-name {
-        font-weight: 500;
-        font-family: "Roboto Mono", monospace;
-        font-size: 0.9rem;
-      }
-
       .cert-type-card {
-        /* matches .uptime-row / .pki-row padding so all three row types in
-           the Infrastructure tab render at the same height */
+        /* matches .uptime-row padding so both row types in the Infrastructure
+           tab render at the same height */
         padding: 14px 18px;
       }
 
@@ -572,7 +564,7 @@
         border-top: 1px dashed var(--md-outline-variant);
       }
 
-      /* status/severity chip, shared by cert-type cards and pki mount rows.
+      /* status/severity chip, shared by cert-type cards and version rows.
          height is pinned rather than left to padding + line-height, so a
          chip's box never shifts with its text content (e.g. "no data" vs
          "1.1y (400d)" vs "expired 2h ago"). */
@@ -920,13 +912,6 @@
       <section class="infra-section">
         <h2>HashiCorp Versions</h2>
         <div id="versions" class="cert-type-grid">
-          <p class="infra-loading">Loading…</p>
-        </div>
-      </section>
-
-      <section class="infra-section">
-        <h2>PKI Issuing Mounts</h2>
-        <div id="pki-mounts" class="pki-list">
           <p class="infra-loading">Loading…</p>
         </div>
       </section>

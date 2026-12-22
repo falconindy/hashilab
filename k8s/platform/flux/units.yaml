@@ -345,7 +345,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-traefik-internal
-    - name: platform-vault-secrets-operator
   patches:
     - target:
         kind: Namespace

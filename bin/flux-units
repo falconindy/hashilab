@@ -12,7 +12,7 @@
 #
 #   Which directories are units. Every directory under platform/ and apps/ that holds
 #   manifests, except (a) platform/flux itself, which is the root unit (sync.yaml), and (b) a
-#   directory another kustomization pulls in as a base (platform/home-ca):
+#   directory another kustomization pulls in as a base:
 #   applied by itself a base has no namespace and would land in `default`.
 #
 #   What each unit waits for (`dependsOn`). A unit that uses a custom resource whose CRD is

@@ -14,9 +14,8 @@
 #                  namespace for this, and every container runs as 1000 so the signal is allowed. The
 #                  lifecycle API (`--web.enable-lifecycle`) stays OFF: it would put /-/quit on the route.
 #
-# Go verifies certificates against /etc/home-ca/home.pem only (SSL_CERT_FILE, in the home-ca ConfigMap
-# below): every HTTPS target it scrapes or discovers through (Vault, Traefik, the Omada
-# controller) is issued by the home CA. The k3s targets name their own CA, the ServiceAccount's.
+# The k3s targets verify against their own CA, the ServiceAccount's; the Vault, MetalLB and Vault
+# Secrets Operator scrapes skip verification (unauthenticated metrics reads on the LAN).
 #
 # Notes on the configuration:
 #   - the k3s jobs use in-cluster discovery and the ServiceAccount's own token and CA.
@@ -72,9 +71,8 @@ data:
       # it with every server, k8s/platform/coredns-custom): a standby serves its own metrics (the
       # listener's unauthenticated_metrics_access), and the TLS name has to be the one the
       # certificate carries.
-      # The certificate is Let's Encrypt's (roles/vault_acme) and the only root Go trusts in this
-      # pod is the home CA, so the chain is not verified: this is an unauthenticated read of
-      # metrics on the LAN, and the certificate's own health is the probe below.
+      # The certificate is Let's Encrypt's (roles/vault_acme) and the chain is not verified: this is an
+      # unauthenticated read of metrics on the LAN, and the certificate's own health is the probe below.
       - job_name: vault
         metrics_path: /v1/sys/metrics
         scheme: https
@@ -120,28 +118,6 @@ data:
             replacement: vault
           - target_label: __address__
             replacement: 127.0.0.1:9115
-
-      # The CA expiry exporter, on k3s (k8s/platform/observability/x509-exporter.yaml), found through
-      # the Kubernetes API like kube-state-metrics. The dashboard and X509WatchedCertExpiringSoon read
-      # the metric by its `filepath` label, not by this job's name.
-      - job_name: x509-exporter
-        metrics_path: /metrics
-        kubernetes_sd_configs:
-          - role: pod
-            namespaces: { names: [observability] }
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
-            action: keep
-            regex: x509-exporter;metrics
-          - source_labels: [__meta_kubernetes_pod_phase]
-            action: drop
-            regex: Pending|Succeeded|Failed
-          - source_labels: [__meta_kubernetes_namespace]
-            target_label: namespace
-          - source_labels: [__meta_kubernetes_pod_name]
-            target_label: pod
-          - source_labels: [__meta_kubernetes_pod_node_name]
-            target_label: node
 
       # node_exporter on the k3s nodes (k8s/platform/observability/node-exporter.yaml): a host-network
       # DaemonSet, so the pod address is the node's. `instance` is the node name.
@@ -598,15 +574,6 @@ data:
               description: "Vault has elected more than 3 active nodes in the last hour."
 
 
-          # --- PKI ---
-          - alert: VaultPkiIntInternalIssuanceFailing
-            expr: increase(vault_pki_int_internal_issue_failure[15m]) > 0
-            labels:
-              severity: critical
-            annotations:
-              summary: "Vault pki_int_internal certificate issuance is failing"
-              description: "At least one certificate issuance failure on the pki_int_internal mount in the last 15 minutes."
-
           # --- Extras: cheap wins on metrics already scraped ---
           - alert: TargetDown
             expr: up == 0
@@ -614,8 +581,7 @@ data:
             labels:
               severity: warning
             annotations:
-              # Not every scrape job sets host (e.g. x509-exporter only
-              # sets instance), so fall back rather than print "on ".
+              # Not every scrape job sets host, so fall back rather than print "on ".
               summary: "Scrape target down: {{ $labels.job }} on {{ with $labels.host }}{{ . }}{{ else }}{{ $labels.instance }}{{ end }}"
               description: "Prometheus has failed to scrape this target for more than 5 minutes."
 
@@ -636,14 +602,6 @@ data:
               summary: "{{ $labels.job }} TLS cert expiring soon: {{ $labels.instance }}"
               description: "Certificate served by {{ $labels.job }}, probed via blackbox_exporter, expires in under 14 days."
 
-
-          - alert: X509WatchedCertExpiringSoon
-            expr: (x509_cert_not_after - time()) < 14 * 86400
-            labels:
-              severity: warning
-            annotations:
-              summary: "PKI CA cert expiring soon: {{ $labels.filepath }}"
-              description: "Root/intermediate CA cert watched by x509-exporter expires in under 14 days."
 
           # --- Root filesystem space ---
           # nomad0-2 run on a ~99G root (the rest of the disk is the `vg_local` volume group that
@@ -1227,8 +1185,8 @@ data:
         timeout: 5s
         tcp:
           tls: true
-      # The public edge presents a Let's Encrypt certificate, and the only root this pod trusts is the
-      # home CA, so the chain is not verified here: this probe is for liveness and the expiry time,
+      # The public edge presents a Let's Encrypt certificate; the chain is not verified here: this probe is
+      # for liveness and the expiry time,
       # not for chain validity. server_name is the real SNI; the edge refuses a handshake without one.
       # Vault presents a Let's Encrypt certificate too. server_name is the name it carries (the
       # probe's target is a server's address, which the certificate does not).
@@ -1248,35 +1206,6 @@ data:
           tls_config:
             insecure_skip_verify: true
             server_name: falconindy.com
----
-# The home Root CA (public), the only root Go trusts in this pod (SSL_CERT_FILE).
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: home-ca
-  namespace: observability
-data:
-  home.pem: |
-    -----BEGIN CERTIFICATE-----
-    MIIDIDCCAgigAwIBAgIUUx8dnbRuU1+PgjLJe6bSGUIBU+YwDQYJKoZIhvcNAQEL
-    BQAwDzENMAsGA1UEAxMEaG9tZTAeFw0yNTA5MTUyMTMyMDFaFw0zNTA5MTMyMTMy
-    MzFaMA8xDTALBgNVBAMTBGhvbWUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
-    AoIBAQCVXsG2j3D7h7+vIn1KrVE5jWzNxOez2egx2vuMv0w/voW7LAAulYNuPeqI
-    +xrmHuVh1gdW53+BT6Afrx9LDBCoCBYkYb/KlSgzRHBQzck7NXS/FrLVucaLFKgu
-    5YTe62wJuQrAqV9/dzB6sJpM0VcH2dAj3FFu/DA9a2hEuYK0rkIBt9XS2FrJjlM8
-    Sw0aym3gDEi3D07nLRy7By+NlDwbxyivD+F9F71e1I0h1YYFNzYs8AyDcACjEb5w
-    NyJCftr0of8lTnpZAFGdZP6ByIWIzVzpV5Fo43ct34q0UJxOHzzl4e/AExFINo9b
-    Z+HywhnilXZHUf/T8a/jv86yyE79AgMBAAGjdDByMA4GA1UdDwEB/wQEAwIBBjAP
-    BgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRf24fitV0qncRNKQZx5ZrXRKeGHDAf
-    BgNVHSMEGDAWgBRf24fitV0qncRNKQZx5ZrXRKeGHDAPBgNVHREECDAGggRob21l
-    MA0GCSqGSIb3DQEBCwUAA4IBAQAbVQoHC84lQrAbKOsXttBvhP6sw9bweKnQz+Uw
-    S+NpJsv0O5vYRwiqz9NaR0xoqH38fYp6HROfr+GrioKwlimaNsrJu8ifXFqjTBax
-    WsRDyxyLMcjklHckf+ljJMs62YtstFmqzTPjV8l+3GNx7LvPIbWSyARyhZcpUw6b
-    VpxrAP7InZV1saO19T3z6xjf/G6lR54FNamUBFzLkIaqsTxZFjw+JDI8/cZMS7V+
-    /Xof915XGe1M/YyxGxunu/421ZcGY+XV+W3NNO8X1Dtg5l2OQAoDCkNw+Ubvf5Mj
-    Ihtv7mcx/P0T0Z48BqhkBZtCblt4+QolldJBTTngxRPwaEFo
-    -----END CERTIFICATE-----
-
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1315,8 +1244,6 @@ spec:
             - --storage.tsdb.path=/prometheus-data
             - --storage.tsdb.retention.time=365d
             - --enable-feature=promql-experimental-functions,use-uncached-io
-          env:
-            - { name: SSL_CERT_FILE, value: /etc/home-ca/home.pem }
           ports:
             - { name: http, containerPort: 9090 }
           startupProbe:
@@ -1340,14 +1267,11 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /prometheus-data }
             - { name: config, mountPath: /etc/prometheus, readOnly: true }
-            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
         - name: blackbox
           image: prom/blackbox-exporter:v0.30.0
           args:
             - --config.file=/etc/blackbox/blackbox.yml
             - --web.listen-address=127.0.0.1:9115
-          env:
-            - { name: SSL_CERT_FILE, value: /etc/home-ca/home.pem }
           resources:
             requests: { cpu: 20m, memory: 32Mi }
             limits: { memory: 128Mi }
@@ -1357,7 +1281,6 @@ spec:
             readOnlyRootFilesystem: true
           volumeMounts:
             - { name: blackbox, mountPath: /etc/blackbox, readOnly: true }
-            - { name: home-ca, mountPath: /etc/home-ca, readOnly: true }
         # SIGHUP Prometheus when the mounted config changes (kubelet refreshes a ConfigMap volume within
         # about a minute). `pidof` finds it through the shared process namespace. A failed reload is
         # visible as `prometheus_config_last_reload_successful` and in the container's log; Prometheus
@@ -1400,8 +1323,6 @@ spec:
               - configMap: { name: prometheus-rules }
         - name: blackbox
           configMap: { name: blackbox-config }
-        - name: home-ca
-          configMap: { name: home-ca }
 ---
 apiVersion: v1
 kind: Service

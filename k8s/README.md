@@ -43,7 +43,7 @@ Beyond those, name the file after what it holds (`database.yaml`, `rbac.yaml`,
   `flux/units.yaml`).
 
 `kustomization.yaml` is present only when a unit needs one (it generates a ConfigMap, uses a
-base such as `platform/home-ca`, or sets the namespace). Without one, Flux applies every file in the
+base, or sets the namespace). Without one, Flux applies every file in the
 directory; with one, only what it lists, and `bin/k8s-lint` fails on a file it leaves out.
 
 A `HelmChart` object lives in `kube-system` wherever its directory is, so the
