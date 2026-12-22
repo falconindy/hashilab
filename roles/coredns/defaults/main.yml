@@ -6,8 +6,8 @@ coredns_version: "1.15.0"
 # The release's published sha256 (coredns_<version>_linux_amd64.tgz.sha256).
 coredns_sha256: "2495c5b8f3fab6d0a336c397f1227b75406d86e6ec7125744a29df9e936ab8cd"
 
-# Where it listens: the node's LAN address, never 0.0.0.0, because systemd-resolved owns
-# 127.0.0.53 on port 53. Overridable for a rehearsal on another port
+# Where it listens: the node's LAN address, never 0.0.0.0, so that the pods and
+# the LAN get the address the node is known by. Overridable for a rehearsal on another port
 # (`-e coredns_port=5353`).
 coredns_bind: "{{ ansible_host }}"
 coredns_port: 53

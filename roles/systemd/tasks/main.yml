@@ -1,10 +1,3 @@
-- name: Install Apt packages
-  ansible.builtin.apt:
-    name:
-      - systemd-resolved
-    dpkg_options: "force-confdef,force-confold"
-    state: present
-
 - name: Update systemd-networkd config
   ansible.builtin.copy:
     src: os/etc/systemd/network/80-dhcp.network
@@ -13,34 +6,18 @@
   notify:
     - Reload systemd-networkd config
 
-# Sent `home` and `consul` to the local Consul agent's DNS; nothing resolves through it any more.
-- name: Remove the Consul DNS route
-  ansible.builtin.file:
-    path: /etc/systemd/resolved.conf.d/consul.conf
-    state: absent
-  notify:
-    - Restart systemd-resolved
-
-# Hosts without their own CoreDNS (the bastion) ask the nodes' resolvers for m.falconindy.com, the
-# machines' names (the NFS mount of the NAS is one). Everything else still goes to the DHCP resolver.
-- name: Route m.falconindy.com to the nodes' resolvers
-  ansible.builtin.copy:
-    dest: /etc/systemd/resolved.conf.d/zz-lan-resolver.conf
-    owner: root
-    group: root
-    mode: "0644"
-    content: |
-      # Ansible managed: roles/systemd
-      [Resolve]
-      DNS=
-      DNS={{ groups['k3s_servers'] | map('extract', hostvars, 'ansible_host') | join(' ') }}
-      Domains=~m.falconindy.com
+# Hosts without their own CoreDNS (the bastion) ask the nodes' resolvers, for m.falconindy.com (the
+# NFS mount of the NAS is one) and for everything else, with a public one as the last resort. The
+# nodes do the same in the coredns role, once their own CoreDNS is up.
+- name: Use the nodes' resolvers
+  ansible.builtin.include_tasks: static_resolver.yml
+  vars:
+    systemd_resolver_nameservers: >-
+      {{ (groups['k3s_servers'] | map('extract', hostvars, 'ansible_host') | list) + ['1.1.1.1'] }}
   when:
     - ansible_facts['os_family'] == 'Debian'
     - not (coredns_host_enabled | default(false) | bool)
     - "'k3s_servers' in groups"
-  notify:
-    - Restart systemd-resolved
 
 - name: Enable systemd services
   ansible.builtin.systemd_service:
@@ -48,5 +25,4 @@
     enabled: true
   with_list:
     - systemd-networkd.service
-    - systemd-resolved.service
     - systemd-timesyncd.service

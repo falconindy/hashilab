@@ -8,9 +8,3 @@
     state: restarted
   # In check mode on a fresh host the unit was never written.
   ignore_errors: "{{ ansible_check_mode }}"
-
-- name: Restart systemd-resolved (coredns)
-  ansible.builtin.systemd_service:
-    name: systemd-resolved.service
-    state: restarted
-  ignore_errors: "{{ ansible_check_mode }}"

@@ -4,4 +4,3 @@ Kind=!veth
 
 [Network]
 DHCP=yes
-MulticastDNS=resolve

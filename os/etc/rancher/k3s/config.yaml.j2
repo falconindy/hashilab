@@ -7,6 +7,9 @@ server: https://{{ hostvars[k3s_init_host]['ansible_host'] }}:6443
 token: "{{ k3s_token }}"
 
 node-name: {{ inventory_hostname_short }}
+# The kubelet hands this to pods whose DNS policy is Default, i.e. the cluster CoreDNS's upstream.
+# Not /etc/resolv.conf, whose loopback nameserver means nothing inside a pod.
+resolv-conf: /etc/rancher/k3s/resolv.conf
 tls-san:
   - {{ inventory_hostname }}
 {% for san in k3s_tls_sans %}

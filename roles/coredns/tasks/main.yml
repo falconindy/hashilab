@@ -87,10 +87,9 @@
   # In check mode on a fresh host the unit above was never written.
   ignore_errors: "{{ ansible_check_mode }}"
 
-# Only now does the host itself use the resolver: switching resolved before the service is up
-# would leave the node without DNS (and without the means to fetch the release above). Its list is
-# reset on purpose: the node's own CoreDNS, which answers i.falconindy.com and m.falconindy.com
-# itself, is the only server for those zones. Everything else still goes where it went.
+# Only now does the host itself use the resolver: switching it before the service is up would
+# leave the node without DNS (and without the means to fetch the release above). Its own CoreDNS
+# comes first, then the other nodes' as the fallback. systemd-resolved is gone from the host.
 - name: Wait for the resolver to answer on loopback
   ansible.builtin.wait_for:
     host: 127.0.0.1
@@ -98,16 +97,12 @@
     timeout: 30
   ignore_errors: "{{ ansible_check_mode }}"
 
-- name: Route i.falconindy.com and m.falconindy.com to this node's resolver
-  ansible.builtin.copy:
-    dest: /etc/systemd/resolved.conf.d/zz-lan-resolver.conf
-    owner: root
-    group: root
-    mode: "0644"
-    content: |
-      # Ansible managed: roles/coredns
-      [Resolve]
-      DNS=
-      DNS=127.0.0.1
-      Domains=~i.falconindy.com ~m.falconindy.com
-  notify: Restart systemd-resolved (coredns)
+- name: Use this node's resolver
+  ansible.builtin.include_role:
+    name: systemd
+    tasks_from: static_resolver.yml
+  vars:
+    systemd_resolver_nameservers: >-
+      {{ ['127.0.0.1'] +
+         (groups['k3s_servers'] | difference([inventory_hostname])
+          | map('extract', hostvars, 'ansible_host') | list) }}

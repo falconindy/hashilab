@@ -109,6 +109,21 @@
     mode: "0644"
   notify: Flag k3s restart
 
+# What pods (the cluster CoreDNS) ask for names outside the cluster: the nodes' own resolvers,
+# this one first, which serve i.falconindy.com, m.falconindy.com and the rest (roles/coredns).
+- name: Install the resolv.conf the kubelet hands to pods
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/resolv.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Ansible managed: roles/k3s
+      {% for ns in [ansible_host] + (groups['k3s_servers'] | difference([inventory_hostname]) | map('extract', hostvars, 'ansible_host') | list) %}
+      nameserver {{ ns }}
+      {% endfor %}
+  notify: Flag k3s restart
+
 # config.yaml carries the join token, so 0600.
 - name: Update k3s config
   ansible.builtin.template:

@@ -11,7 +11,7 @@
 
 (common) {
     # The LAN address, for the LAN and the pods, and loopback, which is this node's own resolver
-    # (systemd-resolved sends i.falconindy.com and m.falconindy.com here: tasks/main.yml).
+    # (the node's /etc/resolv.conf names it first: roles/systemd/tasks/static_resolver.yml).
     bind 127.0.0.1 {{ coredns_bind }}
     errors
     reload

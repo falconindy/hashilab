@@ -1,0 +1,48 @@
+---
+# Replaces systemd-resolved with a static /etc/resolv.conf. Included by the coredns role (on the
+# nodes, once CoreDNS answers on loopback: before that the host has no resolver of its own) and by
+# this role's main.yml (the bastion, which has none). `systemd_resolver_nameservers` is the list.
+#
+# The stub symlink is removed before the file is written: copying onto it would write through to
+# /run/systemd/resolve and be gone at the next boot.
+- name: Look at /etc/resolv.conf
+  ansible.builtin.stat:
+    path: /etc/resolv.conf
+    follow: false
+  register: systemd_resolver_stat
+
+- name: Drop the resolved stub symlink
+  ansible.builtin.file:
+    path: /etc/resolv.conf
+    state: absent
+  when: systemd_resolver_stat.stat.islnk | default(false)
+
+- name: Write the static resolv.conf
+  ansible.builtin.copy:
+    dest: /etc/resolv.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Ansible managed: roles/systemd (static_resolver.yml). systemd-resolved is masked.
+      {% for ns in systemd_resolver_nameservers %}
+      nameserver {{ ns }}
+      {% endfor %}
+      options timeout:2 attempts:2
+
+- name: Stop and mask systemd-resolved
+  ansible.builtin.systemd_service:
+    name: systemd-resolved.service
+    state: stopped
+    enabled: false
+    masked: true
+  register: systemd_resolver_resolved
+  # A host that never had the unit has nothing to mask.
+  failed_when:
+    - systemd_resolver_resolved is failed
+    - "'Could not find' not in (systemd_resolver_resolved.msg | default(''))"
+
+- name: Remove resolved's drop-ins
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: absent
