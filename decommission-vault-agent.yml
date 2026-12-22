@@ -1,0 +1,67 @@
+---
+# One-shot: take vault-agent off every host. Delete this file once it has been run everywhere.
+#
+# vault-agent was the last thing rendering certificates on the hosts: the Consul ones are gone, and
+# the one it still rendered for Vault (/etc/vault.d/certs and /etc/vault.d/private, from
+# pki_int_internal) is not what Vault serves any more: the listener names the Let's Encrypt files
+# in /etc/vault.d/acme (roles/vault_acme). With no templates it has nothing to do, and on the
+# bastion it was already failing for that reason. The role, its unit file and config are removed from
+# the repo, so nothing will put them back.
+#
+#   ansible-playbook decommission-vault-agent.yml -i inventory/hosts.yml -e vault_agent_decommission=yes
+#
+# Run it BEFORE the tofu apply that destroys the `vault-agent` AppRole role (modules/vault/approle):
+# a running agent whose role is gone only logs failed logins. It restarts nothing else: Vault is not
+# touched (its listener does not use these files). One host at a time; safe to re-run. Pass `--check`
+# first to see what would change.
+#
+# It also clears the failed state systemd kept for the removed consul unit.
+
+- name: Decommission vault-agent on the Debian hosts
+  hosts: all:!synology
+  become: true
+  become_method: ansible.builtin.sudo
+  serial: 1
+  order: sorted
+  any_errors_fatal: true
+  gather_facts: false
+  pre_tasks:
+    - name: Refuse to run without the explicit flag
+      ansible.builtin.assert:
+        that: vault_agent_decommission | default('no') == 'yes'
+        fail_msg: "This removes vault-agent from every host. Pass -e vault_agent_decommission=yes."
+        quiet: true
+  tasks:
+    - name: Stop and disable vault-agent
+      ansible.builtin.systemd_service:
+        name: vault-agent.service
+        state: stopped
+        enabled: false
+      register: vault_agent_decommission_service
+      # A host that never had, or no longer has, the unit has nothing to stop.
+      failed_when:
+        - vault_agent_decommission_service is failed
+        - "'Could not find' not in (vault_agent_decommission_service.msg | default(''))"
+
+    - name: Remove the unit file, the agent's configuration and the certificates it rendered
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/vault-agent.service
+        - /etc/vault-agent.d
+        # Vault's old server certificate and key (pki_int_internal). The listener's certificate is
+        # in /etc/vault.d/acme, which is left alone.
+        - /etc/vault.d/certs
+        - /etc/vault.d/private
+      register: vault_agent_decommission_files
+
+    - name: Pick up the removed unit # noqa: no-handler
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: vault_agent_decommission_files.changed
+
+    - name: Clear the stale failed state of the removed units
+      ansible.builtin.command: systemctl reset-failed consul.service vault-agent.service
+      changed_when: false
+      failed_when: false

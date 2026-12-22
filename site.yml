@@ -37,9 +37,6 @@
       tags: ["vault_acme"]
       when: "'vault_acme_issuer' in group_names or 'vault_servers' in group_names"
 
-    - role: vault_agent
-      tags: ["vault_agent"]
-
     # Postgres holding the tofu state, on the bastion, reachable only by SSH tunnel.
     - role: tofu_state
       tags: ["tofu_state"]

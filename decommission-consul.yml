@@ -33,7 +33,6 @@
         that: consul_decommission | default('no') == 'yes'
         fail_msg: "This removes Consul from every host. Pass -e consul_decommission=yes."
         quiet: true
-      run_once: true
   tasks:
     # vault-agent reads /etc/vault-agent.d as a directory, so the old files keep rendering the
     # Consul certificate into /etc/consul.d and reloading consul until they are gone.

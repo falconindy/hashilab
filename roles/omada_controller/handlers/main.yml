@@ -4,7 +4,7 @@
     daemon_reload: true
 
 # Not on every change: a config change restarts the controller, which drops its device
-# connections for a minute. A cert renewal restarts it too (vault-agent's exec hook).
+# connections for a minute.
 - name: Restart omada-controller
   ansible.builtin.systemd_service:
     name: omada-controller.service

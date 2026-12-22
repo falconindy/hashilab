@@ -74,9 +74,7 @@ wasn't explicitly allowed to.
 **PKI, all the way down.** Vault runs a self-signed root CA plus two intermediates.
 Both Traefiks serve cert-manager Let's Encrypt wildcards (`*.i.falconindy.com` inside,
 `*.falconindy.com` on the public edge);
-internal client certs come from a no-storage intermediate. `vault-agent` on every node
-renders and rotates the Consul/Nomad/Vault daemon certs from templates — no cert is ever
-copied by hand.
+internal client certs come from a no-storage intermediate.
 
 **Keyless SSH.** There are no keys in `authorized_keys`. You `vault login -method=oidc`
 (a passkey, via [Pocket-ID](https://github.com/pocket-id/pocket-id)), mint a short-lived
@@ -152,7 +150,7 @@ Deluge). Merge the PR, `nomad job run` the job, done.
 
 ```
 jobs/         Nomad job specs — the actual workloads
-roles/        Ansible roles (trust, base, consul, nomad, vault, vault_agent, …)
+roles/        Ansible roles (trust, base, vault, k3s, …)
 site.yml      top-level playbook; inventory/ has hosts + group_vars
 tofu/         OpenTofu control-plane config (modules/<provider>/<engine>)
 bin/          operator tooling — see below
