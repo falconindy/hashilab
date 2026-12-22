@@ -179,7 +179,6 @@ geofence/         the public edge's geo filter (Go)
 homeassistant/    Home Assistant packages
 RUNBOOK.md        break-glass procedures (root-token ceremony, restoring k3s, etc.)
 CLAUDE.md         detailed architecture notes
-K3S_MIGRATION.md  the log of the move from Nomad and Consul to k3s
 ```
 
 ### Operator tooling (`bin/`)

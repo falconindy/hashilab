@@ -1,5 +1,5 @@
 ---
-# The LAN resolver on each node (K3S_MIGRATION.md, Phase 8): CoreDNS as a host service on the
+# The LAN resolver on each node: CoreDNS as a host service on the
 # node's own address. site.yml runs this role only where `coredns_host_enabled` is true (set for
 # dc1 in inventory/group_vars/dc1.yml, together with `firewall_dns_forwarder`).
 coredns_version: "1.15.0"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
-# k8s-lint — static checks on k8s/ that the conventions in k8s/README.md depend on
-# (K3S_MIGRATION.md, Phase 1.5). It reads manifests only; it needs no cluster.
+# k8s-lint — static checks on k8s/ that the conventions in k8s/README.md depend on.
+# It reads manifests only; it needs no cluster.
 #
 #   H1  A Deployment that writes to a PersistentVolumeClaim must use `strategy: Recreate`.
 #       The default RollingUpdate starts the new pod before stopping the old one, which

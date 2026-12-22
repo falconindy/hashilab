@@ -39,7 +39,7 @@ module "vault_oidc" {
 # roles. Pods log in (through the Vault
 # Secrets Operator) with a service-account token for audience `vault`, validated
 # offline against the cluster's public signing key, and get a token scoped to
-# kv/default/<their namespace>/*. See K3S_MIGRATION.md, item 0.2.
+# kv/default/<their namespace>/*.
 module "vault_k8s_wi" {
   source = "./modules/vault/k8s-wi"
 

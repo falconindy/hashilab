@@ -42,7 +42,7 @@
     passno: 0
     state: present
 
-# The local-volume group (K3S_MIGRATION.md, Phase 3.5, G2): the LVM partition on nomad0-2's
+# The local-volume group: the LVM partition on nomad0-2's
 # sda4 becomes one volume group, from which TopoLVM carves volumes for databases. Declared per
 # host group in inventory (`base_local_volume_group`), so hosts without it, the bastion, skip
 # this entirely.
@@ -89,7 +89,7 @@
         state: present
 
 # SMART data for the drives that carry etcd, the database volumes and the root filesystem
-# (K3S_MIGRATION.md, risk register: disk endurance). Declared per host group in inventory
+#. Declared per host group in inventory
 # (`base_smart_devices`, e.g. ["/dev/sda"]), so hosts without such a drive, the bastion, skip
 # all of it. A timer runs /usr/local/bin/smart-textfile, which writes smart.prom into
 # node-exporter's textfile directory (created above); the alerts are in k8s/platform/observability/prometheus.yaml.
@@ -139,7 +139,7 @@
       # In check mode on a fresh host the units above were never written.
       ignore_errors: "{{ ansible_check_mode }}"
 
-# Replaces the Nomad `weekly-maintenance` sysbatch job (K3S_MIGRATION.md, Phase 8): apt
+# Replaces the Nomad `weekly-maintenance` sysbatch job: apt
 # autopurge, a journald vacuum, Sundays 03:15 Eastern.
 - name: Install the weekly maintenance script
   ansible.builtin.copy:

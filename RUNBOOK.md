@@ -258,7 +258,7 @@ directory out of the snapshot over the live one (snapshots are read-only and at
 
 ## The `*.i.falconindy.com` front door
 
-App names move to `<service>.i.falconindy.com` (K3S_MIGRATION.md, section 11.3). The k3s
+App names move to `<service>.i.falconindy.com`. The k3s
 Traefik is the front door for all of them; infrastructure is named under
 `m.falconindy.com` (the machines) and `vault.i.falconindy.com`. The old `<service>.service.home`
 and `.consul` names no longer resolve.
@@ -322,7 +322,7 @@ there; the Secret follows within the hour. There is deliberately no ACME contact
 
 ## Flux CD: what applies `k8s/` to the k3s cluster
 
-Flux (K3S_MIGRATION.md, Phase 3.5, G1) replaces `ssh ... kubectl apply`. Three controllers in
+Flux replaces `ssh ... kubectl apply`. Three controllers in
 `flux-system` (source, kustomize, helm) read the `k8s/` directory of this repository's `main`
 branch on GitHub, over SSH with a **read-only deploy key**, and apply it. There is **one Flux
 Kustomization per directory** under `k8s/platform/` and `k8s/apps/` (the "units", listed in

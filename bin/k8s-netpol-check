@@ -8,8 +8,8 @@
 # on how Cilium classifies traffic (a pod on another
 # node arrives as a node address), and that is the kind of thing an upgrade can move.
 #
-# A third phase proves the PUBLIC EDGE's own policy (k8s/platform/ingress-public/policy.yaml,
-# K3S_MIGRATION.md item E4): the real file is applied, with its namespace rewritten, to a pod
+# A third phase proves the PUBLIC EDGE's own policy (k8s/platform/ingress-public/policy.yaml):
+# the real file is applied, with its namespace rewritten, to a pod
 # carrying the edge's labels in a third throwaway namespace, so it is the policy as committed that
 # is tested, not a copy, and the live namespace is never touched. The pod listens on the edge's
 # port (8443) and on two the policy must not open (8444, and 9100, the metrics).

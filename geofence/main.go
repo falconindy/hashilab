@@ -1,4 +1,4 @@
-// geofence is the public edge's geo filter (K3S_MIGRATION.md, Phase 4.5, item E5): a tiny HTTP
+// geofence is the public edge's geo filter: a tiny HTTP
 // service that Traefik's forwardAuth middleware asks "may this client in?" before it routes a
 // request. 200 means yes, 403 means no, and anything else (the service down, a 5xx) makes
 // Traefik refuse the request, so the filter fails closed.

@@ -39,7 +39,7 @@ etcd-expose-metrics: true
 # API server arguments. Every entry is quoted: some values end in a colon, which unquoted
 # YAML reads as a mapping key, not as part of the string.
 kube-apiserver-arg:
-  # Node loss (K3S_MIGRATION.md, item H2). A pod gets these tolerations when it is
+  # Node loss. A pod gets these tolerations when it is
   # CREATED, so a singleton on a node that goes NotReady or unreachable is evicted and
   # rescheduled after 30 s, close to what Nomad did, instead of the Kubernetes default
   # of 300 s. Pods that already exist keep the old value until they are recreated.

@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # nas-snapshot — take, list and prune read-only Btrfs snapshots of the
-# `clusterdata` share on the NAS. Take one before every stateful migration
-# window (see K3S_MIGRATION.md): it is instant, costs almost no space, and is
+# `clusterdata` share on the NAS. Take one before every risky change
+# to stateful services: it is instant, costs almost no space, and is
 # the rollback for a damaged data directory.
 #
 # The share is a Btrfs subvolume on the NAS, so a snapshot is copy-on-write.

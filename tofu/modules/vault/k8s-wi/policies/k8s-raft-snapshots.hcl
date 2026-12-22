@@ -1,5 +1,5 @@
 # Used by the vault-snapshot CronJob on k3s (role k8s-raft-snapshotter) to take the
-# nightly Vault raft snapshot (K3S_MIGRATION.md, item 0.9). It is the k3s successor of
+# nightly Vault raft snapshot. It is the k3s successor of
 # the `raft-snapshots` policy the Nomad job uses, and deliberately NARROWER: that one
 # also lets the Nomad job mint management tokens for the other snapshots, which the Vault
 # snapshot does not need. Only the one read below.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 #
 # smart-textfile — publish a drive's SMART data as Prometheus metrics through node-exporter's
-# textfile collector (K3S_MIGRATION.md, risk register: disk endurance under etcd and
-# CloudNativePG). It exists because the nodes' SSDs are generic and report wear in different
+# textfile collector, to watch disk endurance under etcd and
+# CloudNativePG. It exists because the nodes' SSDs are generic and report wear in different
 # ways, and two of the three report no wear attribute at all: what can be watched is the
 # written-bytes counter, the error counters, the unsafe power-offs and, where present, wear.
 #

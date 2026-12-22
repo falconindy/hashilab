@@ -14,7 +14,7 @@ k3s_service_cidr: 10.43.0.0/16
 # drops the traffic if the handshake never arrives.
 k3s_cilium_wireguard: true
 
-# kubectl login through pocket-id (K3S_MIGRATION.md, item 0.10). Public values
+# kubectl login through pocket-id. Public values
 # only: the pocket-id client must be set to "Public Client" (PKCE), so no client secret exists here or
 # anywhere in the cluster. The API server only checks tokens against the issuer
 # and this client id. Access is granted by group, through the ClusterRoleBinding in

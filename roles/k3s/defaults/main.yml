@@ -34,7 +34,7 @@ k3s_cilium_hubble_enabled: true
 # "native" needs the nodes on one L2 and drops the encapsulation overhead.
 k3s_cilium_routing_mode: tunnel
 
-# Pod Security Admission (K3S_MIGRATION.md, item H4). The API server enforces `baseline`
+# Pod Security Admission. The API server enforces `baseline`
 # on every namespace by default and warns/audits against `restricted`; app namespaces
 # raise or state their own level with a pod-security.kubernetes.io/enforce label. Only
 # platform plumbing that genuinely needs more is exempt (and bin/k8s-lint reads this same
