@@ -1,7 +1,7 @@
 # homelab
 
 A self-hosted homelab on [k3s](https://k3s.io/) with [Vault](https://www.vaultproject.io/)
-for PKI, SSH and secrets, where everything is declarative and nothing is clicked into place
+for the SSH CA and secrets, where everything is declarative and nothing is clicked into place
 by hand.
 
 Three mini-PCs and a NAS run a fleet of containerized services behind default-deny network
@@ -70,9 +70,9 @@ the ingress address, the machines under `m.falconindy.com`, and `vault.i.falconi
 for the three Vault servers. Everything else goes to AdGuard Home on k3s, with public
 DNS-over-TLS resolvers as a fallback. Pods get the same names from `k8s/platform/coredns-custom`.
 
-**PKI.** Vault runs a self-signed root CA and an intermediate for internal client certs.
-Vault's own listener and both Traefiks use Let's Encrypt certificates (Vault's through
-ACME, the Traefiks' through cert-manager), and the home CA is trusted on every host.
+**TLS.** Vault's own listener uses a Let's Encrypt certificate (issued through ACME), and both
+Traefiks use cert-manager Let's Encrypt wildcards. No private root CA exists, and no host
+trusts one.
 
 **Keyless SSH.** There are no keys in `authorized_keys`. You `vault login -method=oidc`
 (a passkey, via [Pocket-ID](https://github.com/pocket-id/pocket-id)), mint a short-lived
@@ -94,7 +94,7 @@ what the cluster runs for itself. A few highlights:
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | **Ingress & DNS**       | Traefik (internal and public edge), AdGuard Home, Cloudflare DDNS, geofence          |
 | **Identity & platform** | Pocket-ID (OIDC), Postgres and Immich's database (CloudNativePG), a private registry |
-| **Observability**       | Prometheus, Grafana, VictoriaLogs + Vector, blackbox/x509/node/omada exporters       |
+| **Observability**       | Prometheus, Grafana, VictoriaLogs + Vector, blackbox/node/omada exporters            |
 | **Home & IoT**          | Home Assistant, ESPHome, Z-Wave JS, go2rtc, rtl_433, Mosquitto (MQTT), TeslaMate     |
 | **Media**               | Jellyfin, \*arr suite (Sonarr/Radarr/Jackett), Deluge, Immich                        |
 | **Networking**          | Omada controller, Tailscale                                                          |
@@ -148,7 +148,7 @@ The Synology NAS isn't Debian, so it gets its own thin play that installs only t
 ### OpenTofu — the Vault control plane
 
 Everything _inside_ Vault that would otherwise be a pile of `vault write` commands is declared
-in [`tofu/`](tofu/), one module per engine: the PKI CAs, the SSH CA, OIDC login, the
+in [`tofu/`](tofu/), one module per engine: the SSH CA, OIDC login, the
 Kubernetes workload-identity roles and the policies.
 
 CA-generating steps sit behind a `bootstrap` flag so a routine `plan` can never regenerate a

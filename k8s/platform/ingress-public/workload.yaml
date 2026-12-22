@@ -84,7 +84,7 @@ data:
   # Every route goes straight to the app's pod (its Service, plain HTTP inside the cluster), with
   # the public Host passed through. A public name for an app that is still on Nomad would need a
   # hop to the Nomad Traefik: a service to https://traefik.service.home, a serversTransport
-  # verifying its certificate against the home CA, and the egress rule for port 443 on the nodes
+  # skipping verification of its certificate, and the egress rule for port 443 on the nodes
   # in policy.yaml.
   #
   # The edge sets X-Forwarded-For itself from the real client address (it trusts no header from the
