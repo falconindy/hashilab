@@ -75,7 +75,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: geofence
-          image: registry.i.falconindy.com/geofence@sha256:006ba8da716edfccd3e2fb8c7509077ce2ae85dd2df5d048d239f680aaad13fc
+          image: registry.i.falconindy.com/geofence@sha256:c09eb88f386eb8fd059c26bf7c7fbfa6dc9799f94c571c64e51559875b1e9b4b
           args:
             - -dir=/data
             - -listen=:8080
