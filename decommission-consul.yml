@@ -1,0 +1,142 @@
+---
+# One-shot: take Consul off every host. Delete this file once it has been run everywhere.
+#
+# The repo stopped managing Consul (the `consul` role, its firewall rules and its vault-agent
+# certificate config are gone), but the daemons, packages and files are still on the hosts, and
+# vault-agent still reads the two Consul files in /etc/vault-agent.d (it takes the whole directory
+# as its config). Run this BEFORE the firewall change is applied, so Consul is stopped before its
+# ports close.
+#
+#   ansible-playbook decommission-consul.yml -i inventory/hosts.yml -e consul_decommission=yes
+#   ansible-playbook decommission-consul.yml -i inventory/hosts.yml -e consul_decommission=yes -l bastion.m.falconindy.com
+#
+# One host at a time, in name order: the bastion first, then nomad0 to nomad2, so the servers go
+# last. Nothing else uses Consul (the Vault registration and every consumer are already gone), so the
+# order only keeps the cluster from losing its servers while clients are still attached. Safe to
+# re-run: every step is a no-op once done. Pass `--check` first to see what would change.
+#
+# Left alone on purpose: `consul-template` (installed by hand, not by the old role, and unused by
+# the repo), the HashiCorp apt repository (Vault still comes from it), and the Consul snapshots in
+# /clusterdata/consul-snapshots (the last restore points; keep them as long as you like).
+
+- name: Decommission Consul on the Debian hosts
+  hosts: all:!synology
+  become: true
+  become_method: ansible.builtin.sudo
+  serial: 1
+  order: sorted
+  any_errors_fatal: true
+  gather_facts: false
+  pre_tasks:
+    - name: Refuse to run without the explicit flag
+      ansible.builtin.assert:
+        that: consul_decommission | default('no') == 'yes'
+        fail_msg: "This removes Consul from every host. Pass -e consul_decommission=yes."
+        quiet: true
+      run_once: true
+  tasks:
+    # vault-agent reads /etc/vault-agent.d as a directory, so the old files keep rendering the
+    # Consul certificate into /etc/consul.d and reloading consul until they are gone.
+    - name: Remove vault-agent's Consul certificate config
+      ansible.builtin.file:
+        path: "/etc/vault-agent.d/{{ item }}"
+        state: absent
+      loop:
+        - consul-tls.hcl
+        - consul-server.tpl
+      register: consul_decommission_agent_files
+
+    - name: Remove CONSUL_ROLE from vault-agent's environment file
+      ansible.builtin.lineinfile:
+        path: /etc/vault-agent.d/agent.env
+        regexp: "^CONSUL_ROLE="
+        state: absent
+      register: consul_decommission_agent_env
+
+    # vault-agent reads its templates only at startup. It is a per-node sidecar with no
+    # leadership to protect, so it is safe to bounce in place.
+    - name: Restart vault-agent so it stops rendering the Consul certificate
+      ansible.builtin.systemd_service:
+        name: vault-agent.service
+        state: restarted
+      when: consul_decommission_agent_files.changed or consul_decommission_agent_env.changed
+
+    - name: Stop and disable consul
+      ansible.builtin.systemd_service:
+        name: consul.service
+        state: stopped
+        enabled: false
+      register: consul_decommission_service
+      # A host that never had, or no longer has, the unit has nothing to stop.
+      failed_when:
+        - consul_decommission_service is failed
+        - "'Could not find' not in (consul_decommission_service.msg | default(''))"
+
+    - name: Purge the consul packages
+      ansible.builtin.apt:
+        name:
+          - consul
+          - consul-cni
+        state: absent
+        purge: true
+
+    - name: Remove Consul's configuration and data
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/consul.d
+        - /opt/consul
+
+    - name: Remove the consul user
+      ansible.builtin.user:
+        name: consul
+        state: absent
+        remove: true
+
+    - name: Check that nothing answers on the Consul HTTPS port any more
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: 8501
+        state: stopped
+        timeout: 15
+      delegate_to: localhost
+      become: false
+
+- name: Decommission Consul on the Synology NAS
+  hosts: synology
+  become: true
+  become_method: ansible.builtin.sudo
+  gather_facts: false
+  tasks:
+    - name: Refuse to run without the explicit flag
+      ansible.builtin.assert:
+        that: consul_decommission | default('no') == 'yes'
+        fail_msg: "This removes Consul from the NAS. Pass -e consul_decommission=yes."
+        quiet: true
+
+    # DSM has no systemd: the SynoCommunity package is stopped and uninstalled with synopkg. Both
+    # are no-ops (rc 0 or a "not found" message) when the package is already gone.
+    - name: Stop the consul package
+      ansible.builtin.command: /usr/syno/bin/synopkg stop consul
+      register: consul_decommission_nas_stop
+      changed_when: false
+      failed_when: false
+
+    - name: Uninstall the consul package
+      ansible.builtin.command: /usr/syno/bin/synopkg uninstall consul
+      register: consul_decommission_nas_uninstall
+      changed_when: consul_decommission_nas_uninstall.rc == 0
+      failed_when: false
+
+    - name: Show what synopkg said when it did not uninstall cleanly
+      ansible.builtin.debug:
+        msg: "{{ consul_decommission_nas_uninstall.stdout | default('') }} {{ consul_decommission_nas_uninstall.stderr | default('') }}"
+      when: consul_decommission_nas_uninstall.rc != 0
+
+    # The package's own config and data (its consul.hcl, the home CA copy and the Raft-less client
+    # state). Nothing else lives here.
+    - name: Remove the package's configuration and data
+      ansible.builtin.file:
+        path: /volume1/consul
+        state: absent
