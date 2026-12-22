@@ -29,6 +29,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -40,7 +41,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/oschwald/maxminddb-golang"
+	"github.com/oschwald/maxminddb-golang/v2"
 )
 
 const (
@@ -152,7 +153,12 @@ type database struct {
 
 func (d *database) lookup(ip net.IP) (record, bool, error) {
 	var rec record
-	err := d.reader.Lookup(ip, &rec)
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return rec, false, fmt.Errorf("invalid address %q", ip)
+	}
+	// Unmap: a 4-in-6 address (net.ParseIP returns 16 bytes) must be looked up as the IPv4 it is.
+	err := d.reader.Lookup(addr.Unmap()).Decode(&rec)
 	return rec, rec.Country.ISOCode != "", err
 }
 
@@ -165,7 +171,7 @@ func loadDatabase(path string) (*database, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := maxminddb.FromBytes(raw)
+	r, err := maxminddb.OpenBytes(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

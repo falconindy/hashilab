@@ -227,3 +227,40 @@ func BenchmarkDecide(b *testing.B) {
 		decide(cfg, db.lookup, ips[i%len(ips)])
 	}
 }
+
+// The reader itself, against the real database when it is present (the fake lookups above never touch it).
+func TestDatabaseLookup(t *testing.T) {
+	path := os.Getenv("GEOFENCE_TEST_DB")
+	if path == "" {
+		path = "/clusterdata/geoip/GeoLite2-City.mmdb"
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Skipf("no database at %s", path)
+	}
+	db, err := loadDatabase(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		ip   net.IP
+		want string
+	}{
+		{"ipv4", net.ParseIP("8.8.8.8"), "US"},
+		{"ipv4 as 4 bytes", net.ParseIP("8.8.8.8").To4(), "US"},
+		{"ipv4-mapped", net.ParseIP("::ffff:8.8.8.8"), "US"},
+		{"ipv6", net.ParseIP("2001:4860:4860::8888"), "US"},
+		{"private", net.ParseIP("10.0.1.5"), ""},
+	} {
+		r, found, err := db.lookup(c.ip)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if r.Country.ISOCode != c.want || found != (c.want != "") {
+			t.Errorf("%s: got %q found=%v, want %q", c.name, r.Country.ISOCode, found, c.want)
+		}
+	}
+	if _, _, err := db.lookup(net.IP{1, 2, 3}); err == nil {
+		t.Error("malformed address: want an error")
+	}
+}
