@@ -1,21 +1,19 @@
 # k8s/ — manifests for the k3s cluster
 
-The plan is in `K3S_MIGRATION.md`. These are the conventions every manifest here
-follows, so each phase doesn't reinvent them.
+Flux reconciles this tree onto the k3s cluster. These are the conventions every manifest
+here follows.
 
 ## Layout and applying
 
 One directory per deployable unit (the thing you apply and roll back together), in one
-of two tiers. The tier is not a namespace and not a label; it is whether the unit
-replaces a Nomad job:
+of two tiers. The tier is not a namespace and not a label; it is whether the unit is a
+service of the lab or the cluster's own machinery:
 
-- `apps/<name>/` has a Nomad job it replaces and moves over with `bin/k8s-handoff`.
-  It lives in a `lab.home/network-policy: baseline` namespace and is committed at
-  `replicas: 0` until its handoff, then at `replicas: 1` (git states what runs; see
-  "Stateful services").
+- `apps/<name>/` is a service the lab runs for its users (Grafana, Home Assistant, the
+  media stack, ...), in a namespace of its own.
 - `platform/<name>/` is everything the cluster runs for itself: charts (`helmchart.yaml`),
-  the network policy baseline, RBAC, observability, Headlamp. These live in namespaces the
-  baseline leaves alone, and nothing hands them off.
+  the network policy baseline, RBAC, observability, Headlamp. Many live in namespaces the
+  baseline leaves alone.
 
 **File names.** Lowercase, kebab-case, `.yaml`. A file is named for what is in it, not for
 the app, so the same name means the same thing in every directory:
@@ -74,33 +72,27 @@ you have not set up the plugin), apply through a server:
 ssh nomad0.m.falconindy.com k3s kubectl apply -f - < k8s/<app>.yaml
 ```
 
-## Mirror the Nomad job
+## Workload defaults
 
-- **Replicas and rollout follow the Nomad job.** Only the internal `traefik` job
-  declares redundancy (`count = 2`); everything else runs one copy. Don't add
-  replicas "because Kubernetes".
-- **Security context mirrors the job's** `cap_drop`/`cap_add`/`security_opt`:
-  `capabilities.drop: ["ALL"]` plus the same `add` list, and
-  `allowPrivilegeEscalation: false` for `no-new-privileges`.
-- **Resources:** `requests` from the job's `cpu`/`memory`, and a memory `limit`
-  equal to `memory` (or `memory_max` where the job sets one).
-- **Probes** mirror the job's `check` blocks.
+- **Replicas:** one copy unless the service needs redundancy. Only the internal Traefik runs
+  two; don't add replicas "because Kubernetes". The exception is a database on local volumes,
+  which runs one instance per node so any node can drain.
+- **Security context:** `capabilities.drop: ["ALL"]` plus only the capabilities the container
+  needs, and `allowPrivilegeEscalation: false`.
+- **Resources:** `requests` sized to what the service uses, and a memory `limit`.
+- **Probes** on anything that can wedge without exiting.
 - **Pinned images**, so Renovate (`renovate.json`) can bump them. `:latest` images
-  from the private registry pull with the default `Always` policy, which is what
-  `force_pull` does.
+  from the private registry pull with the default `Always` policy.
 
 ## Apps that trust only a loopback proxy (Sonarr, Radarr)
 
-Behind the Nomad mesh these apps saw their Envoy sidecar on loopback and believed the client
-address it forwarded, so "no login from local addresses" worked. They believe an
-`X-Forwarded-For` **only from a loopback connection**, so behind Traefik, which connects from a
-pod address, they demand a login and build `http://` redirect URLs (a dead end when only
-`websecure` has a route). Their own setting fixes it: put the pod network in `TrustedNetworks`
+These apps believe an `X-Forwarded-For` **only from a loopback connection**, so behind
+Traefik, which connects from a pod address, they demand a login and build `http://` redirect
+URLs (a dead end when only `websecure` has a route). Their own setting fixes it: put the pod network in `TrustedNetworks`
 (`<TrustedNetworks>10.42.0.0/16</TrustedNetworks>` in `config.xml`, edited while the app is
 stopped). Then a LAN client is local and a public address still gets the login. It is not
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, which these apps ignore. Verify by the **first**
-response (a 200, not a redirect), never by following redirects: that is how this was once
-missed.
+response (a 200, not a redirect), never by following redirects.
 
 ## Storage
 
@@ -108,9 +100,9 @@ State lives on the NAS share, mounted at `/clusterdata` on every server. A pod d
 **not** mount it with a `hostPath`: Pod Security forbids `hostPath` volumes (at `baseline`
 and above), so an administrator declares the directory as a `PersistentVolume`, bound by
 `claimRef` to one claim in one namespace, and the pod mounts the claim. Only what is
-declared can be mounted, and no other namespace can claim it. It is still the identical
-bind-mount model as the Nomad job (the PV is a `hostPath` volume under the hood), needs no
-per-pod NFS mount, and keeps host-level ownership exactly as it is today.
+declared can be mounted, and no other namespace can claim it. The PV is a
+`hostPath` volume under the hood, so it needs no per-pod NFS mount and keeps host-level
+ownership as it is on the share.
 
 ```yaml
 # In the pod:
@@ -142,7 +134,7 @@ spec:
 
 One directory per service with several subdirectories (stirling) is one volume with a
 `subPath` per mount. The share is an autofs mount, so the first access mounts it. Match
-the user the Nomad job runs as with `securityContext.runAsUser`/`runAsGroup` (for example
+the user that owns the data with `securityContext.runAsUser`/`runAsGroup` (for example
 `999:999` for postgres). `fsGroup` has no effect on a `hostPath`.
 
 **Pod Security.** The API server enforces `baseline` on every namespace by default
@@ -161,17 +153,16 @@ MOUNT_ATTR_IDMAP ... invalid argument`. Set it on stateless pods (the public edg
 only ConfigMap and Secret volumes, is the first); `bin/k8s-lint` rejects the combination.
 
 A PersistentVolume on a `hostPath` ties the pod to nodes that mount the share, which is all three servers
-and not the bastion (it is not in the cluster, by decision 9).
+and not the bastion (it is not in the cluster).
 
 ## Secrets from Vault
 
-The Vault Secrets Operator replaces the Nomad job's `vault {}` and
-`template { secret ... }` blocks. The Vault side is `tofu/modules/vault/k8s-wi`:
+The Vault Secrets Operator delivers secrets from Vault as Kubernetes Secrets. The Vault
+side is `tofu/modules/vault/k8s-wi`:
 a pod's service-account token (audience `vault`) logs in to the `jwt-k8s` method
 and gets a token that can read **`kv/default/<its own namespace>/*`** and nothing
-else. The first path segment stays `default` because that is the Nomad namespace
-every existing secret lives under, so **name the namespace after the Nomad job**
-and the job's existing secret at `kv/default/<job>` is found unchanged.
+else. The first path segment is `default`, the namespace the secrets were created under, so
+an app's secret lives at `kv/default/<app>` and the namespace is named after the app.
 
 Each app namespace carries its own ServiceAccount and VaultAuth, because the
 namespace in the token must be the app's, so one shared auth object would scope
@@ -198,7 +189,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/<app> # the same path the Nomad job reads
+  path: default/<app>
   refreshAfter: 60s
   destination: { name: <secret-name>, create: true }
 ```
@@ -221,7 +212,6 @@ metadata:
     lab.home/dashboard: "true"
     # lab.home/dashboard-uri: /dashboard/        # open the tile at a path, not at /
     # lab.home/dashboard-workload: <deployment>  # when the Deployment is not named like the route's Service
-    # lab.home/dashboard-nomad-job: <job>        # front-door routes of Nomad-hosted services: the Nomad UI link
 ```
 
 - **Name and link** come from the route's own host: the `.i.falconindy.com` one if it has one (the tile's
@@ -251,8 +241,7 @@ label is denied, not allowed, so a new app needs **no label at all**.
    pods, including that the unlabelled one is denied. A last phase applies the public edge's
    own policy (`platform/ingress-public/policy.yaml`, as committed) to a pod with the edge's
    labels in a third throwaway namespace, and proves what it may and may not reach; run it
-   after any edit to that file (`--no-edge` skips it, `--no-nomad` skips the cases that need
-   a Nomad container on the nodes).
+   after any edit to that file (`--no-edge` skips it).
 3. Existing app namespaces still carry `lab.home/network-policy: baseline`. It is accepted
    and now redundant; leave it or drop it.
 
@@ -278,11 +267,6 @@ ingress:
 ingress: [{ fromEndpoints: [{}] }]
 egress: [{ toEndpoints: [{}] }]
 
-# Egress to a Nomad service through its Traefik (nodes, port 443):
-egress:
-  - toEntities: [host, remote-node]
-    toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
-
 # Talking to the Kubernetes API (an operator or controller), as Headlamp and the CloudNativePG operator do:
 egress:
   # `kube-apiserver` is the API servers' addresses, which are the nodes' own: always
@@ -307,52 +291,35 @@ egress:
 # This needs the node firewall to admit Cilium's DNS proxy (the "cilium dns proxy" rules
 # in os/etc/nftables.conf.j2); without them every lookup from such a pod times out.
 
-# Prometheus scraping the app's metrics port:
+# Prometheus scraping the app's metrics port (apps/postgres/policy.yaml):
 ingress:
-  - fromEntities: [host, remote-node, world]
-    toPorts: [{ ports: [{ port: "9102", protocol: TCP }] }]
+  - fromEndpoints:
+      - matchLabels:
+          "k8s:io.kubernetes.pod.namespace": observability
+          "k8s:app.kubernetes.io/name": prometheus
+    toPorts: [{ ports: [{ port: "9187", protocol: TCP }] }]
 ```
 
 How Cilium classifies traffic here, measured and not assumed (each cost a test):
 
 - **A node's address is `host` (its own node) or `remote-node` (another).** Egress to
-  a Nomad service or a hub is therefore `toEntities: [host, remote-node]`; naming the
-  nodes' IPs with `toCIDR` does not match.
-- **A Nomad container (Prometheus, the hub bridge) is `world`**, on the same node and
-  across nodes, because its bridge address (`172.26.64.0/20`) is not a cluster
-  address. So the scrape allow must say `world`, as above. That means "anything
-  outside the cluster that can route to a pod address", in practice the nodes and the
-  Nomad containers on them; keep it to the metrics port. A `fromCIDR` for the Nomad
-  bridge range does **not** work across nodes.
+  a service on the nodes themselves is therefore `toEntities: [host, remote-node]`;
+  naming the nodes' IPs with `toCIDR` does not match.
+- **A host-network pod is not a Cilium endpoint**; its traffic is `host` or `remote-node`,
+  so scraping one (node-exporter) is allowed by entity, not by pod labels.
 - **The kubelet's health probes need no rule**, and a node can always reach the pods
   on itself; reaching pods on other nodes needs an allow.
 - **An empty `ingress: [{}]` or `egress: [{}]` rule** selects no peers but switches
   enforcement on for that direction, which is how the baseline denies everything.
 
-## Stateful services: one writer, ever
+## Stateful services: one writer
 
 Services whose state is one directory (postgres, mosquitto, homeassistant,
-zwave-js, ...) must never run on both schedulers, and never two pods at once on one
-scheduler: their Deployment sets `strategy: { type: Recreate }`, because the default
-RollingUpdate starts the new pod before stopping the old one. `bin/k8s-lint` fails a
-Deployment that writes to a PersistentVolumeClaim and does not. Commit the Deployment with
-`replicas: 0` and move it with the fenced handoff, which stops and verifies the
-old side before starting the new one and is its own rollback. **After the handoff, commit
-`replicas: 1`.** The 0 only exists to stop an apply from starting a second writer beside
-the Nomad copy; once that copy is gone it is a falsehood, and anything that applies the
-file (a plain `kubectl apply`, which put an app's count back to 0 and removed its pod on
-2026-12-11, or Flux, which does it on every reconcile) would stop the app:
-
-```bash
-bin/nas-snapshot create pre-<service>                     # instant restore point
-bin/k8s-handoff to-k3s   <nomad-job> <namespace>/<deployment> --dry-run
-bin/k8s-handoff to-k3s   <nomad-job> <namespace>/<deployment> --snapshot   # suspends the Flux unit, commits replicas: 1
-git push                                                                    # yours; the tool never pushes
-bin/k8s-handoff resume   <namespace>/<deployment>                           # refuses until Flux has fetched the commit
-bin/k8s-handoff to-nomad <nomad-job> <namespace>/<deployment>               # rollback, same bracket
-```
-
-The Nomad job is stopped, never purged, until the clique has soaked.
+zwave-js, ...) must never run two pods at once: their Deployment sets
+`strategy: { type: Recreate }`, because the default RollingUpdate starts the new pod before
+stopping the old one. `bin/k8s-lint` fails a Deployment that writes to a PersistentVolumeClaim
+and does not. Take a restore point of the share before risky changes with
+`bin/nas-snapshot create <label>`.
 
 ## Devices
 
@@ -367,7 +334,7 @@ resources:
 ```
 
 The runtime gives the device nodes to the pod's own `runAsUser`/`runAsGroup`, so any user works
-(proved with a non-root transcode on all three nodes, K3S_MIGRATION.md Phase 2 item 7). Each
+(proved with a non-root transcode on all three nodes). Each
 node advertises three slots, so up to three containers share its one GPU. The plugin's own
 namespace is the one place a `hostPath` is allowed: it is labelled Pod Security `privileged`,
 and `bin/k8s-lint` allows `hostPath` only in a namespace carrying that label (or an exempt one).
@@ -400,7 +367,7 @@ applies to it: its exposure is the node firewall's port (`firewall_job_ports`).
 ## Node loss
 
 A pod gets a 30 s `not-ready` and `unreachable` toleration when it is created (set on the
-API server by `k3s_node_loss_toleration_seconds`, item H2), so a singleton on a dead node
+API server by `k3s_node_loss_toleration_seconds`), so a singleton on a dead node
 is rescheduled instead of waiting the Kubernetes default of 300 s. **Measured on
 2026-12-10** (a node's k3s stopped and its shims killed, with a `stirling` pod on it): the
 node was marked NotReady after about 70 s, the replacement was created about 30 s later,
@@ -418,11 +385,3 @@ bin/k8s-lint            # static: Recreate on writable state, no pod hostPath, P
                         # entrypoint
 bin/k8s-netpol-check    # live: the network policy matrix, from real pods
 ```
-
-## Open
-
-- **The Z-Wave stick** (Phase 6, with Home Assistant): the radio is settled (see Devices
-  below) and the stick should take the same route, another `--device` entry in
-  `platform/generic-device-plugin`. A serial adapter is a `/dev/ttyUSB*` or `/dev/ttyACM*`
-  node, which that plugin also handles; check its group (`dialout`) and whether the stick
-  must stay at a fixed path for Home Assistant's own config.
