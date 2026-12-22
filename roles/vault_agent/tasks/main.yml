@@ -24,7 +24,7 @@
 # bind_secret_id=false on this role (see tofu/modules/vault/approle/main.tf), so
 # the role_id alone is the AppRole login credential — not safe to hold as a
 # static file in git. Minted by tofu and read live instead of committed, same
-# controller-side lookup rationale as the Consul/Nomad tokens above (the "Deploy
+# controller-side lookup rationale (the "Deploy
 # All" play is become:true, which sudo-scrubs VAULT_TOKEN from delegated tasks;
 # lookups evaluate in the ansible-playbook process, where the OIDC login token
 # (~/.vault-token) is still available).
@@ -40,17 +40,6 @@
     content: "{{ vault_agent_role_id }}\n"
     dest: /etc/vault-agent.d/agent.roleid
     mode: "0640"
-  notify: Restart vault-agent
-
-- name: Deploy consul vault-agent config
-  ansible.builtin.copy:
-    src: "os/etc/vault-agent.d/{{ item }}"
-    dest: "/etc/vault-agent.d/{{ item }}"
-    mode: "0644"
-  loop:
-    - consul-tls.hcl
-    - consul-server.tpl
-  when: "'consul_clients' in group_names or 'consul_servers' in group_names"
   notify: Restart vault-agent
 
 - name: Deploy vault vault-agent config

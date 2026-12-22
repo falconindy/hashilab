@@ -9,7 +9,3 @@ ansible_python_interpreter: /var/packages/python314/target/bin/python3
 
 # DSM's sftp/scp subsystems are flaky under Ansible; dd-over-SSH is reliable.
 ansible_ssh_transfer_method: piped
-
-# Consul on DSM: SynoCommunity `consul` package, config read from -config-dir.
-synology_consul_config_dir: /volume1/consul/etc/consul.d
-synology_consul_package: consul

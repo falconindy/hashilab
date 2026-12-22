@@ -22,9 +22,6 @@
     - role: systemd
       tags: ["systemd"]
 
-    - role: consul
-      tags: ["consul"]
-
     - role: vault
       tags: ["vault"]
       when: "'vault_servers' in group_names"
@@ -64,12 +61,11 @@
       tags: ["coredns"]
       when: "'k3s_servers' in group_names and (coredns_host_enabled | default(false) | bool)"
 
-# Config/package changes to consul and vault deliberately do NOT restart
+# Config/package changes to vault and k3s deliberately do NOT restart
 # the daemon in place — that would risk quorum on a three-node control plane.
 # Each role instead flags its host (the *_restart_needed facts, set by handlers).
-# This play collects those flags and prints the health-aware `nom rollingrestart`
-# commands to run by hand. Tagged `always` so the report shows even on a tag-
-# scoped run (e.g. --tags consul).
+# This play collects those flags and prints the restarts to run by hand. Tagged
+# `always` so the report shows even on a tag-scoped run (e.g. --tags vault).
 - name: Report pending control-plane restarts
   hosts: all
   gather_facts: false
@@ -91,7 +87,6 @@
             })
           }}
       loop:
-        - consul
         - vault
         - k3s
 
@@ -109,15 +104,15 @@
           {% if p.key == 'k3s' %}
             systemctl restart k3s   # one server at a time, wait for Ready between; (re)start on: {{ p.value | join(', ') }}
           {% else %}
-            nom rollingrestart {{ p.key }}   # changed on: {{ p.value | join(', ') }}
+            systemctl restart {{ p.key }}   # one server at a time, wait for it to rejoin (unseal is automatic) between; on: {{ p.value | join(', ') }}
           {% endif %}
           {% endfor %}
           {% else %}
           All control-plane config converged; no rolling restart needed.
           {% endif %}
 
-# The Synology NAS: not Debian, so it runs its own thin role (Consul client
-# config only). Connection identity comes from group_vars/synology.yml.
+# The Synology NAS: not Debian, so it runs its own thin role (the clusterdata
+# snapshot script). Connection identity comes from group_vars/synology.yml.
 - name: Deploy Synology
   hosts: synology
   gather_facts: false
