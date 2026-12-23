@@ -12,7 +12,7 @@ metadata:
   name: default
   namespace: maramon
 spec:
-  vaultConnectionRef: vault-secrets-operator-system/default
+  vaultConnectionRef: vault-secrets-operator-system/openbao
   method: jwt
   mount: jwt-k8s
   jwt:
