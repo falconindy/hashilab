@@ -61,13 +61,14 @@ data:
   dashboards.yml: |
     apiVersion: 1
     providers:
-      # Dashboards live as standalone JSON in the repo (grafana/dashboards/*.json) and are rsynced to
-      # /clusterdata/grafana/dashboards by bin/deploy-grafana-dashboards. Grafana polls the folder
-      # and hot-reloads changes, so editing one needs no redeploy.
+      # Dashboards live as standalone JSON in the repo (dashboards/*.json), become the
+      # grafana-dashboards ConfigMap (kustomization.yaml) and are mounted at /etc/grafana/dashboards.
+      # Flux applies an edit, the kubelet syncs the volume and Grafana's poll picks it up: no
+      # restart.
       - name: homelab
         type: file
         allowUiUpdates: true
         updateIntervalSeconds: 30
         options:
-          path: /var/lib/grafana/dashboards
+          path: /etc/grafana/dashboards
           foldersFromFilesStructure: true

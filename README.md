@@ -183,18 +183,18 @@ CLAUDE.md         detailed architecture notes
 
 ### Operator tooling (`bin/`)
 
-| Script                                     | Purpose                                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `vault-ssh-agent`                          | Mint a short-lived SSH cert off the OpenBao CA and load it into ssh-agent (drives Ansible) |
-| `tofu-state`                               | Run `tofu` with its state backend reachable over an SSH tunnel to the bastion              |
-| `k8s-lint`, `flux-units`                   | Check the manifest conventions; regenerate the Flux `Kustomization` per directory          |
-| `k8s-netpol-check`                         | Prove the network-policy baseline denies what it should, on the live cluster               |
-| `nas-snapshot`                             | Take, list and prune the Btrfs snapshots of `clusterdata` on the NAS                       |
-| `k3s-restore-rehearsal`                    | Restore an etcd snapshot into a throwaway cluster to prove it works                        |
-| `cfctl`                                    | Manage `#managed` Cloudflare CNAMEs from OpenBao-stored credentials                        |
-| `deploy-www` / `deploy-grafana-dashboards` | Rsync the SPA / dashboards to `clusterdata`                                                |
-| `teslamate-dashboards`                     | Push TeslaMate's Grafana dashboards, from a git reference of its repository                |
-| `registryctl`                              | Manage the private container registry                                                      |
+| Script                   | Purpose                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `vault-ssh-agent`        | Mint a short-lived SSH cert off the OpenBao CA and load it into ssh-agent (drives Ansible) |
+| `tofu-state`             | Run `tofu` with its state backend reachable over an SSH tunnel to the bastion              |
+| `k8s-lint`, `flux-units` | Check the manifest conventions; regenerate the Flux `Kustomization` per directory          |
+| `k8s-netpol-check`       | Prove the network-policy baseline denies what it should, on the live cluster               |
+| `nas-snapshot`           | Take, list and prune the Btrfs snapshots of `clusterdata` on the NAS                       |
+| `k3s-restore-rehearsal`  | Restore an etcd snapshot into a throwaway cluster to prove it works                        |
+| `cfctl`                  | Manage `#managed` Cloudflare CNAMEs from OpenBao-stored credentials                        |
+| `deploy-www`             | Rsync the SPA to `clusterdata`                                                             |
+| `teslamate-dashboards`   | Push TeslaMate's Grafana dashboards, from a git reference of its repository                |
+| `registryctl`            | Manage the private container registry                                                      |
 
 ---
 

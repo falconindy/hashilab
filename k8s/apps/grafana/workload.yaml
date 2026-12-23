@@ -172,6 +172,11 @@ spec:
             - { name: data, mountPath: /var/lib/grafana }
             - { name: tmp, mountPath: /tmp }
             - {
+                name: dashboards,
+                mountPath: /etc/grafana/dashboards,
+                readOnly: true,
+              }
+            - {
                 name: provisioning,
                 mountPath: /etc/grafana/provisioning/datasources/homelab.yml,
                 subPath: datasources.yml,
@@ -190,6 +195,8 @@ spec:
           emptyDir: {}
         - name: provisioning
           configMap: { name: grafana-provisioning }
+        - name: dashboards
+          configMap: { name: grafana-dashboards }
 ---
 apiVersion: v1
 kind: Service

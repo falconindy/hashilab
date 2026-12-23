@@ -12,3 +12,19 @@ resources:
   - vault.yaml
   - policy.yaml
   - route.yaml
+
+# The repo's own dashboards (dashboards/*.json), mounted at /etc/grafana/dashboards and read by the
+# `homelab` file provider (config.yaml). No name hash, on purpose: the pod must keep the same
+# ConfigMap name so an edit reaches it through the kubelet's volume sync (about a minute) and
+# Grafana's own poll, with no restart. A hash would roll the Deployment, and with Recreate that is
+# downtime, for a dashboard edit. One ConfigMap holds all of them and must stay under 1 MiB.
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: grafana-dashboards
+    files:
+      - dashboards/cloudnative-pg.json
+      - dashboards/flux.json
+      - dashboards/log-explorer.json
+      - dashboards/node-overview.json
+      - dashboards/public-edge.json

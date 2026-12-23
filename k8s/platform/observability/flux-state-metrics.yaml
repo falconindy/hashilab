@@ -2,7 +2,7 @@
 # kube-state-metrics, running ONLY in its
 # custom-resource mode, that turns every Flux object into a `gotk_resource_info` series carrying
 # its name, kind, Ready condition, suspended flag and revision. The Grafana dashboard
-# (grafana/dashboards/flux.json) and any alert on "a unit is not Ready" read it.
+# (k8s/apps/grafana/dashboards/flux.json) and any alert on "a unit is not Ready" read it.
 #
 # Why a second instance and not the existing one (kube-state-metrics.yaml): that one feeds the
 # Kubernetes alerts in prometheus.yaml, and a mistake in a custom-resource configuration
