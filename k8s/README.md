@@ -62,8 +62,9 @@ kubectl get nodes                                  # browser opens for the passk
 kubectl apply --dry-run=server -f k8s/<app>.yaml
 ```
 
-There is no VIP in front of the three API servers: the default context (`k3s-nomad0`) uses nomad0,
-and `--context k3s-nomad1` or `k3s-nomad2` reach the others. **Break-glass:** if
+The default context uses `k8s.i.falconindy.com`, which has one A record per API server, so a node
+being down does not matter. `--context k3s-nomad0` (or `-nomad1`, `-nomad2`) names one server, for
+when DNS is the thing that is broken. **Break-glass:** if
 pocket-id is down, `ssh nomad0.m.falconindy.com k3s kubectl ...` uses the node's own admin
 credentials and needs neither pocket-id nor OIDC. Before OIDC is switched on (or if
 you have not set up the plugin), apply through a server:
@@ -244,8 +245,6 @@ label is denied, not allowed, so a new app needs **no label at all**.
    own policy (`platform/ingress-public/policy.yaml`, as committed) to a pod with the edge's
    labels in a third throwaway namespace, and proves what it may and may not reach; run it
    after any edit to that file (`--no-edge` skips it).
-3. Existing app namespaces still carry `lab.home/network-policy: baseline`. It is accepted
-   and now redundant; leave it or drop it.
 
 The exempt namespaces (`network-policy/exempt-namespaces.yaml`: `kube-system`, `traefik`,
 `observability`, `cert-manager`, `metallb-system`, `vault-secrets-operator-system`,

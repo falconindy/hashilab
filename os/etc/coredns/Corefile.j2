@@ -5,6 +5,7 @@
 #                     names below that must work with k3s down: they go straight to their hosts
 #   vault.i...        the three OpenBao servers (a more specific zone than i.falconindy.com, so it
 #                     wins). Not through Traefik: OpenBao is what k3s's secrets come from.
+#   k8s.i...          the three Kubernetes API servers, likewise (the API is not behind Traefik).
 #   m.falconindy.com  the machines, by name, never with TLS: <host>.m.falconindy.com
 #   everything else   AdGuard on k3s, or a public resolver when AdGuard does not answer
 # The `reload` plugin picks up edits to this file, so a change does not restart the resolver.
@@ -63,6 +64,21 @@ vault.i.falconindy.com:{{ coredns_port }} {
     hosts {
 {% for host in groups['openbao_servers'] %}
         {{ hostvars[host]['ansible_host'] }} vault.i.falconindy.com
+{% endfor %}
+    }
+
+    header {
+        response set ra
+    }
+}
+
+# The Kubernetes API, straight to the k3s servers (any one answers: each is a server).
+k8s.i.falconindy.com:{{ coredns_port }} {
+    import common
+
+    hosts {
+{% for host in groups['k3s_servers'] %}
+        {{ hostvars[host]['ansible_host'] }} k8s.i.falconindy.com
 {% endfor %}
     }
 

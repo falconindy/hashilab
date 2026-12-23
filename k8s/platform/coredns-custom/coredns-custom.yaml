@@ -46,6 +46,17 @@ data:
             10.0.100.102 vault.i.falconindy.com
         }
     }
+  # The Kubernetes API, straight to the servers (not behind Traefik). More specific than
+  # i.falconindy.com, so it wins. Keep in step with the Corefile of roles/coredns.
+  k8s-i-falconindy.server: |
+    k8s.i.falconindy.com:53 {
+        errors
+        hosts {
+            10.0.100.100 k8s.i.falconindy.com
+            10.0.100.101 k8s.i.falconindy.com
+            10.0.100.102 k8s.i.falconindy.com
+        }
+    }
   # The machines, by name, never with TLS. Keep in step with the node resolvers' Corefile.
   m-falconindy.server: |
     m.falconindy.com:53 {
