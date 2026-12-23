@@ -254,7 +254,7 @@ label is denied, not allowed, so a new app needs **no label at all**.
    after any edit to that file (`--no-edge` skips it).
 
 The exempt namespaces (`network-policy/exempt-namespaces.yaml`: `kube-system`, `traefik`,
-`observability`, `cert-manager`, `metallb-system`, `vault-secrets-operator-system`,
+`observability`, `metallb-system`, `vault-secrets-operator-system`,
 `front-door`) are cluster plumbing with many flows, where a mistake takes the cluster
 down. **Apply that file before the baseline**, and take a namespace off the list, one at a
 time, once it has its own policy. The cluster is IPv4 only, and every `except` list below
