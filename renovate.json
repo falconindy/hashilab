@@ -52,6 +52,15 @@
       ]
     },
     {
+      "description": "The OpenBao version in its Ansible role defaults (the .deb is checked against the release's checksums.txt, so nothing else changes with it)",
+      "customType": "regex",
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "openbao/openbao",
+      "extractVersionTemplate": "^v(?<version>.+)$",
+      "managerFilePatterns": ["/^roles/openbao/defaults/main\\.yml$/"],
+      "matchStrings": ["openbao_version:\\s*\"(?<currentValue>[^\"]+)\""]
+    },
+    {
       "description": "Update k3s version in k3s role defaults (tags look like v1.36.7+k3s1)",
       "customType": "regex",
       "datasourceTemplate": "github-releases",

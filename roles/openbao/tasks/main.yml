@@ -18,7 +18,7 @@
   ansible.builtin.get_url:
     url: "{{ openbao_deb_url }}"
     dest: "/var/cache/openbao_{{ openbao_version }}_amd64.deb"
-    checksum: "sha256:{{ openbao_deb_sha256 }}"
+    checksum: "sha256:{{ openbao_checksums_url }}"
     owner: root
     group: root
     mode: "0644"

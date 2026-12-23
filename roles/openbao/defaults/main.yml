@@ -2,10 +2,12 @@
 # OpenBao, the secrets store and SSH CA (a fork of Vault). It unseals itself from a key sealed to the node's TPM (the static seal; see tasks/main.yml), so
 # nothing depends on a cloud KMS.
 
+# The only thing to change for an upgrade (Renovate does): the .deb is checked against the release's
+# own checksums.txt, so there is no hash to keep in step.
 openbao_version: "2.7.4"
-# sha256 of the .deb in the release's checksums.txt. Change it with the version.
-openbao_deb_sha256: "7798f67147dbde874f3169ded29fa1fb9978034a5eda2f03c190e2f8e4361816"
-openbao_deb_url: "https://github.com/openbao/openbao/releases/download/v{{ openbao_version }}/openbao_{{ openbao_version }}_linux_amd64.deb"
+openbao_release_url: "https://github.com/openbao/openbao/releases/download/v{{ openbao_version }}"
+openbao_deb_url: "{{ openbao_release_url }}/openbao_{{ openbao_version }}_linux_amd64.deb"
+openbao_checksums_url: "{{ openbao_release_url }}/checksums.txt"
 
 # The ports (openbao_api_port, openbao_cluster_port) are in inventory/group_vars/all.yml.
 
