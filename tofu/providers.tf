@@ -1,9 +1,11 @@
-# The Vault provider reads VAULT_ADDR and VAULT_TOKEN from the environment. Log
-# in first:
+# The address is set here (local.vault_address, the OpenBao API), so VAULT_ADDR in the environment
+# does not matter. The token is the only thing read from outside: VAULT_TOKEN, or the file
+# `bao login` writes (~/.vault-token). Log in first:
 #
-#   vault login -method=oidc            # passkey -> admin token
-#   export VAULT_ADDR=https://vault.i.falconindy.com:8200
+#   BAO_ADDR=https://vault.i.falconindy.com:8200 bao login -method=oidc   # passkey -> admin token
 #   tofu -chdir=tofu plan
 #
 # No credentials are hardcoded here on purpose.
-provider "vault" {}
+provider "vault" {
+  address = local.vault_address
+}

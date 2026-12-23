@@ -40,12 +40,13 @@ Policies:
 
 ## Auth
 
-The providers read the environment:
+The provider's address is in the config (`local.vault_address`), so `VAULT_ADDR` is not needed and
+a stale one is ignored. Only the token comes from outside: `~/.vault-token`, which `bao login` writes
+(or `VAULT_TOKEN`):
 
 ```bash
 export BAO_ADDR=https://vault.i.falconindy.com:8200
 bao login -method=oidc            # passkey -> admin token, written to ~/.vault-token
-export VAULT_ADDR=$BAO_ADDR       # the provider reads VAULT_ADDR (and the token file)
 ```
 
 The OIDC module needs the Pocket-ID "Vault" client's credentials. Rather than
