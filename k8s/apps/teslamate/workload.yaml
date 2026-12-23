@@ -51,7 +51,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: teslamate/teslamate:4.6.0
+          image: teslamate/teslamate:4.6.0@sha256:30d781392e3633f01ef3071fbf1bc771233f69c185abdbe9f45e453992d74c61
           ports:
             - name: http
               containerPort: 8080

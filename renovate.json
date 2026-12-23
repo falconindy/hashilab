@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "docker:enableMajor"],
+  "extends": ["config:recommended", "docker:enableMajor", "docker:pinDigests"],
   "kubernetes": {
     "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"]
   },
@@ -52,7 +52,7 @@
       "datasourceTemplate": "docker",
       "managerFilePatterns": ["/^roles/omada_controller/defaults/main\\.yml$/"],
       "matchStrings": [
-        "omada_controller_image:\\s*\"(?<depName>[^:\"]+):(?<currentValue>[^\"]+)\""
+        "omada_controller_image:\\s*\"(?<depName>[^:\"]+):(?<currentValue>[^\"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?\""
       ]
     },
     {

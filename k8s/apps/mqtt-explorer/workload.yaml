@@ -51,7 +51,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: smeagolworms4/mqtt-explorer:browser-1.0.3
+          image: smeagolworms4/mqtt-explorer:browser-1.0.3@sha256:8c8a92b9727af767d840f484e22499e852203f2987f750ad384c3fc630c8b80b
           ports:
             - name: http
               containerPort: 4000

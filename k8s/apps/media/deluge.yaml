@@ -35,7 +35,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: server
-          image: linuxserver/deluge:amd64-2.2.0-ls381
+          image: linuxserver/deluge:amd64-2.2.0-ls381@sha256:d12fb726e4fed6d1f07141a1684f970550545dd0606652aa55c032115c602f9c
           ports:
             - name: http
               containerPort: 8112

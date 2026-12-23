@@ -221,7 +221,7 @@ spec:
       serviceAccountName: vector
       containers:
         - name: vector
-          image: timberio/vector:0.64.0-debian
+          image: timberio/vector:0.64.0-debian@sha256:7082f74b3b403057f75fdde4233a61e91c665b3c94106cd1792b86c2a5042a63
           args: ["--config-yaml", "/etc/vector/vector.yml"]
           env:
             # The kubernetes_logs source scopes its pod watch to this node.

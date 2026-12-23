@@ -56,7 +56,7 @@ def die(msg):
 
 def default_ref():
     """The release the teslamate image runs: image teslamate/teslamate:4.5.0 -> v4.5.0."""
-    m = re.search(r"image:\s*teslamate/teslamate:(\S+)", TESLAMATE_MANIFEST.read_text())
+    m = re.search(r"image:\s*teslamate/teslamate:([^\s@]+)", TESLAMATE_MANIFEST.read_text())
     if not m:
         die(f"no teslamate/teslamate image in {TESLAMATE_MANIFEST}; give a reference")
     return "v" + m.group(1).lstrip("v")

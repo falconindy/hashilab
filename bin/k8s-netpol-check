@@ -47,8 +47,8 @@ out=netpol-check-out # labelled exempt: no policy
 edge=netpol-check-edge # unlabelled too; carries the public edge's real policy (phase 3)
 geo=netpol-check-geo # unlabelled too; carries the geo filter's real policy (phase 3)
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-curl_img=curlimages/curl:8.23.0
-nginx_img=nginx:1.31.11-alpine
+curl_img=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+nginx_img=nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 pass=0
 fail=0
 

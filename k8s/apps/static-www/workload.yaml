@@ -43,7 +43,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: server
-          image: nginx:1.31.11-alpine
+          image: nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
           ports:
             - name: http
               containerPort: 8080
@@ -83,7 +83,7 @@ spec:
               readOnly: true
         # The read-only API proxy: loopback only, one list path, nothing else (see the header).
         - name: k8s-proxy
-          image: registry.k8s.io/kubectl:v1.38.0
+          image: registry.k8s.io/kubectl:v1.38.0@sha256:7e9c684fa950b451d3e0a1a70f58ed5896873280819abdf83987bddbac65e9c5
           args:
             - proxy
             - --address=127.0.0.1

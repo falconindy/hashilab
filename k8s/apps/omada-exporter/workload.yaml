@@ -46,7 +46,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: rcooler/omada_exporter:2.4.5
+          image: rcooler/omada_exporter:2.4.5@sha256:56dccab66967461c20f7bfd48c4c3f0106ff40c86bb3790ab79cbc9b409cd61b
           ports:
             - name: metrics
               containerPort: 9202

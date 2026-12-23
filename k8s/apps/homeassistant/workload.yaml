@@ -59,7 +59,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: homeassistant
-          image: homeassistant/home-assistant:2026.12.3
+          image: homeassistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
           env:
             - { name: TZ, value: America/New_York }
             - { name: S6_SERVICES_GRACETIME, value: "30000" }

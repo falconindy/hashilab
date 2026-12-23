@@ -1238,7 +1238,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: prometheus
-          image: prom/prometheus:v3.17.0
+          image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
           args:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus-data
@@ -1268,7 +1268,7 @@ spec:
             - { name: data, mountPath: /prometheus-data }
             - { name: config, mountPath: /etc/prometheus, readOnly: true }
         - name: blackbox
-          image: prom/blackbox-exporter:v0.30.0
+          image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
           args:
             - --config.file=/etc/blackbox/blackbox.yml
             - --web.listen-address=127.0.0.1:9115
@@ -1286,7 +1286,7 @@ spec:
         # visible as `prometheus_config_last_reload_successful` and in the container's log; Prometheus
         # keeps running on the old config.
         - name: reload
-          image: busybox:1.37
+          image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
           command:
             - sh
             - -c
