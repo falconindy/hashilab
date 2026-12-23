@@ -42,3 +42,20 @@ patches:
           lab.home/network-policy: baseline
         annotations:
           kustomize.toolkit.fluxcd.io/prune: disabled
+  # Upstream requests 64Mi for the kustomize-controller, which holds 220-240Mi in steady state
+  - target:
+      kind: Deployment
+      name: kustomize-controller
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: kustomize-controller
+      spec:
+        template:
+          spec:
+            containers:
+              - name: manager
+                resources:
+                  requests:
+                    memory: 256Mi

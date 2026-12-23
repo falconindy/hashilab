@@ -230,8 +230,8 @@ spec:
           ports:
             - { name: metrics, containerPort: 9598 }
           resources:
-            requests: { cpu: 50m, memory: 96Mi }
-            # Steady state is 80-110Mi, but a start reads every log file already on
+            requests: { cpu: 50m, memory: 192Mi }
+            # Steady state is 160-190Mi, but a start reads every log file already on
             # the node first. 192Mi was OOM-killed on the busiest node (nomad0).
             limits: { memory: 384Mi }
           securityContext:
