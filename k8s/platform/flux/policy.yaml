@@ -3,8 +3,8 @@
 # everything not allowed here is denied:
 #
 #   source-controller: out to GitHub over SSH (by name, so the DNS rule and toFQDNs both, as
-#     k8s/README.md describes) and to the API server; in only from the other two controllers,
-#     which fetch the artifact from it.
+#     k8s/README.md describes), to the Helm repositories' hosts over HTTPS (below) and to the
+#     API server; in only from the other two controllers, which fetch the artifact from it.
 #   kustomize-controller, helm-controller: out to the API server (that is the whole job: apply
 #     and watch objects) and to source-controller for the artifact; nothing else, and no ingress.
 #
@@ -44,11 +44,23 @@ spec:
           rules:
             dns:
               - matchName: github.com
+              - matchName: kubernetes-sigs.github.io
+              - matchName: release-assets.githubusercontent.com
     - toFQDNs:
         - matchName: github.com
       toPorts:
         - ports:
             - { port: "22", protocol: TCP }
+    # The Helm repositories (HelmRepository objects): the headlamp chart's index is on github.io and
+    # its .tgz is a GitHub release asset, which github.com redirects to the asset host. Add a host
+    # here with the next HelmRepository that needs one.
+    - toFQDNs:
+        - matchName: github.com
+        - matchName: kubernetes-sigs.github.io
+        - matchName: release-assets.githubusercontent.com
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
