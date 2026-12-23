@@ -11,7 +11,7 @@ service of the lab or the cluster's own machinery:
 
 - `apps/<name>/` is a service the lab runs for its users (Grafana, Home Assistant, the
   media stack, ...), in a namespace of its own.
-- `platform/<name>/` is everything the cluster runs for itself: charts (`helmchart.yaml`),
+- `platform/<name>/` is everything the cluster runs for itself: charts (`helmrelease.yaml`, or `helmchart.yaml` for one k3s's own controller still installs),
   the network policy baseline, RBAC, observability, Headlamp. Many live in namespaces the
   baseline leaves alone.
 
@@ -29,7 +29,7 @@ the app, so the same name means the same thing in every directory:
 | `namespace.yaml` | The Namespace, when the unit has no workload to put it beside                                                                          |
 
 Beyond those, name the file after what it holds (`database.yaml`, `rbac.yaml`,
-`certificate.yaml`, `helmchart.yaml`). Three more rules:
+`certificate.yaml`, `helmrelease.yaml`, `helmchart.yaml`). Three more rules:
 
 - **One workload per directory is `workload.yaml`.** A directory with several workloads names
   each file after its workload (`apps/media/` has `sonarr.yaml`, `radarr.yaml`, ...;

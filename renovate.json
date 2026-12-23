@@ -4,6 +4,10 @@
   "kubernetes": {
     "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"]
   },
+  "flux": {
+    "description": "HelmRelease and HelmRepository files only: gotk-components.yaml is bumped by the kubernetes manager through its images",
+    "managerFilePatterns": ["/^k8s/.+/helmrelease\\.ya?ml$/"]
+  },
   "commitMessagePrefix": ":arrow_up:",
   "branchTopic": "{{{depNameSanitized}}}-{{{newVersion}}}{{#if isLockfileUpdate}}-lockfile{{/if}}",
   "packageRules": [
@@ -79,7 +83,7 @@
       "matchStrings": ["k3s_cilium_version:\\s*\"(?<currentValue>[^\"]+)\""]
     },
     {
-      "description": "Update chart versions in k3s HelmChart manifests (Renovate has no manager for helm.cattle.io/HelmChart)",
+      "description": "Update chart versions in k3s HelmChart manifests (Renovate has no manager for helm.cattle.io/HelmChart); charts moved to Flux HelmReleases are handled by the flux manager above",
       "customType": "regex",
       "datasourceTemplate": "helm",
       "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"],

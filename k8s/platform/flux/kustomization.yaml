@@ -11,9 +11,9 @@
 #     --network-policy=false > k8s/platform/flux/gotk-components.yaml
 #
 # Three choices in how it is generated, each deliberate:
-#   --components: no notification or image controllers. The helm controller sits
-#     idle until there is a HelmRelease: k3s's own helm controller reconciles the HelmChart
-#     objects in this repo, and converting them is optional and later.
+#   --components: no notification or image controllers. The helm controller runs the HelmReleases
+#     (headlamp so far; RUNBOOK.md, "Converting a HelmChart to a HelmRelease"); k3s's own helm
+#     controller still reconciles the HelmChart objects not yet converted.
 #   --network-policy=false: upstream ships three permissive NetworkPolicies (all egress from the
 #     namespace, ingress inside it, scraping and webhooks) that would undo the default-deny
 #     baseline; policy.yaml is the narrow replacement.

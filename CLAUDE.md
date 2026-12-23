@@ -116,4 +116,4 @@ Prometheus runs on k3s (`k8s/platform/observability/prometheus.yaml`): the scrap
 
 ### Renovate
 
-`renovate.json` uses Renovate's `kubernetes` manager for the images in `k8s/`, plus custom regex managers for the `HelmChart` versions in `k8s/`, the k3s and Cilium versions in `roles/k3s/defaults/main.yml`, and the Omada controller image in `roles/omada_controller/defaults/main.yml`. Our own images in the private registry are skipped (Renovate can't reach it). Major version bumps are disabled for `postgres` and `linuxserver/deluge`, and Jackett is batched to one PR a week.
+`renovate.json` uses Renovate's `kubernetes` manager for the images in `k8s/`, the `flux` manager for the `HelmRelease` charts in `k8s/**/helmrelease.yaml`, plus custom regex managers for the `HelmChart` versions in `k8s/` still installed by k3s, the k3s and Cilium versions in `roles/k3s/defaults/main.yml`, and the Omada controller image in `roles/omada_controller/defaults/main.yml`. Our own images in the private registry are skipped (Renovate can't reach it). Major version bumps are disabled for `postgres` and `linuxserver/deluge`, and Jackett is batched to one PR a week.

@@ -15,18 +15,49 @@
 # Headlamp takes ONE callback URL, so signing in works from that name only. The API server
 # accepts one client id, so Headlamp reuses that client rather than getting its own; being
 # public (PKCE), there is no client secret anywhere.
-apiVersion: helm.cattle.io/v1
-kind: HelmChart
+#
+# Installed by Flux's helm-controller (a HelmRelease), not by k3s's own HelmChart controller:
+# the CRDs of a chart are upgraded with it, drift is corrected, a failed upgrade rolls back, and
+# `flux get helmreleases` / Renovate see it. The release is named `headlamp` and stored in the
+# `headlamp` namespace, where k3s's controller kept it, so the HelmRelease took the install over
+# as an upgrade rather than a reinstall (RUNBOOK.md, "Converting a HelmChart to a HelmRelease").
+#
+# The chart and its tarball come from GitHub (the index on github.io, the .tgz as a release asset,
+# which redirects to release-assets.githubusercontent.com): source-controller's network policy
+# (platform/flux/policy.yaml) names exactly those three hosts.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
 metadata:
   name: headlamp
-  namespace: kube-system
+  namespace: flux-system
 spec:
-  repo: https://kubernetes-sigs.github.io/headlamp/
-  chart: headlamp
-  # Chart 0.47.0 ships Headlamp v0.47.0.
-  version: "0.47.0"
+  interval: 1h
+  url: https://kubernetes-sigs.github.io/headlamp/
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: headlamp
+  namespace: flux-system
+spec:
+  interval: 1h
+  releaseName: headlamp
   targetNamespace: headlamp
-  valuesContent: |-
+  storageNamespace: headlamp
+  chart:
+    spec:
+      chart: headlamp
+      # Chart 0.47.0 ships Headlamp v0.47.0.
+      version: "0.47.0"
+      sourceRef:
+        kind: HelmRepository
+        name: headlamp
+  install:
+    remediation: { retries: 3 }
+  upgrade:
+    # A failed upgrade is rolled back instead of left half-applied.
+    remediation: { retries: 3 }
+  values:
     replicaCount: 1
     config:
       oidc:
