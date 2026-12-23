@@ -65,6 +65,16 @@ module "vault_k8s_wi" {
       }
     }
 
+    "k8s-openbao-snapshotter" = {
+      # The nightly OpenBao raft snapshot CronJob (k8s/platform/openbao-snapshot). Same
+      # one-read policy as the Vault job's role, pinned to its own ServiceAccount.
+      owned_policies = ["k8s-raft-snapshots.hcl"]
+      token_policies = []
+      bound_claims = {
+        sub = "system:serviceaccount:openbao-snapshot:openbao-snapshot"
+      }
+    }
+
     "k8s-cloudflare-token" = {
       # The Cloudflare token for cert-manager's DNS-01 challenge
       # (k8s/platform/cert-manager/cloudflare-token.yaml), delivered by the Vault Secrets

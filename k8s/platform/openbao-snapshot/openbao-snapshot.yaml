@@ -1,0 +1,182 @@
+# The nightly OpenBao raft snapshot, to /clusterdata/openbao-snapshots/openbao-<timestamp>.snap
+# (mode 600, 30 days kept).
+#
+# It logs in to OpenBao with its own ServiceAccount token (audience `vault`, projected
+# for this pod only) through the jwt-k8s auth method, with the tofu role
+# `k8s-openbao-snapshotter`, which can do exactly one thing: read the raft snapshot. It
+# verifies each snapshot before trusting it (the archive's own SHA256SUMS), and refuses to write unless the
+# destination really is the NFS share (never fills a node's local disk).
+#
+# Runs at 03:27, after the Vault snapshot.
+#
+# The tofu role must exist first. To prove it, run it once by hand:
+#   kubectl -n openbao-snapshot create job --from=cronjob/openbao-snapshot manual-1
+#   kubectl -n openbao-snapshot logs job/manual-1
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openbao-snapshot
+  labels:
+    # Default-deny baseline (k8s/platform/network-policy); what this app may do is below.
+    lab.home/network-policy: baseline
+    # Pod Security: runs as root with every capability dropped, which `baseline` allows
+    # and `restricted` does not.
+    pod-security.kubernetes.io/enforce: baseline
+---
+# The only thing it needs: OpenBao's API on the nodes (it runs on the hosts, so the
+# destination is a node address, i.e. host or remote-node). DNS comes from the
+# baseline. It accepts no inbound connections at all.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-openbao
+  namespace: openbao-snapshot
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "8300", protocol: TCP }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao-snapshot
+  namespace: openbao-snapshot
+---
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: openbao-snapshot
+  namespace: openbao-snapshot
+spec:
+  schedule: "27 3 * * *"
+  timeZone: America/New_York
+  # Forbid overlapping runs. A missed start (the cluster was down at 03:27) is still run if it
+  # can start within the hour.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: openbao-snapshot
+          # Only the projected audience-`vault` token below is mounted, not the default
+          # API token this pod has no use for.
+          automountServiceAccountToken: false
+          containers:
+            - name: snapshot
+              image: openbao/openbao:2.7.4
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  umask 077
+
+                  # Refuse to write anywhere but the NFS share: if /clusterdata were not
+                  # mounted on this node, the path would be an empty local directory.
+                  fstype=$(awk '$5 == "/snapshots" { for (i = 1; i <= NF; i++) if ($i == "-") print $(i + 1) }' /proc/self/mountinfo | head -1)
+                  case $fstype in
+                    nfs | nfs4) ;;
+                    *) echo "refusing: /snapshots is '$fstype', not NFS" >&2; exit 1 ;;
+                  esac
+
+                  BAO_TOKEN=$(bao write -field=token auth/jwt-k8s/login \
+                    role=k8s-openbao-snapshotter jwt=@/var/run/secrets/openbao/token)
+                  export BAO_TOKEN
+
+                  out=/snapshots/openbao-$(date +%Y%m%dT%H%M%S).snap
+                  echo "Saving snapshot to $out..."
+                  bao operator raft snapshot save "$out"
+
+                  # A snapshot is only a backup if it can be read back. It is a gzipped tar
+                  # carrying its own SHA256SUMS, state.bin and meta.json: unpack it and check
+                  # every sum. A tiny file means it is not whole.
+                  size=$(wc -c < "$out")
+                  if [ "$size" -lt 10000 ]; then
+                    echo "snapshot is only $size bytes: not trusting it" >&2
+                    rm -f "$out"
+                    exit 1
+                  fi
+                  chk=$(mktemp -d /tmp/chk.XXXXXX)
+                  if ! { tar -xzf "$out" -C "$chk" &&
+                    [ -s "$chk/state.bin" ] && [ -s "$chk/meta.json" ] &&
+                    (cd "$chk" && sha256sum -c SHA256SUMS >/dev/null); }; then
+                    echo "snapshot failed its integrity check: removing it" >&2
+                    rm -rf "$chk" "$out"
+                    exit 1
+                  fi
+                  rm -rf "$chk"
+                  echo "snapshot ok: $size bytes"
+
+                  echo "Deleting any snapshots older than 30 days"
+                  find /snapshots -name 'openbao-*.snap' -type f -mtime +30 -exec rm -v {} +
+              env:
+                # Any server: a standby forwards the request to the leader.
+                - {
+                    name: BAO_ADDR,
+                    value: "https://vault.i.falconindy.com:8300",
+                  }
+                - { name: HOME, value: /tmp }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              securityContext:
+                # Root only because the share's directory is root-owned; everything else is
+                # taken away. Snapshots are mode 600.
+                runAsUser: 0
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - {
+                    name: bao-jwt,
+                    mountPath: /var/run/secrets/openbao,
+                    readOnly: true,
+                  }
+                - { name: snapshots, mountPath: /snapshots }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: bao-jwt
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      audience: vault
+                      expirationSeconds: 600
+                      path: token
+            - name: snapshots
+              persistentVolumeClaim: { claimName: openbao-snapshots }
+            - name: tmp
+              emptyDir: {}
+---
+# /clusterdata/openbao-snapshots on the NAS share, declared by an administrator and bound to this one claim, so
+# no pod needs a hostPath (Pod Security forbids them). See k8s/README.md, "Storage".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: openbao-snapshots
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: openbao-snapshot, name: openbao-snapshots }
+  hostPath: { path: /clusterdata/openbao-snapshots, type: DirectoryOrCreate }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openbao-snapshots
+  namespace: openbao-snapshot
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: openbao-snapshots
+  resources: { requests: { storage: 1Gi } }
