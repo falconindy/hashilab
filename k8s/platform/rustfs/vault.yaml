@@ -1,4 +1,4 @@
-# RustFS's root credentials, from Vault (k8s/README.md, "Secrets from Vault"): the Vault Secrets
+# RustFS's root credentials, from OpenBao (k8s/README.md, "Secrets from OpenBao"): the Vault Secrets
 # Operator logs in with this namespace's ServiceAccount and reads kv/default/rustfs
 # (access_key, secret_key), which was generated randomly and has never been in git or in a
 # terminal. The two are exposed to the pod as the environment variables RustFS reads, and

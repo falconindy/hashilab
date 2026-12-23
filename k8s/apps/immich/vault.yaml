@@ -1,4 +1,4 @@
-# immich's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# immich's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's ServiceAccount
 # logs in to the `jwt-k8s` method and may read kv/default/<its namespace>: kv/default/immich
 # (postgres_password, s3_access_key, s3_secret_key).
 #

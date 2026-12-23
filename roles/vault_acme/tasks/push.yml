@@ -1,7 +1,7 @@
 ---
 # Push once now, so the first certificate does not wait for the timer. The servers ignore it when
 # they already have it.
-- name: Push the certificate to the Vault servers
+- name: Push the certificate to the OpenBao servers
   ansible.builtin.command: /usr/local/bin/vault-acme-push
   register: vault_acme_pushed
   changed_when: "'installed' in vault_acme_pushed.stdout"

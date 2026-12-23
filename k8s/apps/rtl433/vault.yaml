@@ -1,4 +1,4 @@
-# rtl433's configuration, from Vault (k8s/README.md, "Secrets from Vault"). The pod's
+# rtl433's configuration, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's
 # ServiceAccount token logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
 # kv/default/rtl433 (mqtt_password). The namespace is named for that path.
 #

@@ -1,4 +1,4 @@
-# pocket-id (an OIDC provider with passkeys) on Kubernetes. It is the OIDC login for Vault and
+# pocket-id (an OIDC provider with passkeys) on Kubernetes. It is the OIDC login for OpenBao and
 # kubectl, so while it is down nobody can mint an SSH cert: the break-glass access (k8s/README.md)
 # is the safety net.
 #

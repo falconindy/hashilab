@@ -41,7 +41,7 @@ data:
       # TeslaMate's database, read-only, at the CloudNativePG cluster's read-write Service.
       # TeslaMate's own dashboards refer to it as
       # {"type": "grafana-postgresql-datasource", "uid": "TeslaMate"}, so that is its uid. The
-      # password is from Vault through the Vault Secrets Operator (vault.yaml).
+      # password is from OpenBao through the Vault Secrets Operator (vault.yaml).
       - name: TeslaMate
         type: grafana-postgresql-datasource
         uid: TeslaMate

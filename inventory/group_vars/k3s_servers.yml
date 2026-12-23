@@ -1,5 +1,5 @@
 # Pod and Service CIDRs. Here rather than in the k3s role's defaults because the firewall role reads
-# the pod CIDR too (pods reach the host's own sockets: the API on 6443, Vault, the DNS stub), and a
+# the pod CIDR too (pods reach the host's own sockets: the API on 6443, OpenBao, the DNS stub), and a
 # group var is visible to every role. Must not overlap the LANs (10.0.1/24, 10.0.20/24,
 # 10.0.100/24), Docker's bridge (172.17/16). Fixed once the first server has started: changing them
 # later means rebuilding the cluster.

@@ -1,4 +1,4 @@
-# TeslaMate's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# TeslaMate's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's ServiceAccount
 # token logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
 # kv/default/teslamate (encryption_key, postgres_password, mqtt_password). The namespace is named
 # for that path.

@@ -58,7 +58,7 @@ spec:
       containers:
         - name: nut
           image: instantlinux/nut-upsd:2.8.3-r2@sha256:555bbb58bfc537f1ece883a26a4099a27d1089bdcd8e4b28af118006a836f036
-          # API_PASSWORD, from Vault (vault.yaml).
+          # API_PASSWORD, from OpenBao (vault.yaml).
           envFrom:
             - secretRef: { name: nut }
           ports:

@@ -5,7 +5,7 @@
 # node itself (5 by default, one every 12 hours) and nothing anywhere else.
 #
 # The copies hold the cluster's CA private keys, encrypted with a key derived
-# from the server join token. The token (kv/k3s/token in Vault) is deliberately
+# from the server join token. The token (kv/k3s/token in OpenBao) is deliberately
 # NOT stored alongside them: a snapshot alone is not enough to read the
 # secrets, and a restore needs both. See RUNBOOK.md ("Restore k3s from an etcd
 # snapshot").

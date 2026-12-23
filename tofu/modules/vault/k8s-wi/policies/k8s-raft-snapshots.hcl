@@ -1,4 +1,4 @@
-# Used by the vault-snapshot CronJob on k3s (role k8s-raft-snapshotter) to take the nightly Vault
+# Used by the openbao-snapshot CronJob on k3s (role k8s-openbao-snapshotter) to take the nightly OpenBao
 # raft snapshot. Deliberately narrow: only the one read below, no management tokens for other
 # snapshots.
 #

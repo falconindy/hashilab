@@ -12,7 +12,7 @@
 #
 # Settings that matter: every capability dropped; it listens on all interfaces (the policy admits
 # only Traefik); the root filesystem is read-only; there is no mesh, so no sidecar and no Envoy
-# metrics. MCP_SECRET_PATH, the URL-path secret that is the actual authentication, comes from Vault.
+# metrics. MCP_SECRET_PATH, the URL-path secret that is the actual authentication, comes from OpenBao.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -56,7 +56,7 @@ spec:
         - name: server
           image: ghcr.io/homeassistant-ai/ha-mcp:9.5.0@sha256:ac52bdc92f4b4c88f5aff85f5e1660860823d3486147f82b6726ea9b9d06cbe6
           command: ["ha-mcp-web"]
-          # HOMEASSISTANT_TOKEN and MCP_SECRET_PATH, from Vault (vault.yaml).
+          # HOMEASSISTANT_TOKEN and MCP_SECRET_PATH, from OpenBao (vault.yaml).
           envFrom:
             - secretRef: { name: homeassistant-mcp }
           env:

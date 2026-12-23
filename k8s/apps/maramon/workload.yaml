@@ -61,7 +61,7 @@ spec:
                 name: STREAM_URL,
                 value: "http://go2rtc.go2rtc.svc:1984/stream.html?src=nursery",
               }
-          # HUCKLEBERRY_EMAIL, HUCKLEBERRY_PASSWORD, MQTT_PASSWORD and STREAM_URL, from Vault
+          # HUCKLEBERRY_EMAIL, HUCKLEBERRY_PASSWORD, MQTT_PASSWORD and STREAM_URL, from OpenBao
           # (vault.yaml).
           envFrom:
             - secretRef: { name: maramon }

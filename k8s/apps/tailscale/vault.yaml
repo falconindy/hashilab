@@ -1,4 +1,4 @@
-# Tailscale's auth key, from Vault (k8s/README.md, "Secrets from Vault"): the pod's ServiceAccount
+# Tailscale's auth key, from OpenBao (k8s/README.md, "Secrets from OpenBao"): the pod's ServiceAccount
 # logs in to `jwt-k8s` and may read kv/default/tailscale. With the state directory in place the key
 # is only used if the node has to register again.
 apiVersion: v1

@@ -14,7 +14,7 @@
 #                  namespace for this, and every container runs as 1000 so the signal is allowed. The
 #                  lifecycle API (`--web.enable-lifecycle`) stays OFF: it would put /-/quit on the route.
 #
-# The k3s targets verify against their own CA, the ServiceAccount's; the Vault, MetalLB and Vault
+# The k3s targets verify against their own CA, the ServiceAccount's; the OpenBao, MetalLB and Vault
 # Secrets Operator scrapes skip verification (unauthenticated metrics reads on the LAN).
 #
 # Notes on the configuration:
@@ -552,7 +552,7 @@ data:
     groups:
       - name: homelab
         rules:
-          # --- Raft leadership: Vault ---
+          # --- Raft leadership: OpenBao ---
           # OpenBao keeps Vault's `vault_*` metric names.
           - alert: OpenBaoNoActiveNode
             expr: max(vault_core_active{job="openbao"}) == 0 or absent(vault_core_active{job="openbao"})
@@ -604,7 +604,7 @@ data:
 
           # --- Root filesystem space ---
           # nomad0-2 run on a ~99G root (the rest of the disk is the `vg_local` volume group that
-          # TopoLVM serves local volumes from) that holds Vault raft data and the k3s etcd and
+          # TopoLVM serves local volumes from) that holds OpenBao raft data and the k3s etcd and
           # container images, so a full root on a quorum node is an outage, not a nuisance.
           # node_exporter reports the host's real "/" (not the container's) via --path.rootfs. The
           # avail metric already excludes ext4's reserved blocks, which is the space an unprivileged

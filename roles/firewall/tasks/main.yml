@@ -86,7 +86,7 @@
       changed_when: true
 
     # become: false -- Deploy All is become:true, and a sudo'd localhost task
-    # loses SSH_AUTH_SOCK (the Vault-signed cert lives in the user's agent).
+    # loses SSH_AUTH_SOCK (the OpenBao-signed cert lives in the user's agent).
     - name: Confirm a fresh, non-multiplexed SSH connection still works
       delegate_to: localhost
       become: false

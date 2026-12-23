@@ -61,7 +61,7 @@ spec:
           # The probes ask for the UI (`/`). `/health` is the DRIVER's status (500 until the
           # controller is up, and so while the stick is absent), which would kill the pod in a loop
           # instead of leaving it to be looked at.
-          # SESSION_SECRET, from Vault (vault.yaml). The app handles SIGTERM and SIGINT alike.
+          # SESSION_SECRET, from OpenBao (vault.yaml). The app handles SIGTERM and SIGINT alike.
           envFrom:
             - secretRef: { name: zwave-js }
           env:

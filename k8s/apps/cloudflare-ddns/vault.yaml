@@ -1,4 +1,4 @@
-# cloudflare-ddns's token, from Vault (k8s/README.md, "Secrets from Vault"): the pod's
+# cloudflare-ddns's token, from OpenBao (k8s/README.md, "Secrets from OpenBao"): the pod's
 # ServiceAccount logs in to `jwt-k8s` and may read kv/default/cloudflare-ddns.
 apiVersion: v1
 kind: ServiceAccount

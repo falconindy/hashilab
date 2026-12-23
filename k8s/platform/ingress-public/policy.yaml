@@ -11,7 +11,7 @@
 #   egress:  DNS (the baseline), port 8080 on the geofence pod (the geo filter's forwardAuth
 #            call), port 52520 on the deluge pod (the peer port's TCP backend), port 2283 on the
 #            immich pod, port 1411 on the pocket-id pod and port 8123 on the Home Assistant pod.
-#            Nothing on any node: no Vault, no API server, no other
+#            Nothing on any node: no OpenBao, no API server, no other
 #            namespace. A pod that is compromised through a public route can resolve names,
 #            answer the connection it was given and reach those pods' one port each.
 #

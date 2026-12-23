@@ -18,7 +18,7 @@
 #   - an OpenBao token allowed to sign (admin/ssh policy); if missing or expired,
 #     an OIDC login is triggered automatically. `bao` keeps its token in ~/.vault-token, the file
 #     Vault's CLI uses too, so logging in here replaces a Vault token held there.
-#   - target hosts trust the user CA (trust role trusts OpenBao's and Vault's)
+#   - target hosts trust the user CA (the trust role trusts OpenBao's)
 #
 # Usage: bin/vault-ssh-agent [principal]   (default: root)
 # Env:   BAO_ADDR (default: OpenBao on port 8300), VAULT_SSH_MOUNT, VAULT_SSH_ROLE, SSH_CERT_TTL

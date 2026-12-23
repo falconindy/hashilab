@@ -1,12 +1,12 @@
 ---
-# A Vault server: the receiving end of the issuer's push. Nothing runs here on a schedule.
+# An OpenBao server: the receiving end of the issuer's push. Nothing runs here on a schedule.
 
-- name: Create the directory Vault reads its certificate from
+- name: Create the directory OpenBao reads its certificate from
   ansible.builtin.file:
     path: "{{ vault_acme_install_dir }}"
     state: directory
     owner: root
-    group: vault
+    group: "{{ vault_acme_install_group }}"
     mode: "0750"
 
 - name: Install the receiving script
@@ -24,11 +24,11 @@
 - name: Refuse to go on without the issuer's key
   ansible.builtin.assert:
     that: hostvars[vault_acme_issuer_host].vault_acme_push_pubkey is defined
-    fail_msg: "the issuer ({{ vault_acme_issuer_host }}) has not run yet in this play: include it, not just the Vault servers"
+    fail_msg: "the issuer ({{ vault_acme_issuer_host }}) has not run yet in this play: include it, not just the OpenBao servers"
 
 # The key can run ONE command, only from the issuer's address, and nothing else (`restrict` turns
-# off a shell, forwarding and the rest). root, because the command writes into /etc/vault.d and
-# reloads Vault.
+# off a shell, forwarding and the rest). root, because the command writes into {{ vault_acme_install_dir }} and
+# reloads OpenBao.
 - name: Authorize the issuer's push key for the receiving script only
   ansible.builtin.lineinfile:
     path: /root/.ssh/authorized_keys

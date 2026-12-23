@@ -1,6 +1,5 @@
 ---
-# OpenBao, the Vault fork, run beside Vault on its own ports while the secrets store is migrated.
-# It unseals itself from a key sealed to the node's TPM (the static seal; see tasks/main.yml), so
+# OpenBao, the secrets store and SSH CA (a fork of Vault). It unseals itself from a key sealed to the node's TPM (the static seal; see tasks/main.yml), so
 # nothing depends on a cloud KMS.
 
 openbao_version: "2.7.4"
@@ -8,15 +7,12 @@ openbao_version: "2.7.4"
 openbao_deb_sha256: "7798f67147dbde874f3169ded29fa1fb9978034a5eda2f03c190e2f8e4361816"
 openbao_deb_url: "https://github.com/openbao/openbao/releases/download/v{{ openbao_version }}/openbao_{{ openbao_version }}_linux_amd64.deb"
 
-# Beside Vault's 8200/8201.
-openbao_api_port: 8300
-openbao_cluster_port: 8301
+# The ports (openbao_api_port, openbao_cluster_port) are in inventory/group_vars/all.yml.
 
 # The listener serves the Let's Encrypt certificate for vault_domain that roles/vault_acme installs
-# for Vault, so peers verify each other by that name (leader_tls_servername), as Vault's do. The
-# unit joins the `vault` group to read the key. The package's own self-signed certificate is not
-# used: it has no SANs, so nothing can verify it. When Vault is retired this needs a name and a
-# certificate of its own.
+# (root:openbao, so the unit reads the key as its own group), and peers verify each other by that
+# name (leader_tls_servername). The package's own self-signed certificate is not used: it has no
+# SANs, so nothing can verify it.
 openbao_tls_cert_file: "{{ vault_acme_install_dir }}/tls.crt"
 openbao_tls_key_file: "{{ vault_acme_install_dir }}/tls.key"
 openbao_tls_servername: "{{ vault_domain }}"

@@ -6,7 +6,7 @@
 - name: SSH user CA trust
   block:
     # Fetch on the control node, not per-host: get_url does a HEAD under --check
-    # and Vault's public_key endpoint only allows GET (405 on HEAD). uri always
+    # and OpenBao's public_key endpoint only allows GET (405 on HEAD). uri always
     # GETs; check_mode:false keeps this read-only fetch running under --check so
     # the copy below still has content to compare.
     - name: Fetch the SSH user CA public keys

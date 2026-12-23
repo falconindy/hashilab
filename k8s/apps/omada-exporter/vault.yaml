@@ -1,4 +1,4 @@
-# omada-exporter's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's
+# omada-exporter's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's
 # ServiceAccount token logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
 # kv/default/omada-exporter. The namespace is named for that path.
 #

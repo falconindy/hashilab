@@ -1,9 +1,10 @@
 ---
-# Vault's TLS certificate from Let's Encrypt, so Vault needs no PKI of its own. The name is one
-# the nodes' CoreDNS answers with the Vault servers (os/etc/coredns/Corefile.j2), not the ingress.
+# The secrets store's TLS certificate from Let's Encrypt, so OpenBao needs no PKI of its own. The
+# name is one the nodes' CoreDNS answers with the OpenBao servers (os/etc/coredns/Corefile.j2), not
+# the ingress. (The role and its variables keep the name `vault_acme`, from when this served Vault.)
 #
-# ONE host obtains it (the `vault_acme_issuer` inventory group: the bastion, which is not a Vault
-# server) and PUSHES it to every Vault server over SSH, reloading Vault there. So the number of
+# ONE host obtains it (the `vault_acme_issuer` inventory group: the bastion, which is not an OpenBao
+# server) and PUSHES it to every OpenBao server over SSH, reloading OpenBao there. So the number of
 # servers never changes how many certificates Let's Encrypt is asked for (a limit of 5 per week for
 # the same names), only the issuer holds the Cloudflare token, and the servers run nothing of their
 # own: no timer, no ACME account, no share to read from.
@@ -52,11 +53,13 @@ vault_acme_renew_days: 30
 vault_acme_issuer_state_dir: /var/lib/lego
 vault_acme_cloudflare_env_file: /etc/lego/cloudflare.env
 
-# The key the issuer pushes with. It is authorized on the Vault servers for ONE forced command
+# The key the issuer pushes with. It is authorized on the OpenBao servers for ONE forced command
 # (vault-acme-receive) and only from the issuer's address, so it cannot open a shell.
 vault_acme_push_key: /etc/lego/push_key
 vault_acme_push_known_hosts: /etc/lego/known_hosts
 
-# On each Vault server: where the pushed certificate lands and Vault's listener reads it from (the
-# listener is pointed here separately, in vault.hcl).
-vault_acme_install_dir: /etc/vault.d/acme
+# On each OpenBao server: where the pushed certificate lands and OpenBao's listener reads it from
+# (roles/openbao points the listener here). Owned by root and the openbao group, which the package
+# creates and the unit runs as.
+vault_acme_install_dir: /etc/openbao/tls
+vault_acme_install_group: openbao

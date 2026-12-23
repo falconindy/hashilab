@@ -1,9 +1,9 @@
 #!/bin/sh
 # {{ ansible_managed }}
 #
-# On each Vault server (roles/vault_acme): the forced command of the issuer's push key. Reads a tar
+# On each OpenBao server (roles/vault_acme): the forced command of the issuer's push key. Reads a tar
 # of tls.crt and tls.key on stdin, and if they are a matching pair that differs from what is
-# installed, installs them for Vault and reloads it (and OpenBao, where it runs). Nothing else can be run with that key.
+# installed, installs them for OpenBao and reloads it. Nothing else can be run with that key.
 set -eu
 
 dir={{ vault_acme_install_dir }}
@@ -24,17 +24,12 @@ if cmp -s "$tmp/tls.crt" "$dir/tls.crt" && cmp -s "$tmp/tls.key" "$dir/tls.key";
   exit 0
 fi
 
-install -o root -g vault -m 0644 "$tmp/tls.crt" "$dir/tls.crt.new"
-install -o root -g vault -m 0640 "$tmp/tls.key" "$dir/tls.key.new"
+install -o root -g {{ vault_acme_install_group }} -m 0644 "$tmp/tls.crt" "$dir/tls.crt.new"
+install -o root -g {{ vault_acme_install_group }} -m 0640 "$tmp/tls.key" "$dir/tls.key.new"
 mv "$dir/tls.crt.new" "$dir/tls.crt"
 mv "$dir/tls.key.new" "$dir/tls.key"
 
-# SIGHUP: Vault reloads the listener's certificate, no restart and no unseal. Harmless while the
-# listener still names the vault-agent files.
-if systemctl is-active --quiet vault.service; then
-  systemctl reload vault.service
-fi
-# OpenBao (roles/openbao) serves the same certificate.
+# SIGHUP: OpenBao reloads the listener's certificate, no restart and no unseal.
 if systemctl is-active --quiet openbao.service; then
   systemctl reload openbao.service
 fi

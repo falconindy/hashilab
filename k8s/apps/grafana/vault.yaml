@@ -1,4 +1,4 @@
-# Grafana's secrets, from Vault (k8s/README.md, "Secrets from Vault").
+# Grafana's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao").
 # The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/default/<its
 # namespace>, so the secret is kv/default/grafana and nothing changes in tofu.
 #

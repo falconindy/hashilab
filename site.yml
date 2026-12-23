@@ -22,22 +22,18 @@
     - role: systemd
       tags: ["systemd"]
 
-    - role: vault
-      tags: ["vault"]
-      when: "'vault_servers' in group_names"
-
     # Kubernetes: k3s with embedded etcd, Cilium as the CNI.
     - role: k3s
       tags: ["k3s"]
       when: "'k3s_servers' in group_names"
 
-    # Vault's certificate from Let's Encrypt: the issuer (the bastion) obtains and renews it, and
-    # each Vault server installs it. It does not switch the listener to it.
+    # The secrets store's certificate from Let's Encrypt: the issuer (the bastion) obtains and
+    # renews it, and each OpenBao server installs it.
     - role: vault_acme
       tags: ["vault_acme"]
-      when: "'vault_acme_issuer' in group_names or 'vault_servers' in group_names"
+      when: "'vault_acme_issuer' in group_names or 'openbao_servers' in group_names"
 
-    # OpenBao, the Vault fork, beside Vault on its own ports; unseals itself from a TPM-sealed key and
+    # OpenBao, the secrets store and SSH CA (a Vault fork); unseals itself from a TPM-sealed key and
     # serves the certificate vault_acme installs. First run on a node needs
     # -e openbao_unseal_key_file=<controller-side key file>.
     - role: openbao
@@ -65,11 +61,11 @@
       tags: ["coredns"]
       when: "'k3s_servers' in group_names and (coredns_host_enabled | default(false) | bool)"
 
-# Config/package changes to vault and k3s deliberately do NOT restart
+# Config/package changes to openbao and k3s deliberately do NOT restart
 # the daemon in place — that would risk quorum on a three-node control plane.
 # Each role instead flags its host (the *_restart_needed facts, set by handlers).
 # This play collects those flags and prints the restarts to run by hand. Tagged
-# `always` so the report shows even on a tag-scoped run (e.g. --tags vault).
+# `always` so the report shows even on a tag-scoped run (e.g. --tags openbao).
 - name: Report pending control-plane restarts
   hosts: all
   gather_facts: false
@@ -91,7 +87,6 @@
             })
           }}
       loop:
-        - vault
         - openbao
         - k3s
 

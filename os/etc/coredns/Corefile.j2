@@ -3,8 +3,8 @@
 # The LAN resolver on this node (roles/coredns). Three zones:
 #   i.falconindy.com  answered here, statically (every one-label name, and the apex), except the
 #                     names below that must work with k3s down: they go straight to their hosts
-#   vault.i...        the three Vault servers (a more specific zone than i.falconindy.com, so it
-#                     wins). Not through Traefik: Vault is what k3s's secrets come from.
+#   vault.i...        the three OpenBao servers (a more specific zone than i.falconindy.com, so it
+#                     wins). Not through Traefik: OpenBao is what k3s's secrets come from.
 #   m.falconindy.com  the machines, by name, never with TLS: <host>.m.falconindy.com
 #   everything else   AdGuard on k3s, or a public resolver when AdGuard does not answer
 # The `reload` plugin picks up edits to this file, so a change does not restart the resolver.
@@ -56,12 +56,12 @@ i.falconindy.com:{{ coredns_port }} {
     }
 }
 
-# Vault, straight to its servers (any one answers: a standby forwards to the active node).
+# OpenBao, straight to its servers (any one answers: a standby forwards to the active node).
 vault.i.falconindy.com:{{ coredns_port }} {
     import common
 
     hosts {
-{% for host in groups['vault_servers'] %}
+{% for host in groups['openbao_servers'] %}
         {{ hostvars[host]['ansible_host'] }} vault.i.falconindy.com
 {% endfor %}
     }

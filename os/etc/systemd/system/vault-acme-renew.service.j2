@@ -1,5 +1,5 @@
 [Unit]
-Description=Renew Vault's Let's Encrypt certificate and push it to the Vault servers
+Description=Renew the secrets store's Let's Encrypt certificate and push it to the OpenBao servers
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists={{ vault_acme_issuer_state_dir }}/certificates/{{ vault_acme_domain }}.crt

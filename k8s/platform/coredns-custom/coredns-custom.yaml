@@ -1,5 +1,5 @@
 # Lets pods resolve the names the nodes' resolvers serve themselves: the app names under
-# i.falconindy.com, Vault, and the machines under m.falconindy.com. k3s's own CoreDNS only knows
+# i.falconindy.com, OpenBao, and the machines under m.falconindy.com. k3s's own CoreDNS only knows
 # cluster.local and forwards everything else to the node's upstream. k3s imports any `*.server`
 # key in this ConfigMap into its Corefile.
 #
@@ -34,7 +34,7 @@ data:
             rcode NXDOMAIN
         }
     }
-  # Vault goes straight to its servers, not through Traefik: it is what k3s's own secrets come
+  # OpenBao goes straight to its servers, not through Traefik: it is what k3s's own secrets come
   # from, so its name must work with the ingress down. More specific than i.falconindy.com, so
   # it wins. Keep in step with the Corefile of roles/coredns (the node resolvers).
   vault-i-falconindy.server: |

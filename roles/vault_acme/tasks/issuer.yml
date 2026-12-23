@@ -1,6 +1,6 @@
 ---
 # The issuer: lego answers the DNS-01 challenge through Cloudflare, and a daily timer renews and
-# then pushes (push.yml) to the Vault servers.
+# then pushes (push.yml) to the OpenBao servers.
 
 - name: Refuse to run without an account address
   ansible.builtin.assert:

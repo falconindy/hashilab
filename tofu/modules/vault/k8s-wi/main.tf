@@ -43,7 +43,7 @@ resource "vault_policy" "k8s_workloads" {
 
 # ── Policies owned by this module ────────────────────────────────────────────
 # Colocated in policies/ because each is an implementation detail of one role defined here and
-# nothing outside references it (e.g. k8s-raft-snapshots, used only by the k8s-raft-snapshotter
+# nothing outside references it (e.g. k8s-raft-snapshots, used only by the k8s-openbao-snapshotter
 # role). A role opts in by filename via roles[*].owned_policies. Vault has ONE policy per name
 # across all modules, so a file here must not share a name with another module's policy (two
 # resources with the same policy name overwrite each other on every apply, a permanent flip-flop in

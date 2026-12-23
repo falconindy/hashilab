@@ -212,7 +212,7 @@ function renderAlerts() {
 // metrics, which are already seconds-remaining gauges. Both kinds get
 // normalized to seconds-remaining in loadInfra().
 
-// OpenBao's (and Vault's) is a Let's Encrypt certificate that the bastion renews when 30 days of its 90 are left
+// OpenBao's is a Let's Encrypt certificate that the bastion renews when 30 days of its 90 are left
 // (roles/vault_acme, `lego renew --days=30`) and pushes to each server. Less than that means a
 // renewal or a push that should already have happened hasn't.
 const VAULT_ACME_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;

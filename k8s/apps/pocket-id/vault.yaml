@@ -1,4 +1,4 @@
-# pocket-id's secrets, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# pocket-id's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's ServiceAccount
 # logs in to the `jwt-k8s` method and may read kv/default/<its namespace>: kv/default/pocket-id
 # (encryption_key, postgres_password, maxmind_license_key).
 #

@@ -1,4 +1,4 @@
-# zwave-js's secret, from Vault (k8s/README.md, "Secrets from Vault"). The pod's ServiceAccount
+# zwave-js's secret, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's ServiceAccount
 # logs in to the `jwt-k8s` method and may read kv/default/<its namespace>: kv/default/zwave-js
 # (session_secret).
 apiVersion: v1

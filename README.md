@@ -1,11 +1,11 @@
 # homelab
 
-A self-hosted homelab on [k3s](https://k3s.io/) with [Vault](https://www.vaultproject.io/)
-for the SSH CA and secrets, where everything is declarative and nothing is clicked into place
+A self-hosted homelab on [k3s](https://k3s.io/) with [OpenBao](https://openbao.org/)
+(a fork of Vault) for the SSH CA and secrets, where everything is declarative and nothing is clicked into place
 by hand.
 
 Three mini-PCs and a NAS run a fleet of containerized services behind default-deny network
-policy. The OS is configured by Ansible, the Vault control plane is provisioned by OpenTofu,
+policy. The OS is configured by Ansible, the OpenBao control plane is provisioned by OpenTofu,
 the workloads are applied from this repo by Flux, and dependency bumps arrive as Renovate
 PRs. Certificates rotate themselves. SSH has no static keys. Secrets never touch the repo.
 
@@ -21,7 +21,7 @@ config:
 flowchart TB
 subgraph nodes["nomad0 · nomad1 · nomad2"]
     k3s["k3s servers<br>embedded etcd · Cilium"]
-    vault["Vault servers<br>raft storage"]
+    vault["OpenBao servers<br>raft storage"]
     dns["CoreDNS<br>host service"]
 end
 nas["NAS<br>/clusterdata"]
@@ -49,7 +49,7 @@ wan:::Rose
 ```
 
 **Topology.** Three servers (`nomad0-2.m.falconindy.com`, named for what they used to run)
-are k3s servers and Vault servers at once, in `dc1`. A `bastion` in `dc2` holds the OpenTofu
+are k3s servers and OpenBao servers at once, in `dc1`. A `bastion` in `dc2` holds the OpenTofu
 state, and a Synology NAS serves the `clusterdata` share. Every machine is reachable by name
 as `<host>.m.falconindy.com`.
 
@@ -67,19 +67,19 @@ Each node also runs an nftables firewall, managed by Ansible.
 
 **DNS.** CoreDNS runs as a host service on each server. It answers `*.i.falconindy.com` with
 the ingress address, the machines under `m.falconindy.com`, and `vault.i.falconindy.com`
-for the three Vault servers. Everything else goes to AdGuard Home on k3s, with public
+for the three OpenBao servers. Everything else goes to AdGuard Home on k3s, with public
 DNS-over-TLS resolvers as a fallback. Pods get the same names from `k8s/platform/coredns-custom`.
 
-**TLS.** Vault's own listener uses a Let's Encrypt certificate (issued through ACME), and both
+**TLS.** OpenBao's own listener uses a Let's Encrypt certificate (issued through ACME), and both
 Traefiks use cert-manager Let's Encrypt wildcards. No private root CA exists, and no host
 trusts one.
 
-**Keyless SSH.** There are no keys in `authorized_keys`. You `vault login -method=oidc`
+**Keyless SSH.** There are no keys in `authorized_keys`. You `bao login -method=oidc`
 (a passkey, via [Pocket-ID](https://github.com/pocket-id/pocket-id)), mint a short-lived
-certificate off Vault's SSH CA, and connect. Ansible drives the whole fleet the same way.
+certificate off OpenBao's SSH CA, and connect. Ansible drives the whole fleet the same way.
 `kubectl` signs in through Pocket-ID too, by group.
 
-**Secrets.** Apps get theirs from Vault through the Vault Secrets Operator, using the
+**Secrets.** Apps get theirs from OpenBao through the Vault Secrets Operator, using the
 pod's own service account. Nothing secret is in git.
 
 ---
@@ -109,7 +109,7 @@ through the Kubernetes API.
 CloudNativePG keeping a synchronous standby on another node, so any one node can be drained.
 Their WAL and base backups go off-node to an S3 store (RustFS), and a nightly logical dump
 goes to the NAS. Other services keep their files on the NAS share, which a PV declares by
-path, and the NAS snapshots it (`bin/nas-snapshot`). Vault and etcd are snapshotted on a
+path, and the NAS snapshots it (`bin/nas-snapshot`). OpenBao and etcd are snapshotted on a
 schedule, and `bin/k3s-restore-rehearsal` proves a snapshot restores without touching the
 live cluster.
 
@@ -132,12 +132,12 @@ runs it.
 
 ### Ansible — the machines
 
-Configures the OS and the daemons that must run outside the cluster: Vault, k3s itself,
+Configures the OS and the daemons that must run outside the cluster: OpenBao, k3s itself,
 CoreDNS, the firewall, the `clusterdata` mount, and the local-volume setup, plus the trust
 anchors for SSH and TLS. Roles map one-to-one to `--tags`.
 
 ```bash
-vault login -method=oidc                          # passkey
+bao login -method=oidc                            # passkey
 bin/vault-ssh-agent                               # load a signed SSH cert
 ansible-playbook site.yml -i inventory/hosts.yml  # converge the fleet
 ```
@@ -145,9 +145,9 @@ ansible-playbook site.yml -i inventory/hosts.yml  # converge the fleet
 The Synology NAS isn't Debian, so it gets its own thin play that installs only the
 `clusterdata` snapshot script. Everything else on the NAS stays out of band.
 
-### OpenTofu — the Vault control plane
+### OpenTofu — the OpenBao control plane
 
-Everything _inside_ Vault that would otherwise be a pile of `vault write` commands is declared
+Everything _inside_ OpenBao that would otherwise be a pile of `bao write` commands is declared
 in [`tofu/`](tofu/), one module per engine: the SSH CA, OIDC login, the
 Kubernetes workload-identity roles and the policies.
 
@@ -168,10 +168,10 @@ Merge a manifest PR and Flux applies it; the Ansible ones are applied with `site
 
 ```
 k8s/              Kubernetes manifests Flux applies: apps/ (services), platform/ (the cluster itself)
-roles/            Ansible roles (trust, base, vault, k3s, coredns, firewall, …)
+roles/            Ansible roles (trust, base, openbao, k3s, coredns, firewall, …)
 site.yml          top-level playbook; inventory/ has hosts + group_vars
 os/               files and templates the roles install on the hosts
-tofu/             OpenTofu config for Vault (modules/vault/<engine>)
+tofu/             OpenTofu config for OpenBao (modules/vault/<engine>, through the Vault provider)
 bin/              operator tooling — see below
 www/              homelabdash static SPA
 grafana/          provisioned dashboards
@@ -183,18 +183,18 @@ CLAUDE.md         detailed architecture notes
 
 ### Operator tooling (`bin/`)
 
-| Script                                     | Purpose                                                                                  |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `vault-ssh-agent`                          | Mint a short-lived SSH cert off the Vault CA and load it into ssh-agent (drives Ansible) |
-| `tofu-state`                               | Run `tofu` with its state backend reachable over an SSH tunnel to the bastion            |
-| `k8s-lint`, `flux-units`                   | Check the manifest conventions; regenerate the Flux `Kustomization` per directory        |
-| `k8s-netpol-check`                         | Prove the network-policy baseline denies what it should, on the live cluster             |
-| `nas-snapshot`                             | Take, list and prune the Btrfs snapshots of `clusterdata` on the NAS                     |
-| `k3s-restore-rehearsal`                    | Restore an etcd snapshot into a throwaway cluster to prove it works                      |
-| `cfctl`                                    | Manage `#managed` Cloudflare CNAMEs from Vault-stored credentials                        |
-| `deploy-www` / `deploy-grafana-dashboards` | Rsync the SPA / dashboards to `clusterdata`                                              |
-| `teslamate-dashboards`                     | Push TeslaMate's Grafana dashboards, from a git reference of its repository              |
-| `registryctl`                              | Manage the private container registry                                                    |
+| Script                                     | Purpose                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `vault-ssh-agent`                          | Mint a short-lived SSH cert off the OpenBao CA and load it into ssh-agent (drives Ansible) |
+| `tofu-state`                               | Run `tofu` with its state backend reachable over an SSH tunnel to the bastion              |
+| `k8s-lint`, `flux-units`                   | Check the manifest conventions; regenerate the Flux `Kustomization` per directory          |
+| `k8s-netpol-check`                         | Prove the network-policy baseline denies what it should, on the live cluster               |
+| `nas-snapshot`                             | Take, list and prune the Btrfs snapshots of `clusterdata` on the NAS                       |
+| `k3s-restore-rehearsal`                    | Restore an etcd snapshot into a throwaway cluster to prove it works                        |
+| `cfctl`                                    | Manage `#managed` Cloudflare CNAMEs from OpenBao-stored credentials                        |
+| `deploy-www` / `deploy-grafana-dashboards` | Rsync the SPA / dashboards to `clusterdata`                                                |
+| `teslamate-dashboards`                     | Push TeslaMate's Grafana dashboards, from a git reference of its repository                |
+| `registryctl`                              | Manage the private container registry                                                      |
 
 ---
 
@@ -209,7 +209,7 @@ CLAUDE.md         detailed architecture notes
 - **One writer, ever.** A stateful service never runs twice against the same files; databases
   get a standby, not a second writer.
 - **Secrets stay out of git.** Tofu state is on the bastion, never in the repo; secrets live
-  in Vault and reach pods through the operator.
+  in OpenBao and reach pods through the operator.
 
 See [`CLAUDE.md`](CLAUDE.md) for the deep architecture dive and [`RUNBOOK.md`](RUNBOOK.md)
 for what to do when it's on fire.

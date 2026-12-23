@@ -7,7 +7,7 @@
 # verifies each snapshot before trusting it (the archive's own SHA256SUMS), and refuses to write unless the
 # destination really is the NFS share (never fills a node's local disk).
 #
-# Runs at 03:27, after the Vault snapshot.
+# Runs at 03:27.
 #
 # The tofu role must exist first. To prove it, run it once by hand:
 #   kubectl -n openbao-snapshot create job --from=cronjob/openbao-snapshot manual-1
