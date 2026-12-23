@@ -5,7 +5,7 @@
     dpkg_options: "force-confdef,force-confold"
     state: present
 
-# Debian's unit stops with `nft flush ruleset`, which would also wipe the tables Docker, CNI plugins
+# Debian's unit stops with `nft flush ruleset`, which would also wipe the tables Podman, CNI plugins
 # and Tailscale own. Scope stop to our table.
 - name: Scope nftables.service stop to our table
   ansible.builtin.copy:

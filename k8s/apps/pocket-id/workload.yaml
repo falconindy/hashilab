@@ -13,8 +13,6 @@ kind: Namespace
 metadata:
   name: pocket-id
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in policy.yaml.
-    lab.home/network-policy: baseline
     # Pod Security: both containers run non-root, drop everything and set a seccomp profile.
     pod-security.kubernetes.io/enforce: restricted
 ---

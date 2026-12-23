@@ -1,5 +1,5 @@
-# Network policy for the CloudNativePG operator and the Barman Cloud plugin. The namespace carries
-# `lab.home/network-policy: baseline`, so everything not allowed here is denied. The database
+# Network policy for the CloudNativePG operator and the Barman Cloud plugin. The namespace is under
+# the default-deny baseline, so everything not allowed here is denied. The database
 # instances live in their own namespaces and have their own policy; this one covers only what
 # crosses into or out of `cnpg-system`.
 #

@@ -30,8 +30,6 @@ kind: Namespace
 metadata:
   name: grafana
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what Grafana may do is in policy.yaml.
-    lab.home/network-policy: baseline
     # Pod Security: every container runs non-root, drops everything and sets a seccomp profile.
     pod-security.kubernetes.io/enforce: restricted
 ---

@@ -17,8 +17,6 @@ metadata:
   name: static-www
   labels:
     # Opts the namespace into the default-deny baseline (k8s/platform/network-policy). What
-    # this app is allowed is in policy.yaml.
-    lab.home/network-policy: baseline
     # Pod Security: the nginx image starts as root and drops privileges, so it needs
     # CHOWN/SETUID/etc., which `restricted` forbids; `baseline` allows that set.
     pod-security.kubernetes.io/enforce: baseline

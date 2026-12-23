@@ -13,9 +13,6 @@ kind: Namespace
 metadata:
   name: omada-exporter
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # policy.yaml.
-    lab.home/network-policy: baseline
     # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so the
     # namespace meets the strictest level. It mounts only a ConfigMap, never a hostPath.
     pod-security.kubernetes.io/enforce: restricted

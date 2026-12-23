@@ -39,7 +39,6 @@ patches:
         name: flux-system
         labels:
           pod-security.kubernetes.io/enforce: restricted
-          lab.home/network-policy: baseline
         annotations:
           kustomize.toolkit.fluxcd.io/prune: disabled
   # Upstream requests 64Mi for the kustomize-controller, which holds 220-240Mi in steady state

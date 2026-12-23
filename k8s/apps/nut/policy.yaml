@@ -1,5 +1,5 @@
 # Network policy for nut. Everything not allowed here is denied by
-# the namespace's `lab.home/network-policy: baseline` label:
+# the cluster-wide default-deny baseline:
 #
 #   in:  Home Assistant's pod on 3493: exactly that pod and port (its `nut` entry dials
 #        `nut.nut.svc:3493`). NUT serves read-only monitoring to any

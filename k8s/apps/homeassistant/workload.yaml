@@ -26,8 +26,6 @@ kind: Namespace
 metadata:
   name: homeassistant
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
-    lab.home/network-policy: baseline
     # Home Assistant's image starts as root (s6-overlay), which `restricted` forbids.
     pod-security.kubernetes.io/enforce: baseline
   annotations:

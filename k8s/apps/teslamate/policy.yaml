@@ -1,5 +1,5 @@
 # Network policy for teslamate. Everything not allowed here
-# is denied by the namespace's `lab.home/network-policy: baseline` label:
+# is denied by the cluster-wide default-deny baseline:
 #
 #   in:  the k3s Traefik, on the web UI's port.
 #   out: (1) the database's pods on 5432 (the cluster's read-write Service);

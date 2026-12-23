@@ -15,8 +15,6 @@ kind: Namespace
 metadata:
   name: immich
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is policy.yaml.
-    lab.home/network-policy: baseline
     # The server and machine-learning containers run as root with every capability dropped:
     # `restricted` requires runAsNonRoot, so this is `baseline`.
     pod-security.kubernetes.io/enforce: baseline

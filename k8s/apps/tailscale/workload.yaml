@@ -19,7 +19,6 @@ kind: Namespace
 metadata:
   name: tailscale
   labels:
-    lab.home/network-policy: baseline
     pod-security.kubernetes.io/enforce: baseline
 ---
 apiVersion: apps/v1

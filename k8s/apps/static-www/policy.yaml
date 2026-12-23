@@ -1,5 +1,5 @@
 # Network policy for static-www: the one thing this app needs is to be reached by the k3s
-# Traefik. Together with the namespace's `lab.home/network-policy: baseline` label
+# Traefik. Together with the cluster-wide default-deny baseline
 # (k8s/apps/static-www/workload.yaml), everything else is denied, both ways. The one outbound
 # connection is the read-only API proxy sidecar's, to the API server on 6443 (the entity is the
 # nodes' own addresses on EVERY port unless limited).

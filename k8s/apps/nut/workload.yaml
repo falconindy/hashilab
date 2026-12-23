@@ -24,8 +24,6 @@ kind: Namespace
 metadata:
   name: nut
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
-    lab.home/network-policy: baseline
     # The image's entrypoint and the USB node need root; baseline allows that.
     pod-security.kubernetes.io/enforce: baseline
   annotations:

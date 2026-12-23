@@ -1,5 +1,5 @@
 # Network policy for grafana. Everything not allowed here is denied by the
-# namespace's `lab.home/network-policy: baseline` label:
+# cluster-wide default-deny baseline:
 #
 #   in:  the k3s Traefik, on Grafana's port, and nothing else.
 #   out: DNS; Prometheus (9090) and VictoriaLogs (9428) in the observability namespace, which are

@@ -17,8 +17,6 @@ kind: Namespace
 metadata:
   name: openbao-snapshot
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is below.
-    lab.home/network-policy: baseline
     # Pod Security: runs as root with every capability dropped, which `baseline` allows
     # and `restricted` does not.
     pod-security.kubernetes.io/enforce: baseline

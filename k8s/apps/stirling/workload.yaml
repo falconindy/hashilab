@@ -7,9 +7,6 @@ kind: Namespace
 metadata:
   name: stirling
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # policy.yaml.
-    lab.home/network-policy: baseline
     # Pod Security: the image starts as root and drops to its own user, so it needs
     # CHOWN/SETUID/etc., which `restricted` forbids; `baseline` allows exactly that set.
     pod-security.kubernetes.io/enforce: baseline

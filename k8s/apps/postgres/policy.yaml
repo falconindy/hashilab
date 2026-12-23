@@ -1,5 +1,5 @@
-# Network policy for the shared database. The namespace carries `lab.home/network-policy:
-# baseline`, so everything not allowed here is denied (which leaves only DNS). CloudNativePG
+# Network policy for the shared database. The namespace is under the default-deny
+# baseline, so everything not allowed here is denied (which leaves only DNS). CloudNativePG
 # labels every instance `cnpg.io/cluster=postgres`.
 #
 #   in:  (1) the four consumers on 5432, each exactly its pod: teslamate, pocket-id, grafana and

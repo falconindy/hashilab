@@ -1,5 +1,5 @@
-# Network policy for mosquitto. Everything not allowed here is denied by the namespace's
-# `lab.home/network-policy: baseline` label (which leaves only DNS):
+# Network policy for mosquitto. Everything not allowed here is denied by the
+# default-deny baseline (which leaves only DNS):
 #
 #   in:  the broker's five consumers, on 1883: Home Assistant, maramon, rtl433, teslamate and
 #        mqtt-explorer, each exactly its pod and that port. Passwords and ACLs (on the share) are

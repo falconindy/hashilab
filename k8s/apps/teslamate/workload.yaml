@@ -16,9 +16,6 @@ kind: Namespace
 metadata:
   name: teslamate
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # policy.yaml.
-    lab.home/network-policy: baseline
     # Pod Security: both containers run non-root, drop everything and set a seccomp
     # profile, so the namespace meets the strictest level.
     pod-security.kubernetes.io/enforce: restricted

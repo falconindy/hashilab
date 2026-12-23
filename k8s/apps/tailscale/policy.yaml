@@ -1,5 +1,5 @@
-# Network policy for tailscale. Everything not allowed here is denied by the namespace's
-# `lab.home/network-policy: baseline` label (which also carries the DNS rule).
+# Network policy for tailscale. Everything not allowed here is denied by the
+# default-deny baseline (which also carries the DNS rule).
 #
 #   in:  nothing but the kubelet's health probe (a node's own traffic to a pod it runs is always
 #        admitted). Peers connect outward through NAT, or through a relay.

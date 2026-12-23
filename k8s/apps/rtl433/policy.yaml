@@ -1,5 +1,5 @@
 # Network policy for rtl433. Everything not allowed here is denied
-# by the namespace's `lab.home/network-policy: baseline` label (which leaves only DNS):
+# by the cluster-wide default-deny baseline (which leaves only DNS):
 #
 #   in:  nothing. rtl_433 serves nothing; it only publishes.
 #   out: mosquitto's pod on 1883, and nothing else.

@@ -1,5 +1,5 @@
 # Network policy for Headlamp. Everything else is denied by
-# the namespace's `lab.home/network-policy: baseline` label.
+# the cluster-wide default-deny baseline.
 #
 #   in:  the k3s Traefik, on Headlamp's port.
 #   out: the Kubernetes API (it forwards each user's own token to it), and pocket-id

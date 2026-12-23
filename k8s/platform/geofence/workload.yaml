@@ -41,7 +41,6 @@ kind: Namespace
 metadata:
   name: geofence
   labels:
-    lab.home/network-policy: baseline
     pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: apps/v1

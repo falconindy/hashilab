@@ -1,5 +1,5 @@
-# Network policy for TopoLVM. The namespace carries
-# `lab.home/network-policy: baseline`, so everything not allowed here is denied.
+# Network policy for TopoLVM. The namespace is under
+# the default-deny baseline, so everything not allowed here is denied.
 #
 # The controller and the node plugin do their whole job through the Kubernetes API (they watch
 # and write `LogicalVolume` objects and PVCs); lvmd is reached by the node plugin over a unix

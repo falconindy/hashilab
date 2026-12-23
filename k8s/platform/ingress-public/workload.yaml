@@ -32,8 +32,6 @@ kind: Namespace
 metadata:
   name: ingress-public
   labels:
-    # Opts the namespace into the default-deny baseline; what it may do is policy.yaml.
-    lab.home/network-policy: baseline
     # Runs as 65532, drops everything, sets a seccomp profile, mounts no hostPath.
     pod-security.kubernetes.io/enforce: restricted
 ---

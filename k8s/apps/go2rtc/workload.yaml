@@ -27,8 +27,6 @@ kind: Namespace
 metadata:
   name: go2rtc
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
-    lab.home/network-policy: baseline
     # The image runs as root (with every capability dropped); baseline allows that.
     pod-security.kubernetes.io/enforce: baseline
   annotations:

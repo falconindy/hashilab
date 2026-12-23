@@ -18,8 +18,6 @@ kind: Namespace
 metadata:
   name: maramon
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
-    lab.home/network-policy: baseline
     pod-security.kubernetes.io/enforce: restricted
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled

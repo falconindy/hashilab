@@ -13,7 +13,6 @@ kind: Namespace
 metadata:
   name: omada
   labels:
-    lab.home/network-policy: baseline
     pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: v1

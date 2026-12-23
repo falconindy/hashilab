@@ -1,5 +1,5 @@
 # Network policy for zwave-js. Everything not allowed here is denied
-# by the namespace's `lab.home/network-policy: baseline` label:
+# by the cluster-wide default-deny baseline:
 #
 #   in:  (1) Home Assistant's pod on 3000, the Z-Wave JS server: exactly that pod and port (its
 #            `zwave_js` entry dials `ws://zwave-js.zwave-js.svc:3000`).

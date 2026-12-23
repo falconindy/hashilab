@@ -29,9 +29,6 @@ kind: Namespace
 metadata:
   name: rtl433
   labels:
-    # Default-deny baseline (k8s/platform/network-policy). The only thing it may do is reach
-    # mosquitto's MQTT port (policy.yaml); it accepts no traffic.
-    lab.home/network-policy: baseline
     # Pod Security: both containers run non-root, drop everything and set a seccomp profile,
     # so the namespace meets the strictest level. The radio arrives as a device, not a hostPath.
     pod-security.kubernetes.io/enforce: restricted

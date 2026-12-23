@@ -1,5 +1,5 @@
-# Network policy for RustFS. The namespace carries
-# `lab.home/network-policy: baseline`, so everything not allowed here is denied.
+# Network policy for RustFS. The namespace is under
+# the default-deny baseline, so everything not allowed here is denied.
 #
 # Only the CloudNativePG database instances may reach it, on the S3 port: it is their backup
 # sidecars (in the instance pods, in whichever namespace a cluster lives) that write the WAL

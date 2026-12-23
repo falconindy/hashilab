@@ -32,7 +32,6 @@ metadata:
   labels:
     # Default-deny baseline (k8s/platform/network-policy); it has no effect on a host-network
     # pod, and would deny any ordinary pod that is ever added here.
-    lab.home/network-policy: baseline
     # hostNetwork is forbidden below `privileged`. warn and audit default to `restricted`,
     # which would print a warning on every apply of a namespace that is privileged on purpose.
     pod-security.kubernetes.io/enforce: privileged

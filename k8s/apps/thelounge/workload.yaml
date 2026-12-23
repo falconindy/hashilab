@@ -13,9 +13,6 @@ kind: Namespace
 metadata:
   name: thelounge
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); what this app may do is in
-    # policy.yaml.
-    lab.home/network-policy: baseline
     # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so it
     # meets the strictest level. The PVC below is why there is no hostPath here.
     pod-security.kubernetes.io/enforce: restricted

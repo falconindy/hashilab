@@ -7,7 +7,6 @@ kind: Namespace
 metadata:
   name: cloudflare-ddns
   labels:
-    lab.home/network-policy: baseline
     pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: apps/v1

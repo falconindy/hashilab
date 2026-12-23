@@ -1,5 +1,5 @@
-# Network policy for adguard. Everything not allowed here is denied by the namespace's
-# `lab.home/network-policy: baseline` label (which also carries the DNS rule for the pod itself).
+# Network policy for adguard. Everything not allowed here is denied by the
+# default-deny baseline (which also carries the DNS rule for the pod itself).
 #
 #   in:  (1) the nodes, on port 53 (UDP and TCP): the forwarders' queries arrive through the
 #        NodePort, as `host` on the pod's own node and as `remote-node` from the others (without

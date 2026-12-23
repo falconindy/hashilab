@@ -3,7 +3,7 @@
 {% set enforce = firewall_enforce | bool %}
 # {{ ansible_managed }}
 #
-# Host firewall. This file owns ONLY `table inet homelab`: Docker, CNI plugins and Tailscale manage
+# Host firewall. This file owns ONLY `table inet homelab`: Podman, CNI plugins and Tailscale manage
 # their own tables, so never `flush ruleset` here. Declare-then-delete makes the reload atomic and
 # idempotent.
 #
@@ -14,7 +14,7 @@
 # Mode: {{ 'ENFORCE (policy drop)' if enforce else 'AUDIT (policy accept, unmatched traffic logged as nft-would-drop)' }}
 {% set verdict_drop = 'drop' if enforce else '' %}
 {# Pods reach the host's own sockets (k3s API, OpenBao, the DNS stub) just
-   like Docker containers, so on k3s servers their CIDR counts as one. #}
+   like containers, so on k3s servers their CIDR counts as one. #}
 {% set container_cidrs = firewall_container_cidrs + ([k3s_cluster_cidr] if 'k3s_servers' in group_names else []) %}
 {% set k3s_nodes = groups['k3s_servers'] | default([]) | map('extract', hostvars, 'ansible_host') | unique | sort %}
 

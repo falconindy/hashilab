@@ -5,8 +5,7 @@
 # so a namespace someone forgets to label is denied, not allow-all. The exempt set is
 # the platform plumbing (exempt-namespaces.yaml), which is left alone on purpose, and
 # each of those is meant to leave the list one at a time as it gets its own policy: remove
-# the label from its Namespace there. `lab.home/network-policy: baseline` on an app's
-# Namespace is still accepted and now redundant; new apps need no label at all.
+# the label from its Namespace there. An app namespace needs no label at all.
 #
 # ORDER MATTERS. The exempt labels (exempt-namespaces.yaml, which only adds labels) must be in
 # place before this file lands: otherwise the cluster's own plumbing (CoreDNS, Cilium, Traefik)

@@ -29,8 +29,8 @@ k3s_tolerate_swap: true
 # Hubble (flow visibility). The UI is a ClusterIP until ingress is wired up.
 k3s_cilium_hubble_enabled: true
 
-# "tunnel" (VXLAN) keeps pod traffic out of Docker's iptables FORWARD policy and the host nftables,
-# which makes it the safest first choice next to Docker. "native" needs the nodes on one L2 and
+# "tunnel" (VXLAN) keeps pod traffic out of the host nftables,
+# which makes it the safest first choice. "native" needs the nodes on one L2 and
 # drops the encapsulation overhead.
 k3s_cilium_routing_mode: tunnel
 

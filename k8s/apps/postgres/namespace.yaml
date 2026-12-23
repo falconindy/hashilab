@@ -3,8 +3,6 @@ kind: Namespace
 metadata:
   name: postgres
   labels:
-    # Default-deny baseline (k8s/platform/network-policy); policy.yaml opens what it needs.
-    lab.home/network-policy: baseline
     # The instance pods run non-root, with a read-only root, every capability dropped and a
     # RuntimeDefault seccomp profile (checked on immich-db), so the strictest level fits.
     pod-security.kubernetes.io/enforce: restricted

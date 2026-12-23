@@ -1,5 +1,5 @@
 # Network policy for Flux, replacing the permissive ones upstream
-# ships (see kustomization.yaml). The namespace carries `lab.home/network-policy: baseline`, so
+# ships (see kustomization.yaml). The namespace is under the cluster-wide default-deny baseline, so
 # everything not allowed here is denied:
 #
 #   source-controller: out to GitHub over SSH (by name, so the DNS rule and toFQDNs both, as

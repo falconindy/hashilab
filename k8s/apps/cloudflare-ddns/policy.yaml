@@ -1,5 +1,5 @@
-# Network policy for cloudflare-ddns. Everything not allowed here is denied by the namespace's
-# `lab.home/network-policy: baseline` label (which also carries the DNS rule).
+# Network policy for cloudflare-ddns. Everything not allowed here is denied by the
+# default-deny baseline (which also carries the DNS rule).
 #
 #   in:  nothing; it serves nothing.
 #   out: HTTPS to the public internet, private ranges excluded: the Cloudflare API, and the
