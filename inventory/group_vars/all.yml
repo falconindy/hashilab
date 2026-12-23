@@ -11,6 +11,6 @@ vault_domain: vault.i.falconindy.com
 # outage: add the new one, switch the clients, put it first, then drop the old one.
 openbao_api_ports: [8200]
 openbao_api_port: "{{ openbao_api_ports | first }}"
-openbao_cluster_port: 8301
+openbao_cluster_port: 8201
 openbao_addr: "https://{{ vault_domain }}:{{ openbao_api_port }}"
 vault_acme_email: letsencrypt@falconindy.com
