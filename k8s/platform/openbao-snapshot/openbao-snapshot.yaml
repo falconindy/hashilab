@@ -37,7 +37,7 @@ spec:
     - toEntities: [host, remote-node]
       toPorts:
         - ports:
-            - { port: "8300", protocol: TCP }
+            - { port: "8200", protocol: TCP }
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -122,7 +122,7 @@ spec:
                 # Any server: a standby forwards the request to the leader.
                 - {
                     name: BAO_ADDR,
-                    value: "https://vault.i.falconindy.com:8300",
+                    value: "https://vault.i.falconindy.com:8200",
                   }
                 - { name: HOME, value: /tmp }
               resources:

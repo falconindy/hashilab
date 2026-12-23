@@ -16,7 +16,7 @@ a dashboard that is in Grafana but not in this reference is reported, not remove
 
 The Grafana API token (a service account with the Editor role) comes from GRAFANA_API_TOKEN, or from
 OpenBao: `bao kv get -field=token kv/cli/grafana-dashboards` (BAO_ADDR defaults to
-https://vault.i.falconindy.com:8300).
+https://vault.i.falconindy.com:8200).
 """
 
 import argparse
@@ -71,7 +71,7 @@ def token():
         env={
             **os.environ,
             "BAO_ADDR": os.environ.get(
-                "BAO_ADDR", "https://vault.i.falconindy.com:8300"
+                "BAO_ADDR", "https://vault.i.falconindy.com:8200"
             ),
         },
         capture_output=True,

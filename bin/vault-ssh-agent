@@ -21,13 +21,13 @@
 #   - target hosts trust the user CA (the trust role trusts OpenBao's)
 #
 # Usage: bin/vault-ssh-agent [principal]   (default: root)
-# Env:   BAO_ADDR (default: OpenBao on port 8300), VAULT_SSH_MOUNT, VAULT_SSH_ROLE, SSH_CERT_TTL
+# Env:   BAO_ADDR (default: OpenBao on port 8200), VAULT_SSH_MOUNT, VAULT_SSH_ROLE, SSH_CERT_TTL
 #        VAULT_ADDR is ignored: a stale one in the shell must not send this to the wrong server.
 
 set -euo pipefail
 
 unset VAULT_ADDR
-export BAO_ADDR=${BAO_ADDR:-https://vault.i.falconindy.com:8300}
+export BAO_ADDR=${BAO_ADDR:-https://vault.i.falconindy.com:8200}
 mount=${VAULT_SSH_MOUNT:-ssh-client-signer}
 role=${VAULT_SSH_ROLE:-admin}
 principal=${1:-root}

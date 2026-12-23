@@ -8,6 +8,6 @@
 locals {
   # The address clients reach the server on (OpenBao's API port), which the OIDC role lists as its
   # UI callback.
-  vault_address      = "https://vault.i.falconindy.com:8300"
+  vault_address      = "https://vault.i.falconindy.com:8200"
   oidc_discovery_url = "https://id.falconindy.com"
 }

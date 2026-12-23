@@ -8,5 +8,5 @@ metadata:
   name: openbao
   namespace: vault-secrets-operator-system
 spec:
-  address: https://vault.i.falconindy.com:8300
+  address: https://vault.i.falconindy.com:8200
   skipTLSVerify: false

@@ -84,14 +84,14 @@ data:
         dns_sd_configs:
           - names: [vault.i.falconindy.com]
             type: A
-            port: 8300
+            port: 8200
         relabel_configs:
           - source_labels: [__address__]
-            regex: 10\.0\.100\.10(\d):8300
+            regex: 10\.0\.100\.10(\d):8200
             replacement: nomad$1
             target_label: host
 
-      # What each OpenBao server presents on :8300, probed so a push that did not reach a node (or a
+      # What each OpenBao server presents on :8200, probed so a push that did not reach a node (or a
       # reload that did not take) shows as the old certificate. Not verified, for the reason above:
       # this is for the expiry time. The dashboard's OpenBao row and ProbedCertExpiringSoon read it,
       # under job="openbao" like the metrics above.
@@ -102,10 +102,10 @@ data:
         dns_sd_configs:
           - names: [vault.i.falconindy.com]
             type: A
-            port: 8300
+            port: 8200
         relabel_configs:
           - source_labels: [__address__]
-            regex: 10\.0\.100\.10(\d):8300
+            regex: 10\.0\.100\.10(\d):8200
             replacement: nomad$1
             target_label: host
           - source_labels: [__address__]

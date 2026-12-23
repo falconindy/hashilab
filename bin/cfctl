@@ -122,7 +122,7 @@ class Manager:
 
 def get_cloudflare_secrets():
     client = hvac.Client(
-        url=os.environ.get("BAO_ADDR", "https://vault.i.falconindy.com:8300")
+        url=os.environ.get("BAO_ADDR", "https://vault.i.falconindy.com:8200")
     )
 
     read_response = client.secrets.kv.v2.read_secret_version(
