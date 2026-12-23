@@ -1,0 +1,102 @@
+# Network policy for cert-manager. The namespace is under the cluster-wide default-deny baseline
+# (platform/network-policy), so everything not allowed here is denied (which leaves only DNS to
+# the cluster resolver):
+#
+#   every pod (controller, webhook, cainjector, and the install-time startupapicheck Job):
+#     out to the API server (6443);
+#     in  from Prometheus on 9402 (observability/prometheus.yaml, job cert-manager). The kubelet's
+#         health probes need no rule.
+#   controller (the one that talks to the outside):
+#     out to the ACME servers and to the Cloudflare API (443), by name: the DNS-01 challenge is a
+#         TXT record written through Cloudflare's API, and the Let's Encrypt directories
+#         (issuers.yaml) are production and staging;
+#     out to the two public resolvers on 53, which are the ones its DNS-01 self-check asks
+#         (`--dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53` in helmchart.yaml). They are
+#         addresses, not names, so a CIDR rule.
+#   webhook:
+#     in  from the API server on 10250, which calls it for every cert-manager object created or
+#         changed. With the path closed those requests fail, because the webhook fails closed.
+#
+# The API server is `toEntities`/`fromEntities: [kube-apiserver]`, limited to a port: the entity
+# is the nodes' own addresses on EVERY port unless limited. The webhook also takes `remote-node`:
+# an API server on another node reaches it as that node's address, which Cilium does not match as
+# `kube-apiserver` (measured on the CloudNativePG webhook, platform/cloudnative-pg/policy.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: cert-manager
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9402", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: controller
+  namespace: cert-manager
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cert-manager
+  egress:
+    # Two rules, both needed (k8s/README.md, "Network policy"): the DNS rule makes Cilium proxy this
+    # pod's lookups so it learns the names' addresses, and toFQDNs then allows exactly those.
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+          rules:
+            dns:
+              - matchName: api.cloudflare.com
+              - matchName: acme-v02.api.letsencrypt.org
+              - matchName: acme-staging-v02.api.letsencrypt.org
+    - toFQDNs:
+        - matchName: api.cloudflare.com
+        - matchName: acme-v02.api.letsencrypt.org
+        - matchName: acme-staging-v02.api.letsencrypt.org
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }
+    # The DNS-01 self-check's resolvers (Cloudflare's and Google's), which must be public ones: the
+    # LAN resolver serves i.falconindy.com itself and never sees the challenge record.
+    - toCIDR:
+        - 1.1.1.1/32
+        - 8.8.8.8/32
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: webhook
+  namespace: cert-manager
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: webhook
+  ingress:
+    - fromEntities: [kube-apiserver, remote-node]
+      toPorts:
+        - ports:
+            - { port: "10250", protocol: TCP }
