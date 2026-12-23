@@ -53,6 +53,8 @@ metadata:
   namespace: omada
   annotations:
     lab.home/dashboard: "true"
+    lab.home/dashboard-workload: "none"
+    lab.home/dashboard-health: 'omada_collector_last_scrape_completed{job="omada",collector="controller"}'
 spec:
   entryPoints:
     - websecure

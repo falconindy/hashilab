@@ -212,6 +212,8 @@ metadata:
     lab.home/dashboard: "true"
     # lab.home/dashboard-uri: /dashboard/        # open the tile at a path, not at /
     # lab.home/dashboard-workload: <deployment>  # when the Deployment is not named like the route's Service
+    # lab.home/dashboard-workload: none          # not a k3s workload (hand-written endpoints): no Headlamp link, no health chip
+    # lab.home/dashboard-health: <PromQL>        # with `none`: an indirect signal (nonzero = healthy) to show a chip anyway
 ```
 
 - **Name and link** come from the route's own host: the `.i.falconindy.com` one if it has one (the tile's

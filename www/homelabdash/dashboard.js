@@ -14,7 +14,11 @@ const HEADLAMP_CLUSTER = "main";
 //   url       the route's `.i.falconindy.com` host (else its first host) plus the optional
 //             `lab.home/dashboard-uri`; the host's first label is the tile's name.
 //   workload  the Deployment: `lab.home/dashboard-workload`, else the route's Service name. Its
-//             namespace is the Service's. Health and the Headlamp link both use it.
+//             namespace is the Service's. Health and the Headlamp link both use it. `none` marks a
+//             service that is not a k3s workload (the Service fronts a machine by hand-written
+//             endpoint): no Headlamp link, and no health chip unless `-health` gives a signal.
+//   health    `lab.home/dashboard-health`: a PromQL expression for such a tile; any nonzero sample
+//             is healthy, all-zero is critical, no samples is unknown.
 function tilesFromRoutes(items) {
   const tiles = [];
   for (const item of items ?? []) {
@@ -27,13 +31,17 @@ function tilesFromRoutes(items) {
     const host = hosts.find((h) => h.endsWith(".i.falconindy.com")) ?? hosts[0];
     if (!host) continue;
     const service = routes.flatMap((r) => r.services ?? [])[0];
+    const workload =
+      ann[`${TILE_ANNOTATION}-workload`] ?? service?.name ?? null;
     const ns = item.metadata.namespace;
     tiles.push({
       key: `${ns}/${item.metadata.name}`,
       name: host.split(".")[0],
       url: `https://${host}${ann[`${TILE_ANNOTATION}-uri`] ?? ""}`,
       namespace: service?.namespace ?? ns,
-      workload: ann[`${TILE_ANNOTATION}-workload`] ?? service?.name ?? null,
+      workload: workload === "none" ? null : workload,
+      health: ann[`${TILE_ANNOTATION}-health`] ?? null,
+      external: workload === "none",
     });
   }
   return tiles.sort((x, y) => x.name.localeCompare(y.name));
@@ -42,7 +50,13 @@ function tilesFromRoutes(items) {
 // Health from Prometheus, which the page already polls: a workload by its Deployment's replicas.
 // "unknown" is what a tile shows when Prometheus has no answer for it; it is never shown as healthy.
 function tileStatus(tile, health) {
+  if (tile.external && !tile.health) return "none";
   if (!health) return "unknown";
+  if (tile.external) {
+    const v = health.probes.get(tile.key);
+    if (!v?.length) return "unknown";
+    return v.some((x) => x !== 0) ? "passing" : "critical";
+  }
   const d = health.k8s.get(`${tile.namespace}/${tile.workload}`);
   if (!d || d.desired == null || d.available == null) return "unknown";
   if (d.desired === 0) return "unknown";
@@ -50,7 +64,7 @@ function tileStatus(tile, health) {
   return d.available < d.desired ? "warning" : "passing";
 }
 
-function healthFromVectors(available, desired) {
+function healthFromVectors(available, desired, probes = new Map()) {
   const k8s = new Map();
   for (const s of available)
     k8s.set(`${s.metric.namespace}/${s.metric.deployment}`, {
@@ -60,7 +74,7 @@ function healthFromVectors(available, desired) {
     const key = `${s.metric.namespace}/${s.metric.deployment}`;
     k8s.set(key, { ...(k8s.get(key) ?? {}), desired: Number(s.value[1]) });
   }
-  return { k8s };
+  return { k8s, probes };
 }
 
 async function promVector(query) {
@@ -519,7 +533,22 @@ async function refreshTiles() {
       promVector("kube_deployment_status_replicas_available"),
       promVector("kube_deployment_spec_replicas"),
     ]);
-    tileHealth = healthFromVectors(available, desired);
+    const probes = new Map();
+    await Promise.all(
+      tilesData
+        .filter((t) => t.external && t.health)
+        .map(async (t) => {
+          try {
+            probes.set(
+              t.key,
+              (await promVector(t.health)).map((s) => Number(s.value[1])),
+            );
+          } catch (err) {
+            console.error(`Tile health query for ${t.key}:`, err);
+          }
+        }),
+    );
+    tileHealth = healthFromVectors(available, desired, probes);
   } catch (err) {
     console.error("Tile health error:", err);
     tileHealth = null;
@@ -579,8 +608,12 @@ function render() {
       warning: "DEGRADED",
       critical: "CRITICAL",
       unknown: "UNKNOWN",
+      none: "",
     };
     card.querySelector(".status-label").textContent = labels[status];
+    card
+      .querySelector(".status-text")
+      .classList.toggle("hidden", status === "none");
 
     const k8sLink = card.querySelector(".k8s-link");
     const k8sUrl = tile.workload

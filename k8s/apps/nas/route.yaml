@@ -43,6 +43,8 @@ metadata:
   namespace: nas
   annotations:
     lab.home/dashboard: "true"
+    lab.home/dashboard-workload: "none"
+    lab.home/dashboard-health: 'up{job="node-exporter",instance="nasty"}'
 spec:
   entryPoints:
     - websecure
