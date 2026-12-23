@@ -28,6 +28,11 @@ telemetry {
 {% for port in openbao_api_ports %}
 listener "tcp" {
   address       = "{{ ansible_host }}:{{ port }}"
+{% if loop.first %}
+  # Without this the cluster listener is the API port + 1 (8201 for 8200), not the port raft's peers
+  # are addressed at: after a port move no node is reachable and no leader can be elected.
+  cluster_address = "{{ ansible_host }}:{{ openbao_cluster_port }}"
+{% endif %}
   tls_cert_file = "{{ openbao_tls_cert_file }}"
   tls_key_file  = "{{ openbao_tls_key_file }}"
 

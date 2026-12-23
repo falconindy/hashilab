@@ -43,7 +43,7 @@ Policies:
 The providers read the environment:
 
 ```bash
-export BAO_ADDR=https://vault.i.falconindy.com:8300
+export BAO_ADDR=https://vault.i.falconindy.com:8200
 bao login -method=oidc            # passkey -> admin token, written to ~/.vault-token
 export VAULT_ADDR=$BAO_ADDR       # the provider reads VAULT_ADDR (and the token file)
 ```

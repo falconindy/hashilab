@@ -15,7 +15,7 @@ the same init output holds the original root token). If it is lost, root is unre
 unseal is automatic you never otherwise touch it, so periodically confirm it still exists.
 
 ```bash
-export BAO_ADDR=https://vault.i.falconindy.com:8300
+export BAO_ADDR=https://vault.i.falconindy.com:8200
 
 # 1. Start the ceremony. Note the printed Nonce and OTP.
 bao operator generate-root -init
