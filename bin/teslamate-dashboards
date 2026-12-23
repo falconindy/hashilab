@@ -15,7 +15,8 @@ title is reused, and one is created, with upstream's uid, only if it is missing.
 a dashboard that is in Grafana but not in this reference is reported, not removed.
 
 The Grafana API token (a service account with the Editor role) comes from GRAFANA_API_TOKEN, or from
-Vault: `vault kv get -field=token kv/cli/grafana-dashboards`.
+OpenBao: `bao kv get -field=token kv/cli/grafana-dashboards` (BAO_ADDR defaults to
+https://vault.i.falconindy.com:8300).
 """
 
 import argparse
@@ -65,8 +66,14 @@ def token():
     if os.environ.get("GRAFANA_API_TOKEN"):
         return os.environ["GRAFANA_API_TOKEN"]
     r = subprocess.run(
-        ["vault", "kv", "get", "-field=token", VAULT_PATH],
+        ["bao", "kv", "get", "-field=token", VAULT_PATH],
         check=False,
+        env={
+            **os.environ,
+            "BAO_ADDR": os.environ.get(
+                "BAO_ADDR", "https://vault.i.falconindy.com:8300"
+            ),
+        },
         capture_output=True,
         text=True,
     )
