@@ -84,7 +84,6 @@ function init() {
   watchTiles();
   watchAlerts();
   watchInfra();
-  watchVersions();
   initTabs();
 }
 
@@ -213,7 +212,7 @@ function renderAlerts() {
 // metrics, which are already seconds-remaining gauges. Both kinds get
 // normalized to seconds-remaining in loadInfra().
 
-// Vault's is a Let's Encrypt certificate that the bastion renews when 30 days of its 90 are left
+// OpenBao's (and Vault's) is a Let's Encrypt certificate that the bastion renews when 30 days of its 90 are left
 // (roles/vault_acme, `lego renew --days=30`) and pushes to each server. Less than that means a
 // renewal or a push that should already have happened hasn't.
 const VAULT_ACME_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;
@@ -227,11 +226,11 @@ const CERT_MANAGER_RENEWAL_THRESHOLD_SECONDS = 30 * 86400;
 const CERT_TYPES = [
   {
     // Probed (prometheus.yaml's tls-expiration job) rather than
-    // file-watched, so this is the cert Vault is actually serving -- a
+    // file-watched, so this is the cert OpenBao is actually serving -- a
     // push whose reload didn't take still shows up here as the old cert.
-    key: "vault",
-    label: "Vault",
-    probeJob: "vault",
+    key: "openbao",
+    label: "OpenBao",
+    probeJob: "openbao",
     warnThresholdSeconds: VAULT_ACME_RENEWAL_THRESHOLD_SECONDS,
   },
 ];
@@ -494,209 +493,6 @@ function renderTraefikCerts() {
     ),
   ].join("");
   restoreOpenDetails(container, openKeys);
-}
-
-// ---- HashiCorp versions ----
-// The running version comes straight from the product's own API, readable without a token: Vault
-// reports `version` on the unauthenticated /v1/sys/health. Vault has no version metric, so
-// Prometheus isn't a usable source here.
-// The latest release comes from HashiCorp's releases API, which sends
-// Access-Control-Allow-Origin: *. license_class=oss is required: without it,
-// Vault's /latest can be an enterprise build like 2.2.1+ent.hsm.fips1403.
-const RELEASES_API = "https://api.releases.hashicorp.com/v1/releases";
-const VERSION_PRODUCTS = [{ key: "vault", label: "Vault" }];
-// Releases land every few weeks; there's no point hitting the API on every
-// running-version poll. A failed fetch retries sooner, keeping the last good
-// value in the meantime.
-const LATEST_REFRESH_MS = 60 * 60 * 1000;
-const LATEST_RETRY_MS = 5 * 60 * 1000;
-
-let versionData = { running: {}, latest: {} };
-let nextLatestFetch = 0;
-
-async function fetchJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-// The Vault certificate is Let's Encrypt's, for vault.i.falconindy.com, and carries no server's
-// address, so a browser can only reach Vault by that name; the name answers with the three servers
-// and the browser uses one of them. That gives one version for the cluster rather than one per
-// server (a mismatch during a rolling upgrade does not show here).
-// The *code params make sys/health answer 200 regardless of HA/seal state, so
-// a standby (429 by default) or sealed (503) node still reports its version.
-// CORS comes from the listener's custom_response_headers
-// (os/etc/vault.d/vault.hcl.j2), not sys/config/cors, which only the active
-// node honors.
-const VAULT_ADDR = "https://vault.i.falconindy.com:8200";
-
-async function loadVaultVersions() {
-  const health = await fetchJson(
-    `${VAULT_ADDR}/v1/sys/health?standbycode=200&perfstandbycode=200&sealedcode=200&uninitcode=200`,
-  );
-  return [{ host: "vault", version: health.version }];
-}
-
-async function loadLatestVersions() {
-  const results = await Promise.allSettled(
-    VERSION_PRODUCTS.map((p) =>
-      fetchJson(`${RELEASES_API}/${p.key}/latest?license_class=oss`),
-    ),
-  );
-  let allOk = true;
-  results.forEach((r, i) => {
-    const key = VERSION_PRODUCTS[i].key;
-    if (r.status === "fulfilled") {
-      versionData.latest[key] = {
-        version: r.value.version,
-        // Not the API's url_changelog: for Vault it points at the
-        // release/<minor>.x branch, whose CHANGELOG.md is never updated (only
-        // main's is), so it shows notes for an older release.
-        releaseNotes: `https://github.com/hashicorp/${key}/releases/tag/v${r.value.version}`,
-        released: r.value.timestamp_created,
-      };
-    } else {
-      allOk = false;
-      console.error(`Latest ${key} version fetch failed:`, r.reason);
-    }
-  });
-  nextLatestFetch = Date.now() + (allOk ? LATEST_REFRESH_MS : LATEST_RETRY_MS);
-}
-
-async function loadVersions() {
-  const loaders = {
-    vault: loadVaultVersions,
-  };
-  // allSettled so one unreachable API doesn't blank the other products.
-  const [results] = await Promise.all([
-    Promise.allSettled(VERSION_PRODUCTS.map((p) => loaders[p.key]())),
-    Date.now() >= nextLatestFetch ? loadLatestVersions() : null,
-  ]);
-  results.forEach((r, i) => {
-    const key = VERSION_PRODUCTS[i].key;
-    if (r.status === "fulfilled") {
-      versionData.running[key] = r.value.sort((a, b) =>
-        a.host.localeCompare(b.host),
-      );
-    } else {
-      console.error(`Running ${key} version fetch failed:`, r.reason);
-      versionData.running[key] = null;
-    }
-  });
-}
-
-// Running versions only change on an upgrade, so this polls slower than
-// watchInfra.
-async function watchVersions() {
-  while (true) {
-    try {
-      await loadVersions();
-      renderVersions();
-    } catch (err) {
-      console.error("Versions watch error:", err);
-    }
-    await new Promise((r) => setTimeout(r, 60000));
-  }
-}
-
-// "2.1.0", "2.1.0+ent", "2.1.0-beta1" → [2, 1, 0]
-function parseVersion(v) {
-  return v
-    .replace(/[-+].*/, "")
-    .split(".")
-    .map((n) => Number(n) || 0);
-}
-
-function compareVersions(a, b) {
-  const pa = parseVersion(a);
-  const pb = parseVersion(b);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d;
-  }
-  return 0;
-}
-
-// Drift (nodes disagreeing) outranks "behind latest": the roles apt-install
-// unpinned, so a node that missed an Ansible run silently falls behind the
-// rest. A major/minor split is critical, a patch-only split a warning.
-function classifyVersions(rows, latest) {
-  const known = [...new Set(rows.map((r) => r.version).filter(Boolean))].sort(
-    compareVersions,
-  );
-  if (!known.length) return { cls: "unknown", text: "no data", known };
-  if (known.length > 1) {
-    const lo = parseVersion(known[0]);
-    const hi = parseVersion(known.at(-1));
-    const minorSplit = lo[0] !== hi[0] || lo[1] !== hi[1];
-    return { cls: minorSplit ? "critical" : "warning", text: "drift", known };
-  }
-  if (!latest) return { cls: "unknown", text: "latest unknown", known };
-  if (compareVersions(known[0], latest.version) >= 0)
-    return { cls: "passing", text: "current", known };
-  return { cls: "warning", text: `${latest.version} available`, known };
-}
-
-function renderVersions() {
-  const container = document.getElementById("versions");
-  const openKeys = preserveOpenDetails(container);
-  container.innerHTML = VERSION_PRODUCTS.map((p) =>
-    versionCardHtml(p, versionData.running[p.key], versionData.latest[p.key]),
-  ).join("");
-  restoreOpenDetails(container, openKeys);
-}
-
-// Same <details> shell as certTypeCardHtml, so it shares that card's styling
-// and open-state tracking (data-cert-key).
-function versionCardHtml(product, rows, latest) {
-  const status = rows
-    ? classifyVersions(rows, latest)
-    : { cls: "unknown", text: "unreachable", known: [] };
-  const running =
-    status.known.length > 1
-      ? `${status.known[0]} – ${status.known.at(-1)}`
-      : status.known[0] || "";
-
-  const hostRows = (rows || [])
-    .map((row) => {
-      const behind =
-        row.version &&
-        latest &&
-        compareVersions(row.version, latest.version) < 0;
-      return `
-        <div class="cert-breakout-row">
-          <span class="host">${row.host}</span>
-          <span class="version-value${behind ? " behind" : ""}">${row.version || "no data"}</span>
-        </div>
-      `;
-    })
-    .join("");
-  const latestRow = latest
-    ? `
-        <div class="cert-breakout-row version-latest-row">
-          <span class="host">latest release</span>
-          <a class="version-value" href="${latest.releaseNotes}" target="_blank" rel="noopener"
-             title="released ${new Date(latest.released).toLocaleDateString()}">${latest.version}</a>
-        </div>
-      `
-    : "";
-
-  return `
-    <details class="info-card cert-type-card" data-cert-key="version-${product.key}">
-      <summary>
-        <span class="cert-type-name">${product.label}</span>
-        <span class="cert-type-summary-right">
-          <span class="version-value">${running}</span>
-          <span class="expiry-chip ${status.cls}"><span class="dot"></span>${status.text}</span>
-          <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
-          </svg>
-        </span>
-      </summary>
-      <div class="cert-breakout">${hostRows || `<p class="infra-loading">No hosts reporting</p>`}${latestRow}</div>
-    </details>
-  `;
 }
 
 // Tiles and their health refresh on a timer . The tile list

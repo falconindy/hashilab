@@ -29,6 +29,12 @@ listener "tcp" {
   address       = "{{ ansible_host }}:{{ openbao_api_port }}"
   tls_cert_file = "{{ openbao_tls_cert_file }}"
   tls_key_file  = "{{ openbao_tls_key_file }}"
+
+  # Prometheus (k8s/platform/observability) scrapes every server's /v1/sys/metrics without a
+  # token, so a standby is read from itself and not only the leader.
+  telemetry {
+    unauthenticated_metrics_access = "true"
+  }
 }
 
 # The key is the credential the unit loads (10-credentials.conf): decrypted by systemd with this

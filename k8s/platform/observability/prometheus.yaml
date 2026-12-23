@@ -119,6 +119,52 @@ data:
           - target_label: __address__
             replacement: 127.0.0.1:9115
 
+      # The OpenBao servers, found and scraped the same way as the Vault ones above: port 8300, the
+      # listener's unauthenticated_metrics_access, and the certificate's name as the TLS name. OpenBao
+      # keeps the `vault_` metric prefix, so the alerts tell the two apart by `job`.
+      - job_name: openbao
+        metrics_path: /v1/sys/metrics
+        scheme: https
+        params:
+          format: [prometheus]
+        tls_config:
+          insecure_skip_verify: true
+          server_name: vault.i.falconindy.com
+        dns_sd_configs:
+          - names: [vault.i.falconindy.com]
+            type: A
+            port: 8300
+        relabel_configs:
+          - source_labels: [__address__]
+            regex: 10\.0\.100\.10(\d):8300
+            replacement: nomad$1
+            target_label: host
+
+      # What each OpenBao server presents on :8300 (the same Let's Encrypt certificate Vault
+      # serves, pushed to both). The dashboard's OpenBao row and ProbedCertExpiringSoon read it,
+      # under job="openbao".
+      - job_name: tls-expiration-openbao
+        metrics_path: /probe
+        params:
+          module: [tls_connect_vault]
+        dns_sd_configs:
+          - names: [vault.i.falconindy.com]
+            type: A
+            port: 8300
+        relabel_configs:
+          - source_labels: [__address__]
+            regex: 10\.0\.100\.10(\d):8300
+            replacement: nomad$1
+            target_label: host
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: job
+            replacement: openbao
+          - target_label: __address__
+            replacement: 127.0.0.1:9115
+
       # node_exporter on the k3s nodes (k8s/platform/observability/node-exporter.yaml): a host-network
       # DaemonSet, so the pod address is the node's. `instance` is the node name.
       - job_name: node-exporter
@@ -555,23 +601,28 @@ data:
       - name: homelab
         rules:
           # --- Raft leadership: Vault ---
+          # Vault and OpenBao both export `vault_*` metrics; each rule below is per `job`
+          # (vault, openbao) so one cluster cannot hide the other's trouble.
           - alert: VaultNoActiveNode
-            expr: max(vault_core_active) == 0 or absent(vault_core_active)
+            expr: |
+              max by (job) (vault_core_active) == 0
+              or absent(vault_core_active{job="vault"})
+              or absent(vault_core_active{job="openbao"})
             for: 2m
             labels:
               severity: critical
             annotations:
-              summary: "Vault has no active node"
-              description: "No Vault server has reported itself as active (unsealed leader) for at least 2 minutes."
+              summary: "{{ $labels.job }} has no active node"
+              description: "No {{ $labels.job }} server has reported itself as active (unsealed leader) for at least 2 minutes."
 
 
           - alert: VaultLeaderFlapping
-            expr: sum(increase(vault_raft_state_leader[1h])) > 3
+            expr: sum by (job) (increase(vault_raft_state_leader[1h])) > 3
             labels:
               severity: warning
             annotations:
-              summary: "Vault leadership is flapping"
-              description: "Vault has elected more than 3 active nodes in the last hour."
+              summary: "{{ $labels.job }} leadership is flapping"
+              description: "{{ $labels.job }} has elected more than 3 active nodes in the last hour."
 
 
           # --- Extras: cheap wins on metrics already scraped ---
@@ -591,8 +642,8 @@ data:
             labels:
               severity: critical
             annotations:
-              summary: "Vault node sealed: {{ $labels.host }}"
-              description: "A Vault node has been sealed for more than 2 minutes."
+              summary: "{{ $labels.job }} node sealed: {{ $labels.host }}"
+              description: "A {{ $labels.job }} node has been sealed for more than 2 minutes."
 
           - alert: ProbedCertExpiringSoon
             expr: (probe_ssl_earliest_cert_expiry - time()) < 14 * 86400
