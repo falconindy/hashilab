@@ -1253,8 +1253,8 @@ spec:
             periodSeconds: 20
             failureThreshold: 6
           resources:
-            requests: { cpu: 200m, memory: 1Gi }
-            limits: { memory: 2Gi }
+            requests: { cpu: 200m, memory: 2Gi }
+            limits: { memory: 3Gi }
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
