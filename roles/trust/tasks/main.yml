@@ -1,4 +1,4 @@
-# OS-agnostic trust layer: make a host trust the SSH client CAs (Vault's and OpenBao's, see
+# OS-agnostic trust layer: make a host trust the SSH client CAs (OpenBao's, see
 # defaults/main.yml). Kept separate from `base` (Debian packages, NFS client) so hosts that
 # aren't Debian can establish trust without pulling in apt/mount tasks.
 # Trust them so OIDC-signed certs (bin/vault-ssh) can log in.

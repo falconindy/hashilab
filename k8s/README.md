@@ -35,7 +35,7 @@ Beyond those, name the file after what it holds (`database.yaml`, `rbac.yaml`,
   each file after its workload (`apps/media/` has `sonarr.yaml`, `radarr.yaml`, ...;
   `platform/observability/` has `prometheus.yaml`, `vector.yaml`, ...), and the shared pieces
   keep their role names.
-- **A platform unit with a single file names it after the unit** (`vault-snapshot.yaml`);
+- **A platform unit with a single file names it after the unit** (`openbao-snapshot.yaml`);
   the moment it has a second file, that one becomes `workload.yaml`.
 - **Generated or upstream files keep their upstream names** (`flux/gotk-components.yaml`,
   `flux/units.yaml`).

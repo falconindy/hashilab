@@ -67,61 +67,12 @@ data:
       - /etc/prometheus/alerts.yml
 
     scrape_configs:
-      # The Vault servers, as the name vault.i.falconindy.com expands to (the nodes' CoreDNS answers
+      # The OpenBao servers, as the name vault.i.falconindy.com expands to (the nodes' CoreDNS answers
       # it with every server, k8s/platform/coredns-custom): a standby serves its own metrics (the
       # listener's unauthenticated_metrics_access), and the TLS name has to be the one the
-      # certificate carries.
+      # certificate carries. OpenBao keeps the `vault_` metric prefix.
       # The certificate is Let's Encrypt's (roles/vault_acme) and the chain is not verified: this is an
       # unauthenticated read of metrics on the LAN, and the certificate's own health is the probe below.
-      - job_name: vault
-        metrics_path: /v1/sys/metrics
-        scheme: https
-        params:
-          format: [prometheus]
-        tls_config:
-          insecure_skip_verify: true
-          server_name: vault.i.falconindy.com
-        dns_sd_configs:
-          - names: [vault.i.falconindy.com]
-            type: A
-            port: 8200
-        relabel_configs:
-          # The name carries no node name; the servers are nomad0 to nomad2 at these addresses.
-          - source_labels: [__address__]
-            regex: 10\.0\.100\.10(\d):8200
-            replacement: nomad$1
-            target_label: host
-
-      # What each Vault server presents on :8200, probed so a push that did not reach a node (or a
-      # reload that did not take) shows as the old certificate. Not verified, for the reason above:
-      # this is for the expiry time. The dashboard's Vault row and ProbedCertExpiringSoon read it,
-      # under job="vault" like the metrics above.
-      - job_name: tls-expiration
-        metrics_path: /probe
-        params:
-          module: [tls_connect_vault]
-        dns_sd_configs:
-          - names: [vault.i.falconindy.com]
-            type: A
-            port: 8200
-        relabel_configs:
-          # The name carries no node name; the servers are nomad0 to nomad2 at these addresses.
-          - source_labels: [__address__]
-            regex: 10\.0\.100\.10(\d):8200
-            replacement: nomad$1
-            target_label: host
-          - source_labels: [__address__]
-            target_label: __param_target
-          - source_labels: [__param_target]
-            target_label: instance
-          - target_label: job
-            replacement: vault
-          - target_label: __address__
-            replacement: 127.0.0.1:9115
-
-      # The OpenBao servers, found and scraped the same way as the Vault ones above: port 8300, the
-      # listener's unauthenticated_metrics_access, and the certificate's name as the TLS name. OpenBao
-      # keeps the `vault_` metric prefix, so the alerts tell the two apart by `job`.
       - job_name: openbao
         metrics_path: /v1/sys/metrics
         scheme: https
@@ -140,10 +91,11 @@ data:
             replacement: nomad$1
             target_label: host
 
-      # What each OpenBao server presents on :8300 (the same Let's Encrypt certificate Vault
-      # serves, pushed to both). The dashboard's OpenBao row and ProbedCertExpiringSoon read it,
-      # under job="openbao".
-      - job_name: tls-expiration-openbao
+      # What each OpenBao server presents on :8300, probed so a push that did not reach a node (or a
+      # reload that did not take) shows as the old certificate. Not verified, for the reason above:
+      # this is for the expiry time. The dashboard's OpenBao row and ProbedCertExpiringSoon read it,
+      # under job="openbao" like the metrics above.
+      - job_name: tls-expiration
         metrics_path: /probe
         params:
           module: [tls_connect_vault]
@@ -601,28 +553,24 @@ data:
       - name: homelab
         rules:
           # --- Raft leadership: Vault ---
-          # Vault and OpenBao both export `vault_*` metrics; each rule below is per `job`
-          # (vault, openbao) so one cluster cannot hide the other's trouble.
-          - alert: VaultNoActiveNode
-            expr: |
-              max by (job) (vault_core_active) == 0
-              or absent(vault_core_active{job="vault"})
-              or absent(vault_core_active{job="openbao"})
+          # OpenBao keeps Vault's `vault_*` metric names.
+          - alert: OpenBaoNoActiveNode
+            expr: max(vault_core_active{job="openbao"}) == 0 or absent(vault_core_active{job="openbao"})
             for: 2m
             labels:
               severity: critical
             annotations:
-              summary: "{{ $labels.job }} has no active node"
-              description: "No {{ $labels.job }} server has reported itself as active (unsealed leader) for at least 2 minutes."
+              summary: "OpenBao has no active node"
+              description: "No OpenBao server has reported itself as active (unsealed leader) for at least 2 minutes."
 
 
-          - alert: VaultLeaderFlapping
-            expr: sum by (job) (increase(vault_raft_state_leader[1h])) > 3
+          - alert: OpenBaoLeaderFlapping
+            expr: sum(increase(vault_raft_state_leader{job="openbao"}[1h])) > 3
             labels:
               severity: warning
             annotations:
-              summary: "{{ $labels.job }} leadership is flapping"
-              description: "{{ $labels.job }} has elected more than 3 active nodes in the last hour."
+              summary: "OpenBao leadership is flapping"
+              description: "OpenBao has elected more than 3 active nodes in the last hour."
 
 
           # --- Extras: cheap wins on metrics already scraped ---
@@ -636,14 +584,14 @@ data:
               summary: "Scrape target down: {{ $labels.job }} on {{ with $labels.host }}{{ . }}{{ else }}{{ $labels.instance }}{{ end }}"
               description: "Prometheus has failed to scrape this target for more than 5 minutes."
 
-          - alert: VaultSealed
-            expr: vault_core_unsealed == 0
+          - alert: OpenBaoSealed
+            expr: vault_core_unsealed{job="openbao"} == 0
             for: 2m
             labels:
               severity: critical
             annotations:
-              summary: "{{ $labels.job }} node sealed: {{ $labels.host }}"
-              description: "A {{ $labels.job }} node has been sealed for more than 2 minutes."
+              summary: "OpenBao node sealed: {{ $labels.host }}"
+              description: "An OpenBao node has been sealed for more than 2 minutes."
 
           - alert: ProbedCertExpiringSoon
             expr: (probe_ssl_earliest_cert_expiry - time()) < 14 * 86400
@@ -1132,27 +1080,11 @@ data:
               description: "One or more of the agent's background controllers has been failing for 10 minutes."
 
           # --- backups ---
-          - alert: K3sVaultSnapshotStale
-            # The nightly Vault raft snapshot (k8s/platform/vault-snapshot/vault-snapshot.yaml, 03:12).
-            # Fires when the last SUCCESSFUL run is over 26h old, which covers
-            # a failing job, a job that never ran and a CronJob someone
-            # suspended, none of which would otherwise page. `absent` covers
-            # the CronJob being deleted (or never created).
-            expr: |
-              (time() - max(kube_cronjob_status_last_successful_time{namespace="vault-snapshot", cronjob="vault-snapshot"}) > 26 * 3600)
-              or
-              absent(kube_cronjob_status_last_successful_time{namespace="vault-snapshot", cronjob="vault-snapshot"})
-            for: 15m
-            labels:
-              severity: critical
-            annotations:
-              summary: "The nightly Vault raft snapshot has not succeeded in over 26 hours"
-              description: "The vault-snapshot CronJob on k3s has no successful run in the last 26 hours (or does not exist). Vault is the one backup that cannot be reconstructed from manifests. Check `kubectl -n vault-snapshot get jobs` and the logs of the latest one; snapshots land in /clusterdata/vault-snapshots."
-
           - alert: K3sOpenBaoSnapshotStale
             # The nightly OpenBao raft snapshot (k8s/platform/openbao-snapshot/openbao-snapshot.yaml,
-            # 03:27). Same shape as K3sVaultSnapshotStale: a stale last success, a suspended
-            # CronJob, or one that does not exist.
+            # 03:27). Fires when the last SUCCESSFUL run is over 26h old, which covers a failing
+            # job, a job that never ran and a CronJob someone suspended, none of which would
+            # otherwise page. `absent` covers the CronJob being deleted (or never created).
             expr: |
               (time() - max(kube_cronjob_status_last_successful_time{namespace="openbao-snapshot", cronjob="openbao-snapshot"}) > 26 * 3600)
               or
@@ -1251,7 +1183,7 @@ data:
       # The public edge presents a Let's Encrypt certificate; the chain is not verified here: this probe is
       # for liveness and the expiry time,
       # not for chain validity. server_name is the real SNI; the edge refuses a handshake without one.
-      # Vault presents a Let's Encrypt certificate too. server_name is the name it carries (the
+      # OpenBao presents a Let's Encrypt certificate too. server_name is the name it carries (the
       # probe's target is a server's address, which the certificate does not).
       tls_connect_vault:
         prober: tcp

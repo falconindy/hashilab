@@ -1,9 +1,6 @@
 ---
-# The SSH client CAs every host trusts: each mount's unauthenticated /public_key. Vault's is the
-# long-standing one; OpenBao's is trusted beside it while the secrets store is migrated, so a
-# certificate from either logs in. Drop the Vault entry once nothing signs with it any more.
-# Order doesn't matter to sshd, but keep Vault first: a failed fetch of any entry stops the run
+# The SSH client CA every host trusts: OpenBao's unauthenticated /public_key. It is a list so that a
+# second CA can be trusted beside it during a migration. A failed fetch of any entry stops the run
 # before the file is touched, so a host never loses a CA it trusted.
 trust_ssh_ca_urls:
-  - "{{ vault_addr }}/v1/ssh-client-signer/public_key"
   - "{{ openbao_addr }}/v1/ssh-client-signer/public_key"

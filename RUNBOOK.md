@@ -3,49 +3,51 @@
 Break-glass and incident procedures for the homelab. Keep this readable without
 a working cluster — during an incident the fancy tooling may be what's broken.
 
-## Regenerate a Vault root token
+## Regenerate an OpenBao root token
 
-Vault uses **GCP KMS auto-unseal** with **Shamir recovery keys** (`gcpckms`
-seal, recovery threshold **3 of 5**). The root token is normally revoked; this
-ceremony reconstructs one on demand. It is authorized by the **recovery keys**,
-not unseal keys, and runs **unauthenticated** — that's the point of break-glass.
+OpenBao (the secrets store and SSH CA) auto-unseals from a **static key sealed to each node's TPM**
+(`seal "static"`, `roles/openbao`), with **one Shamir recovery key** (threshold 1 of 1). The root
+token is normally revoked; this ceremony reconstructs one on demand. It is authorized by the
+**recovery key**, not the unseal key, and runs **unauthenticated**: that is the point of break-glass.
 
-Prerequisite: 3 of the 5 recovery shares, retrievable offline. If those are
-lost, root is unrecoverable. Auto-unseal means you never otherwise touch these
-keys, so periodically confirm they still exist and are readable.
+Prerequisite: the recovery key, retrievable offline (it was printed once at `bao operator init`;
+the same init output holds the original root token). If it is lost, root is unrecoverable. Because
+unseal is automatic you never otherwise touch it, so periodically confirm it still exists.
 
 ```bash
-export VAULT_ADDR=https://vault.i.falconindy.com:8200
+export BAO_ADDR=https://vault.i.falconindy.com:8300
 
 # 1. Start the ceremony. Note the printed Nonce and OTP.
-vault operator generate-root -init
+bao operator generate-root -init
 
-# 2. Submit recovery shares against that nonce until 3 are in. Each holder runs
-#    this on their own machine; solo, run it three times with a different share
-#    each time. The third submission prints an "Encoded Token".
-vault operator generate-root -nonce=<nonce>   # paste a recovery key when prompted
+# 2. Submit the recovery key against that nonce. The submission prints an "Encoded Token".
+bao operator generate-root -nonce=<nonce>   # paste the recovery key when prompted
 
 # 3. Decode the encoded token with the OTP from step 1 to get the real token.
-vault operator generate-root -decode=<encoded-token> -otp=<otp>
+bao operator generate-root -decode=<encoded-token> -otp=<otp>
 ```
 
-When done with whatever required root, **revoke it again** — root tokens have no
-TTL, and a forgotten one is the liability this setup exists to avoid:
+When done with whatever required root, **revoke it again**: root tokens have no TTL, and a
+forgotten one is the liability this setup exists to avoid:
 
 ```bash
-vault token revoke <token>
+bao token revoke <token>
 ```
 
 Useful around the edges:
 
-- `vault operator generate-root -status` — inspect an in-progress ceremony.
-- `vault operator generate-root -cancel` — abort. Always cancel a botched
-  attempt before re-running `-init`; a stale ceremony rejects a fresh start.
-- `vault operator generate-root -init -pgp-key=keybase:<user>` — encrypt the
-  encoded token to a PGP key instead of using an OTP; decrypt with `gpg`.
+- `bao operator generate-root -status` — inspect an in-progress ceremony.
+- `bao operator generate-root -cancel` — abort. Always cancel a botched attempt before re-running
+  `-init`; a stale ceremony rejects a fresh start.
 
-Day-to-day admin access does not use root — see [OIDC login](#) via Pocket-ID
-(`bin/vault-build-oidc`) and the `admin` policy (`admin.hcl`).
+Day-to-day admin access does not use root: `bao login -method=oidc` through Pocket-ID, with the
+`admin` policy (`tofu/policies/vault/admin.hcl`). There is deliberately no `userpass` login.
+
+**The unseal key.** Each node holds the same 32-byte key, sealed to its own TPM in
+`/etc/openbao/unseal.cred` (PCR 7). The plain key is kept offline only, as the base64 file the
+`openbao` role takes. To replace or rebuild a node, run the role with
+`-e openbao_unseal_key_file=<that file>` (it seals the key to the new TPM); the node then joins
+and unseals itself. Without that key a rebuilt cluster cannot read a snapshot.
 
 ## Bootstrap or grow the k3s cluster
 
@@ -55,7 +57,7 @@ can join, and a running server is only restarted by hand, one at a time, so etcd
 
 ```bash
 # 1. Once: the shared join token. Every server reads it from here.
-vault kv put kv/k3s/token token="$(openssl rand -hex 32)"
+bao kv put kv/k3s/token token="$(openssl rand -hex 32)"
 
 # 2. Converge the host(s). Firewall first, so the new ports are open before k3s
 #    tries to use them.
@@ -97,7 +99,7 @@ or fewer than three servers report one.
 **What you need.**
 
 - A snapshot file (a local one, or a copy from the share).
-- The server join token: `vault kv get -field=token kv/k3s/token`. Snapshots hold
+- The server join token: `bao kv get -field=token kv/k3s/token`. Snapshots hold
   the cluster CA keys, encrypted with a key derived from this token, so a snapshot
   alone is not enough to read the secrets and a restore onto a _different_ host
   needs the token. It is deliberately not stored next to the copies.
@@ -183,39 +185,42 @@ with different token` and still **exits 0**. (That refusal is also the proof tha
 
 Source: the k3s `etcd-snapshot` documentation, which describes the same procedure.
 
-## Vault raft snapshots: where they are, and restoring one
+## OpenBao raft snapshots: where they are, and restoring one
 
-**Where they are.** A nightly snapshot at 03:12 (New York time) is written to
-`/clusterdata/vault-snapshots/vault-<timestamp>.snap`, mode 600, kept 30 days. It is taken by the
-`vault-snapshot` CronJob on k3s (`k8s/platform/vault-snapshot/vault-snapshot.yaml`). The job
-verifies each snapshot with `vault operator raft snapshot inspect` before keeping it, and refuses to
-write unless the destination is the NFS share. **Filename times are UTC** (`T081201` is 03:12 in New
-York in winter); older files were stamped local time (`T024200` is 02:42 local). Both sort correctly
-day by day, and the 30-day prune uses file modification time, so the mix is harmless; it only
-matters if you read a name as a wall-clock time.
+**Where they are.** A nightly snapshot at 03:27 (New York time) is written to
+`/clusterdata/openbao-snapshots/openbao-<timestamp>.snap`, mode 600, kept 30 days. It is taken by
+the `openbao-snapshot` CronJob on k3s (`k8s/platform/openbao-snapshot/openbao-snapshot.yaml`). The
+job unpacks each snapshot and checks the SHA256SUMS inside it before keeping it, and refuses to
+write unless the destination is the NFS share. **Filename times are UTC**. The 30-day prune uses
+file modification time. The last snapshot of the old Vault (retired 2026-12) is
+`/clusterdata/vault-snapshots/vault-20261223T144142.snap`; nothing prunes it any more.
 
-**Is it alive?** The `K3sVaultSnapshotStale` alert fires if there has been no successful
-run in 26 hours. By hand: `kubectl -n vault-snapshot get cronjob,jobs`, and read the log
-of the latest job. To take one now, outside the schedule:
+**Is it alive?** The `K3sOpenBaoSnapshotStale` alert fires if there has been no successful run in 26
+hours. By hand: `kubectl -n openbao-snapshot get cronjob,jobs`, and read the log of the latest job.
+To take one now, outside the schedule:
 
 ```bash
-kubectl -n vault-snapshot create job --from=cronjob/vault-snapshot manual-$(date +%s)
+kubectl -n openbao-snapshot create job --from=cronjob/openbao-snapshot manual-$(date +%s)
 ```
 
-**Check a file** without touching any cluster: `vault operator raft snapshot inspect
-<file>`.
+**Check a file** without touching any cluster (OpenBao has no `snapshot inspect`): it is a
+gzipped tar holding `state.bin`, `meta.json` and `SHA256SUMS`.
 
-**Restore.** **Not rehearsed**: a real restore cannot be tried safely, because it
-replaces the whole Vault state. Read the Vault documentation for `vault operator raft
-snapshot restore` before relying on this. In outline: on the active node of a running,
-unsealed cluster, `vault operator raft snapshot restore <file>` rewinds Vault to the
-snapshot's moment (everything written since is lost). Vault seals with GCP KMS here
-(`os/etc/vault.d/vault.hcl.j2`), and the snapshot is protected by the barrier key that
-KMS key wraps, so a restore onto a **rebuilt** cluster needs that KMS key and the
-recovery keys, and may need `-force`. Keep them somewhere that does not depend on
-Vault itself. Nothing but a restore from a snapshot can bring back Vault-only
-state (the SSH CA, KV secrets), which is why this is
-the one backup that is checked by an alert.
+```bash
+d=$(mktemp -d) && tar -xzf <file> -C "$d" && (cd "$d" && sha256sum -c SHA256SUMS)
+```
+
+**Restore.** **Rehearsed 2026-12-23, passed**, into a throwaway single-node OpenBao with the same
+unseal key: the restored cluster accepted a real admin token and returned the same secrets. A
+restore replaces the whole OpenBao state, so on the live cluster read `bao operator raft snapshot
+restore -h` first. In outline: on the active node of a running, unsealed cluster,
+`bao operator raft snapshot restore <file>` rewinds OpenBao to the snapshot's moment (everything
+written since is lost). Onto a **rebuilt** cluster, the nodes must use the **same static unseal
+key** (see "The unseal key" above), because the snapshot is protected by the barrier key that key
+unseals; add `-force` if the cluster was initialised separately. Keep the unseal key somewhere that
+does not depend on OpenBao itself. Nothing but a restore from a snapshot can bring back the
+OpenBao-only state (the SSH CA, KV secrets), which is why this is the one backup that is checked by
+an alert.
 
 ## NAS snapshots of the `clusterdata` share
 
@@ -269,15 +274,13 @@ needs no DNS change: the wildcard already answers it.
 dashboard, which is why that name, not just the one-label wildcard, is in the certificate and
 answered by the static DNS. It has no other name: `d.service.home` no longer resolves (its DNS flip,
 `dns/flip/d`, is deleted) and `d.i.falconindy.com` is not served. To serve the dashboard on a
-different name, change all four places together: its route, the certificate's `dnsNames`, the static
-DNS in `os/etc/coredns/Corefile.j2` and `coredns-custom`, and Vault's CORS origin
-(`os/etc/vault.d/vault.hcl.j2`), which allows exactly one name, so the Vault panel stays blank on
-any other until that is changed and Vault restarted.
+different name, change all three places together: its route, the certificate's `dnsNames`, the static
+DNS in `os/etc/coredns/Corefile.j2` and `coredns-custom`.
 
 **The certificate.** cert-manager issues one `*.i.falconindy.com` certificate from production
 Let's Encrypt (DNS-01 through Cloudflare) into the Secret `traefik/i-falconindy-wildcard`; both
 Traefik replicas serve it from the TLSStore and reload on renewal without a restart. The
-Cloudflare token lives only in Vault, at `kv/k8s/cloudflare` (field `token`, zone-scoped, Zone
+Cloudflare token lives only in OpenBao, at `kv/k8s/cloudflare` (field `token`, zone-scoped, Zone
 -> DNS -> Edit), delivered by the Vault Secrets Operator. To rotate it, write a new version
 there; the Secret follows within the hour. There is deliberately no ACME contact email.
 
@@ -292,12 +295,6 @@ there; the Secret follows within the hour. There is deliberately no ACME contact
   `http: trusted_proxies` must include the k3s nodes (`10.0.100.100-102`) and the pod CIDR
   (`10.42.0.0/16`), or it will report a node as the client and trusted networks and `ip_ban`
   will key on the wrong address. Home Assistant, its MCP server and maramon are the last to move.
-- **Vault's CORS header allows one origin.** `os/etc/vault.d/vault.hcl.j2` sets a single
-  `Access-Control-Allow-Origin`, and a browser rejects a response that carries two, so the
-  homelab dashboard can read Vault's health from exactly one name. It is the apex,
-  `https://i.falconindy.com`, and the dashboard has no other name. Changing
-  the origin restarts Vault (one server at a time, standbys first, each one unsealed again by
-  the GCP KMS seal, so it needs the internet).
 
 **Where the names do and do not resolve**
 

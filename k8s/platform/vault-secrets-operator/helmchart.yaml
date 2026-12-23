@@ -15,14 +15,10 @@ spec:
   targetNamespace: vault-secrets-operator-system
   createNamespace: true
   valuesContent: |-
-    # One shared connection to Vault, named `default` in the operator's namespace.
-    # Every app namespace's VaultAuth points at it with
-    # `vaultConnectionRef: vault-secrets-operator-system/default`. The name is answered by the
-    # nodes' CoreDNS with the three Vault servers (not through the ingress).
+    # No default connection: every VaultAuth names its own with `vaultConnectionRef`, and the one
+    # in use is `openbao` (openbao-connection.yaml).
     defaultVaultConnection:
-      enabled: true
-      address: https://vault.i.falconindy.com:8200
-      skipTLSVerify: false
+      enabled: false
 
     # One replica.
     controller:

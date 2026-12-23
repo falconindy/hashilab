@@ -3,7 +3,6 @@
 # that are genuinely the same everywhere; per-DC/per-host values belong in the
 # inventory group/host vars instead.
 vault_domain: vault.i.falconindy.com
-vault_addr: "https://{{ vault_domain }}:8200"
-# OpenBao answers on the same name, on its own port (roles/openbao).
+# The secrets store, OpenBao (roles/openbao), answers on this name.
 openbao_addr: "https://{{ vault_domain }}:8300"
 vault_acme_email: letsencrypt@falconindy.com
