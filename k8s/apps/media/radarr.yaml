@@ -9,9 +9,8 @@
 # pod), set in config.xml while the app is stopped. With it, a LAN client is local (no login) and
 # a public address still gets the login.
 #
-# The `await-deluge` initContainer below waits for deluge to accept connections. There is no mesh
-# sidecar: network policy (policy.yaml) states who may talk to whom. The Service keeps the app's
-# own port.
+# There is no mesh sidecar: network policy (policy.yaml) states who may talk to whom. The Service
+# keeps the app's own port.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -34,32 +33,6 @@ spec:
         app: radarr
     spec:
       automountServiceAccountToken: false
-      initContainers:
-        # Waits for deluge to accept connections: a Kubernetes Service name resolves even with no
-        # pods behind it, so waiting for the name to resolve would prove nothing.
-        - name: await-deluge
-          image: busybox:1.37.0
-          command:
-            - /bin/sh
-            - -c
-            - |
-              echo 'Waiting for deluge'
-              until nc -z -w 2 deluge 80; do sleep 2; done
-              echo done
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 65534
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
-            seccompProfile:
-              type: RuntimeDefault
-          resources:
-            requests:
-              cpu: 10m
-              memory: 16Mi
-            limits:
-              memory: 32Mi
       containers:
         - name: server
           image: linuxserver/radarr:7.0.3
