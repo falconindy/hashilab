@@ -124,6 +124,22 @@
       {% endfor %}
   notify: Flag k3s restart
 
+# Which registries the embedded registry (config.yaml) mirrors between nodes. containerd reads
+# this at k3s start, so a change rolls out like the rest of the config.
+- name: Install the registry mirror config
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/registries.yaml
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Ansible managed: roles/k3s
+      mirrors:
+      {% for r in k3s_embedded_registry_mirrors %}
+        {{ r }}:
+      {% endfor %}
+  notify: Flag k3s restart
+
 # config.yaml carries the join token, so 0600.
 - name: Update k3s config
   ansible.builtin.template:

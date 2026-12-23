@@ -52,3 +52,13 @@ k3s_psa_exempt_namespaces:
 # counts as NotReady at all, so recovery is about 70 s; lower this and a brief network blip starts
 # evicting pods. A workload that must not move overrides it with its own tolerations.
 k3s_node_loss_toleration_seconds: 30
+
+# Registries whose images the nodes share with each other (the embedded registry, see
+# config.yaml and registries.yaml). Names only: with no endpoint listed, containerd tries a peer
+# first and then upstream. registry.i.falconindy.com is left out on purpose: it runs on this
+# cluster, so a node starting cold could not reach it through a mirror that needs the cluster.
+k3s_embedded_registry_mirrors:
+  - docker.io
+  - ghcr.io
+  - quay.io
+  - registry.k8s.io

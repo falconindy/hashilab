@@ -91,6 +91,7 @@ table inet homelab {
     tcp dport 6443 ip saddr @k3s_v4 counter accept comment "k3s api (peers)"
     tcp dport { 2379, 2380 } ip saddr @k3s_v4 counter accept comment "k3s etcd"
     tcp dport 10250 ip saddr @k3s_v4 counter accept comment "kubelet"
+    tcp dport 5001 ip saddr @k3s_v4 counter accept comment "k3s embedded registry (peer-to-peer)"
     # Pods reach the kubelet (metrics-server scraping 10250) and the Hubble peer
     # service (hubble-relay -> agent on 4244) through the node's own address, so
     # they arrive from the pod CIDR, not from a node IP.

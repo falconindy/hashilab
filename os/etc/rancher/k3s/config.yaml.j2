@@ -29,6 +29,11 @@ disable:
   - traefik
   - servicelb
 
+# Spegel, the peer-to-peer image mirror: a node that already has an image serves it to the others
+# (the registries listed in /etc/rancher/k3s/registries.yaml), so a reschedule or a drained node
+# doesn't re-pull from upstream and Docker Hub's rate limit. Falls back to upstream when no peer has it.
+embedded-registry: true
+
 secrets-encryption: true
 write-kubeconfig-mode: "0640"
 
