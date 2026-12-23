@@ -418,45 +418,46 @@ flux diff kustomization apps-teslamate --path k8s/apps/teslamate   # what a push
 
 ### Converting a HelmChart to a HelmRelease
 
-A chart that k3s's controller installed (`HelmChart`, group `helm.cattle.io`) becomes a Flux
-`HelmRelease` without a reinstall, because Helm's release record is the same: the HelmRelease sets
-`releaseName` to the HelmChart's name and `storageNamespace` to its `targetNamespace`, and Flux
-upgrades the existing release. **The trap is deleting the old object.** k3s's controller uninstalls
-the release when a `HelmChart` is deleted, so the app goes down; strip its finalizer first. Always
-spell the group out (`helmcharts.helm.cattle.io`): plain `helmchart` may mean Flux's.
+**Deleting a k3s `HelmChart` uninstalls its release, and nothing here stops that.** Removing the
+controller's finalizer (`wrangler.cattle.io/on-helm-chart-remove`) first does not prevent it: tried on
+MetalLB (2026-12-23), whose pods, nine CRDs, `IPAddressPool` and `L2Advertisement` were gone within
+seconds, and the ingress VIPs with them. A conversion is therefore an uninstall, then a fresh
+install by Flux, and when the change is merged Flux's prune of the old `HelmChart` is what starts it.
+Always spell the group out (`helmcharts.helm.cattle.io`): plain `helmchart` may mean Flux's.
 
-Headlamp was first (`k8s/platform/headlamp/helmrelease.yaml`); the same steps apply to the rest.
+Headlamp was converted this way (`k8s/platform/headlamp/helmrelease.yaml`) and was back within about
+a minute: the Deployment was recreated, Flux reported the release as `upgrade succeeded`, and nothing
+needed repair.
 
-1. **Land the allow for the chart's hosts first.** source-controller can reach only the hosts its
-   policy names (`k8s/platform/flux/policy.yaml`). Merge that, then
-   `flux reconcile kustomization flux-system --with-source` so it is live before the HelmRepository
-   is.
-2. **Stop Flux from recreating or pruning the old object**, and note what exists:
+**Convert a chart only if** it can be down for a minute or two, and uninstalling it removes nothing
+that Flux will not put back. **Leave it on `HelmChart`** if it:
+
+- ships its CRDs as templates (not in the chart's `crds/` directory): the uninstall deletes the CRDs and
+  every custom resource of those kinds. MetalLB does (`charts/crds/templates/`); check a chart's
+  tarball before converting it.
+- carries live traffic or the cluster's own plumbing (MetalLB, the internal Traefik, Cilium), where
+  an outage during the swap is not acceptable.
+
+If a conversion goes wrong, recreate the `HelmChart` from git (`git show <commit>:k8s/platform/<x>/helmchart.yaml
+| kubectl apply -f -`), and re-apply whatever custom resources the uninstall removed.
+
+To convert a chart that qualifies:
+
+1. **Allow its hosts first.** source-controller can reach only the hosts its policy names
+   (`k8s/platform/flux/policy.yaml`). Add the chart repository's index host (the tarball is usually a
+   GitHub release asset, already allowed), merge and push that, then
+   `flux reconcile kustomization flux-system --with-source`.
+2. **Merge and push the conversion** (the `HelmChart` file is replaced by `helmrelease.yaml`), then
+   `flux reconcile kustomization flux-system --with-source` and
+   `flux reconcile kustomization <unit>`.
+3. **Watch it:**
    ```bash
-   flux suspend kustomization platform-headlamp
-   kubectl -n headlamp get secret -l owner=helm,name=headlamp        # the release records stay
-   kubectl -n headlamp get pods                                      # note their ages
+   flux get helmrelease -n flux-system <name>
+   kubectl -n <namespace> get pods
    ```
-3. **Delete the HelmChart without uninstalling.** Remove the finalizer, then delete; check the pods
-   did not move, and clear what k3s's controller left in `kube-system`:
-   ```bash
-   kubectl -n kube-system patch helmcharts.helm.cattle.io headlamp --type merge \
-     -p '{"metadata":{"finalizers":null}}'
-   kubectl -n kube-system delete helmcharts.helm.cattle.io headlamp
-   kubectl -n headlamp get pods                                      # same pods, same ages
-   kubectl -n kube-system get job,configmap,secret | grep headlamp   # then delete these leftovers
-   ```
-4. **Merge the change** (the HelmChart file is replaced by `helmrelease.yaml`), then
-   `flux resume kustomization platform-headlamp`. Watch the takeover:
-   ```bash
-   flux get helmrelease -n flux-system headlamp                      # "Helm upgrade succeeded"
-   kubectl -n headlamp get secret -l owner=helm,name=headlamp        # one more revision than before
-   ```
-   An unchanged chart and values change nothing in the pods; a different rendering is an ordinary
-   rolling update.
-5. **If the HelmRelease fails** it keeps the last good release (`upgrade.remediation`), and
-   `flux suspend helmrelease -n flux-system headlamp` stops it while you look. The release records
-   are the same ones Helm wrote, so nothing is lost by suspending.
+   If the first install fails while k3s's uninstall is still removing objects, the HelmRelease retries
+   (`install.remediation.retries`); `flux reconcile helmrelease -n flux-system <name>` hurries it.
+4. **To back out,** revert the commit: the `HelmChart` returns and k3s installs the chart again.
 
 ### Backing out
 

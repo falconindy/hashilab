@@ -16,11 +16,10 @@
 # accepts one client id, so Headlamp reuses that client rather than getting its own; being
 # public (PKCE), there is no client secret anywhere.
 #
-# Installed by Flux's helm-controller (a HelmRelease), not by k3s's own HelmChart controller:
-# the CRDs of a chart are upgraded with it, drift is corrected, a failed upgrade rolls back, and
-# `flux get helmreleases` / Renovate see it. The release is named `headlamp` and stored in the
-# `headlamp` namespace, where k3s's controller kept it, so the HelmRelease took the install over
-# as an upgrade rather than a reinstall (RUNBOOK.md, "Converting a HelmChart to a HelmRelease").
+# Installed by Flux's helm-controller (a HelmRelease), not k3s's HelmChart controller: the chart's
+# CRDs are upgraded with it, drift is corrected, a failed upgrade rolls back, and
+# `flux get helmreleases` / Renovate see it. (RUNBOOK.md, "Converting a HelmChart to a
+# HelmRelease", says what moving a chart over costs.)
 #
 # The chart and its tarball come from GitHub (the index on github.io, the .tgz as a release asset,
 # which redirects to release-assets.githubusercontent.com): source-controller's network policy
