@@ -25,8 +25,9 @@ telemetry {
   prometheus_retention_time = "12h"
 }
 
+{% for port in openbao_api_ports %}
 listener "tcp" {
-  address       = "{{ ansible_host }}:{{ openbao_api_port }}"
+  address       = "{{ ansible_host }}:{{ port }}"
   tls_cert_file = "{{ openbao_tls_cert_file }}"
   tls_key_file  = "{{ openbao_tls_key_file }}"
 
@@ -37,6 +38,7 @@ listener "tcp" {
   }
 }
 
+{% endfor %}
 # The key is the credential the unit loads (10-credentials.conf): decrypted by systemd with this
 # node's TPM and handed over in a tmpfs. systemd names the directory after the unit, and the
 # config can't expand ${CREDENTIALS_DIRECTORY}, so the path is spelled out.

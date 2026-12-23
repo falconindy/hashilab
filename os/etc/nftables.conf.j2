@@ -78,8 +78,10 @@ table inet homelab {
 {% endif %}
 {% if 'openbao_servers' in group_names %}
     # --- openbao ------------------------------------------------------------
-    tcp dport {{ openbao_api_port }} ip saddr @trusted_v4 counter accept comment "openbao api"
-    tcp dport {{ openbao_api_port }} ip saddr @openbao_v4 counter accept comment "openbao api (peers)"
+{% for port in openbao_api_ports %}
+    tcp dport {{ port }} ip saddr @trusted_v4 counter accept comment "openbao api"
+    tcp dport {{ port }} ip saddr @openbao_v4 counter accept comment "openbao api (peers)"
+{% endfor %}
     tcp dport {{ openbao_cluster_port }} ip saddr @openbao_v4 counter accept comment "openbao cluster"
 {% endif %}
 {% if 'k3s_servers' in group_names %}
