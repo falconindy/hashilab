@@ -46,7 +46,6 @@ The providers read the environment:
 export BAO_ADDR=https://vault.i.falconindy.com:8300
 bao login -method=oidc            # passkey -> admin token, written to ~/.vault-token
 export VAULT_ADDR=$BAO_ADDR       # the provider reads VAULT_ADDR (and the token file)
-export TF_WORKSPACE=openbao       # see "Workspaces" below
 ```
 
 The OIDC module needs the Pocket-ID "Vault" client's credentials. Rather than
@@ -82,24 +81,15 @@ Vault does not return the client secret on read, so after an import the
 first plan always shows the OIDC config wanting to (re)write the secret from your
 tfvars — that's expected; it's how the value gets asserted.
 
-## Workspaces
+## Workspace
 
-State lives in Postgres on the bastion (`bin/tofu-state`). Two workspaces exist:
-
-- **`openbao`** — the live control plane. **Always select it with `TF_WORKSPACE=openbao`**, not a
-  persisted `tofu workspace select`, so a stray command can't hit the other one.
-- **`default`** — the retired Vault's resources. Vault is stopped; nothing should be planned or
-  applied here, and `locals.tf` still points it at port 8200.
-
-The `openbao` workspace holds the SSH CA (minted with `bootstrap=true`), so **plan and apply
-there with `-var bootstrap=true`**: without it the count drops to 0 and the plan wants to destroy
-the CA. The CA resource has `prevent_destroy`, so a plain plan stops with an error instead of
-proposing it, but the flag is the way to get a clean plan.
-
-Folding the live state into `default` (and dropping `openbao`) is a state operation, not a config
-one: `tofu state rm` the retired Vault's 12 resources in `default`, `state pull` from `openbao`,
-`state push` into `default`, then delete the `openbao` workspace and make `locals.tf` use 8300
-unconditionally. It has not been done.
+State lives in Postgres on the bastion (`bin/tofu-state`), in the `default` workspace; there is only
+that one. (The retired Vault's resources were in it until 2026-12, and OpenBao's lived in a second
+`openbao` workspace until it was folded in: `state push` of its state over `default`, then
+`workspace delete`.) The SSH CA is deliberately **not** in the state: it was minted once, and the
+resource was `state rm`'d so that `bootstrap = false` is a no-op for it, as the section below
+describes. The CA resource keeps `prevent_destroy` as a second guard: if it is ever in state again,
+a plan that drops it stops with an error.
 
 ## The `bootstrap` flag (the safety gate)
 
@@ -109,7 +99,7 @@ mounts, roles, and config (all idempotent, all importable) and can never propose
 regenerating the SSH CA, which would detonate trust across the fleet (nodes trust
 the SSH CA at `/etc/ssh/trusted-user-ca-keys.pem`).
 
-- Existing cluster whose CA is **not** in this workspace's state: leave `bootstrap = false` and `import` (below). Where the CA is in state (the `openbao` workspace), keep `bootstrap = true`.
+- Existing cluster: leave `bootstrap = false` and `import` (below).
 - Green field: set `bootstrap = true` for the initial apply that mints the SSH CA.
 
 ## Green field (nothing exists yet)

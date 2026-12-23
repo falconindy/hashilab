@@ -19,10 +19,10 @@ resource "vault_ssh_secret_backend_ca" "this" {
   backend              = vault_mount.ssh.path
   generate_signing_key = true
 
-  # A workspace whose state holds the CA (it was minted with bootstrap=true) would plan to destroy it
-  # the moment the flag is left false, because the count drops to 0. Refuse: destroying it
-  # invalidates the key every host trusts. Plan with -var bootstrap=true there, or `tofu state rm` the
-  # resource first if the CA is meant to go.
+  # A state that holds the CA (it was minted with bootstrap=true) would plan to destroy it the
+  # moment the flag is left false, because the count drops to 0. Refuse: destroying it invalidates
+  # the key every host trusts. Plan with -var bootstrap=true, or `tofu state rm` the resource first
+  # (the normal state of an existing cluster: the CA is not tracked).
   lifecycle {
     prevent_destroy = true
   }
