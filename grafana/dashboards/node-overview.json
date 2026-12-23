@@ -609,6 +609,636 @@
       ]
     },
     {
+      "id": 100,
+      "type": "row",
+      "title": "Scheduling: requests and limits against capacity (k3s)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "panels": []
+    },
+    {
+      "id": 101,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "h": 2,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Requests are what the scheduler reserves; limits are what a container may burst to. Requests near 100% mean a node can't take more pods or absorb a drain; limits above 100% are oversubscription (fine for CPU, a risk for memory: an OOM kill when the pods spike together). Counts Pending and Running pods only."
+      }
+    },
+    {
+      "id": 102,
+      "type": "timeseries",
+      "title": "CPU requests / allocatable",
+      "description": "Share of each node's allocatable CPU reserved by pod requests.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (node) (kube_pod_container_resource_requests{resource=\"cpu\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) / on (node) group_left () sum by (node) (kube_node_status_allocatable{resource=\"cpu\"})",
+          "legendFormat": "{{node}}"
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "type": "timeseries",
+      "title": "CPU limits / allocatable",
+      "description": "Pod CPU limits as a multiple of allocatable. Above 100% is oversubscribed; containers with no limit count as zero.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": 0,
+          "max": null,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1.0
+              },
+              {
+                "color": "red",
+                "value": 1.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (node) (kube_pod_container_resource_limits{resource=\"cpu\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) / on (node) group_left () sum by (node) (kube_node_status_allocatable{resource=\"cpu\"})",
+          "legendFormat": "{{node}}"
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "type": "timeseries",
+      "title": "Memory requests / allocatable",
+      "description": "Share of each node's allocatable memory reserved by pod requests.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (node) (kube_pod_container_resource_requests{resource=\"memory\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) / on (node) group_left () sum by (node) (kube_node_status_allocatable{resource=\"memory\"})",
+          "legendFormat": "{{node}}"
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "type": "timeseries",
+      "title": "Memory limits / allocatable",
+      "description": "Pod memory limits as a multiple of allocatable. Above 100% means the pods together could be OOM-killed under a simultaneous spike.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": 0,
+          "max": null,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1.0
+              },
+              {
+                "color": "red",
+                "value": 1.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (node) (kube_pod_container_resource_limits{resource=\"memory\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) / on (node) group_left () sum by (node) (kube_node_status_allocatable{resource=\"memory\"})",
+          "legendFormat": "{{node}}"
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "type": "table",
+      "title": "Most over-requested CPU (request minus p95 use, 7d)",
+      "description": "Containers reserving the most CPU beyond what they used at the 95th percentile over 7 days, summed across replicas. Rightsizing candidates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Requested|Used.*|Over-requested"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "cores"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Over-requested"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.1
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.3
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Over-requested",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "topk(15, sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"cpu\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) - sum by (namespace, container) (quantile_over_time(0.95, rate(container_cpu_usage_seconds_total{container!=\"\"}[5m])[7d:5m])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"cpu\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) and on (namespace, container) topk(15, sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"cpu\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) - sum by (namespace, container) (quantile_over_time(0.95, rate(container_cpu_usage_seconds_total{container!=\"\"}[5m])[7d:5m])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (namespace, container) (quantile_over_time(0.95, rate(container_cpu_usage_seconds_total{container!=\"\"}[5m])[7d:5m])) and on (namespace, container) topk(15, sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"cpu\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) - sum by (namespace, container) (quantile_over_time(0.95, rate(container_cpu_usage_seconds_total{container!=\"\"}[5m])[7d:5m])))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "Over-requested",
+              "Value #B": "Requested",
+              "Value #C": "Used (p95, 7d)",
+              "namespace": "Namespace",
+              "container": "Container"
+            },
+            "indexByName": {
+              "Namespace": 0,
+              "Container": 1,
+              "Requested": 2,
+              "Used (p95, 7d)": 3,
+              "Over-requested": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 107,
+      "type": "table",
+      "title": "Most over-requested memory (request minus peak use, 7d)",
+      "description": "Containers reserving the most memory beyond their 7-day peak working set, summed across replicas. A negative value means the container uses more than it requests.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Requested|Used.*|Over-requested"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Over-requested"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 268435456
+                    },
+                    {
+                      "color": "red",
+                      "value": 1073741824
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Over-requested",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "topk(15, sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"memory\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) - sum by (namespace, container) (max_over_time(container_memory_working_set_bytes{container!=\"\"}[7d])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"memory\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) and on (namespace, container) topk(15, sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"memory\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) - sum by (namespace, container) (max_over_time(container_memory_working_set_bytes{container!=\"\"}[7d])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (namespace, container) (max_over_time(container_memory_working_set_bytes{container!=\"\"}[7d])) and on (namespace, container) topk(15, sum by (namespace, container) (kube_pod_container_resource_requests{resource=\"memory\", job=\"kube-state-metrics\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)) - sum by (namespace, container) (max_over_time(container_memory_working_set_bytes{container!=\"\"}[7d])))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "Over-requested",
+              "Value #B": "Requested",
+              "Value #C": "Used (p95, 7d)",
+              "namespace": "Namespace",
+              "container": "Container"
+            },
+            "indexByName": {
+              "Namespace": 0,
+              "Container": 1,
+              "Requested": 2,
+              "Used (p95, 7d)": 3,
+              "Over-requested": 4
+            }
+          }
+        }
+      ]
+    },
+    {
       "type": "row",
       "title": "CPU and load",
       "collapsed": false,
@@ -616,7 +1246,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 29
       },
       "id": 3
     },
@@ -633,7 +1263,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 10
+        "y": 30
       },
       "fieldConfig": {
         "defaults": {
@@ -712,7 +1342,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 30
       },
       "fieldConfig": {
         "defaults": {
@@ -790,7 +1420,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 38
       },
       "fieldConfig": {
         "defaults": {
@@ -848,7 +1478,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 38
       },
       "fieldConfig": {
         "defaults": {
@@ -921,7 +1551,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 26
+        "y": 46
       },
       "id": 8
     },
@@ -938,7 +1568,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 27
+        "y": 47
       },
       "fieldConfig": {
         "defaults": {
@@ -1017,7 +1647,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 27
+        "y": 47
       },
       "fieldConfig": {
         "defaults": {
@@ -1093,7 +1723,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 27
+        "y": 47
       },
       "fieldConfig": {
         "defaults": {
@@ -1151,7 +1781,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 35
+        "y": 55
       },
       "fieldConfig": {
         "defaults": {
@@ -1209,7 +1839,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 35
+        "y": 55
       },
       "fieldConfig": {
         "defaults": {
@@ -1282,7 +1912,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 42
+        "y": 62
       },
       "id": 14
     },
@@ -1299,7 +1929,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 43
+        "y": 63
       },
       "fieldConfig": {
         "defaults": {
@@ -1364,7 +1994,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 43
+        "y": 63
       },
       "fieldConfig": {
         "defaults": {
@@ -1478,7 +2108,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 51
+        "y": 71
       },
       "fieldConfig": {
         "defaults": {
@@ -1556,7 +2186,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 51
+        "y": 71
       },
       "fieldConfig": {
         "defaults": {
@@ -1634,7 +2264,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 58
+        "y": 78
       },
       "fieldConfig": {
         "defaults": {
@@ -1701,7 +2331,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 58
+        "y": 78
       },
       "fieldConfig": {
         "defaults": {
@@ -1763,7 +2393,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 65
+        "y": 85
       },
       "id": 21
     },
@@ -1780,7 +2410,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 66
+        "y": 86
       },
       "fieldConfig": {
         "defaults": {
@@ -1838,7 +2468,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 66
+        "y": 86
       },
       "fieldConfig": {
         "defaults": {
@@ -1896,7 +2526,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 73
+        "y": 93
       },
       "fieldConfig": {
         "defaults": {
@@ -1963,7 +2593,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 73
+        "y": 93
       },
       "fieldConfig": {
         "defaults": {
@@ -2041,7 +2671,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 80
+        "y": 100
       },
       "fieldConfig": {
         "defaults": {
@@ -2119,7 +2749,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 80
+        "y": 100
       },
       "fieldConfig": {
         "defaults": {
@@ -2172,7 +2802,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 87
+        "y": 107
       },
       "id": 28
     },
@@ -2189,7 +2819,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 88
+        "y": 108
       },
       "fieldConfig": {
         "defaults": {
@@ -2266,7 +2896,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 88
+        "y": 108
       },
       "fieldConfig": {
         "defaults": {
@@ -2324,7 +2954,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 88
+        "y": 108
       },
       "fieldConfig": {
         "defaults": {
@@ -2401,7 +3031,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 95
+        "y": 115
       },
       "fieldConfig": {
         "defaults": {
@@ -2468,7 +3098,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 95
+        "y": 115
       },
       "fieldConfig": {
         "defaults": {
