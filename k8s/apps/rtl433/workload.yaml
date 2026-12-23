@@ -32,6 +32,8 @@ metadata:
     # Pod Security: both containers run non-root, drop everything and set a seccomp profile,
     # so the namespace meets the strictest level. The radio arrives as a device, not a hostPath.
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: apps/v1
 kind: Deployment

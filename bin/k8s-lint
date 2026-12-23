@@ -26,6 +26,10 @@
 #       they would fight over it, the ownership label flipping on every reconcile.
 #   --  Every manifest file beside a `kustomization.yaml` is listed in its `resources`. Flux
 #       applies only what is listed, so an unlisted route or policy would silently never apply.
+#   --  A Namespace, PersistentVolume or PersistentVolumeClaim carries the annotation
+#       `kustomize.toolkit.fluxcd.io/prune: disabled`. Removing one from git would otherwise delete
+#       it, and a namespace takes its secrets and claims with it; with the annotation Flux leaves
+#       it for a person to delete on purpose. (platform/flux, Flux's own install, is exempt.)
 #   --  platform/flux/units.yaml (one Flux Kustomization per directory) is what bin/flux-units
 #       would generate now, so a new app directory cannot be left without a unit.
 #
@@ -65,6 +69,11 @@ CLUSTER_KINDS = {
 }
 
 
+# Objects whose removal from git must never delete them (see the header).
+KEEP_KINDS = {"Namespace", "PersistentVolume", "PersistentVolumeClaim"}
+KEEP_ANNOTATION = "kustomize.toolkit.fluxcd.io/prune"
+
+
 def exempt_namespaces() -> set[str]:
     """The namespaces the API server's Pod Security config exempts (one source of truth)."""
     defaults = yaml.safe_load((ROOT / "roles/k3s/defaults/main.yml").read_text())
@@ -102,6 +111,13 @@ def main() -> int:
     for path, doc in load(directory):
         kind, meta = doc["kind"], doc["metadata"]
         name = meta.get("name", "?")
+        if kind in KEEP_KINDS and "platform/flux/" not in str(path):
+            if (meta.get("annotations") or {}).get(KEEP_ANNOTATION) != "disabled":
+                fail(
+                    path,
+                    name,
+                    f"a {kind} needs the annotation {KEEP_ANNOTATION}: disabled",
+                )
         # Who declares what. Under Flux every unit applies its own directory, so two units that
         # declare one object fight over it on every reconcile (the ownership label flips).
         # An object with no namespace that is not cluster-scoped is a base's, whose namespace a

@@ -3,6 +3,7 @@ kind: Namespace
 metadata:
   name: topolvm-system
   annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
     lab.home/privileged-reason: >-
       The node plugin and lvmd run privileged with hostPath mounts (/dev, /run/topolvm, the
       kubelet's plugin and pod directories): that is how they create logical volumes and mount

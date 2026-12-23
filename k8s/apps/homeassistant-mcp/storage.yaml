@@ -3,7 +3,11 @@
 # before it did. Owned by 999:999, the image's own user.
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: homeassistant-mcp-state }
+metadata:
+  {
+    name: homeassistant-mcp-state,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce]
@@ -14,7 +18,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: homeassistant-mcp-state, namespace: homeassistant-mcp }
+metadata:
+  {
+    name: homeassistant-mcp-state,
+    namespace: homeassistant-mcp,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

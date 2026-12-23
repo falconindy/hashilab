@@ -403,9 +403,10 @@ flux diff kustomization apps-teslamate --path k8s/apps/teslamate   # what a push
   is never deployed, which is why `bin/k8s-lint` fails on a stale list. List every manifest file
   in the app's `kustomization.yaml` (lint checks that too): Flux applies only what is listed.
 - **Removing an app.** Delete its directory and regenerate. Its objects are pruned, **except** its
-  Namespace, PersistentVolumes and PersistentVolumeClaims, which every unit marks
-  `kustomize.toolkit.fluxcd.io/prune: disabled` so that a deleted file can never take a
-  namespace (and its secrets and claims) with it. Delete those by hand, on purpose.
+  Namespace, PersistentVolumes and PersistentVolumeClaims, which each carry
+  `kustomize.toolkit.fluxcd.io/prune: disabled` in their own manifest (`bin/k8s-lint` fails on one
+  that does not) so that a deleted file can never take a namespace (and its secrets and claims)
+  with it. Delete those by hand, on purpose.
 - **A manual change on the cluster** (an emergency edit, a test) is reverted at the next
   reconcile. Suspend the unit first: `flux suspend kustomization apps-teslamate`, and resume it
   once git says the same.

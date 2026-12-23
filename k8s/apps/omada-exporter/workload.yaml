@@ -16,6 +16,8 @@ metadata:
     # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so the
     # namespace meets the strictest level. It mounts only a ConfigMap, never a hostPath.
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: apps/v1
 kind: Deployment

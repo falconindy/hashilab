@@ -19,6 +19,8 @@ metadata:
     # profile, so the namespace meets the strictest level. The PVC is why there is no
     # hostPath here.
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -91,6 +93,8 @@ apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: mqtt-explorer-config
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   capacity: { storage: 1Gi }
   accessModes: [ReadWriteOnce]
@@ -104,6 +108,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: mqtt-explorer-config
   namespace: mqtt-explorer
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

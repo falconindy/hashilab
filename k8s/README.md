@@ -114,7 +114,11 @@ volumes:
 # Beside it (see apps/thelounge/workload.yaml; bin/k8s-lint checks the pairing):
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: <service>-data }
+metadata:
+  name: <service>-data
+  # Namespaces, PVs and PVCs are never pruned: removing the file leaves the object for a person to
+  # delete on purpose (bin/k8s-lint requires this).
+  annotations: { kustomize.toolkit.fluxcd.io/prune: disabled }
 spec:
   capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce] # ReadOnlyMany for content the pod only reads
@@ -125,7 +129,10 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: <service>-data, namespace: <ns> }
+metadata:
+  name: <service>-data
+  namespace: <ns>
+  annotations: { kustomize.toolkit.fluxcd.io/prune: disabled }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

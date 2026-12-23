@@ -3,7 +3,11 @@
 # 1883:1883, the user this pod runs as. One volume, with a subPath for each mount.
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: mosquitto-data }
+metadata:
+  {
+    name: mosquitto-data,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce]
@@ -14,7 +18,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: mosquitto-data, namespace: mosquitto }
+metadata:
+  {
+    name: mosquitto-data,
+    namespace: mosquitto,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

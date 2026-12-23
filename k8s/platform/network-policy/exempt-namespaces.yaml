@@ -18,27 +18,37 @@ kind: Namespace
 metadata:
   name: kube-system
   labels: { lab.home/network-policy: exempt }
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: traefik
   labels: { lab.home/network-policy: exempt }
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: cert-manager
   labels: { lab.home/network-policy: exempt }
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: metallb-system
   labels: { lab.home/network-policy: exempt }
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: vault-secrets-operator-system
   labels: { lab.home/network-policy: exempt }
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

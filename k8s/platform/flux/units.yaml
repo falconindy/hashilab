@@ -19,22 +19,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -51,22 +35,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -83,22 +51,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -115,22 +67,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -147,22 +83,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -181,22 +101,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -215,22 +119,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-cert-manager
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -247,22 +135,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -279,22 +151,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -311,22 +167,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -345,22 +185,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -377,22 +201,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -409,22 +217,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -443,22 +235,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -477,22 +253,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -509,22 +269,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -543,22 +287,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-cert-manager
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -575,22 +303,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -610,22 +322,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -645,22 +341,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -680,22 +360,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -716,22 +380,6 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -752,22 +400,6 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -787,22 +419,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -823,22 +439,6 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -860,22 +460,6 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -896,22 +480,6 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -931,22 +499,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -965,22 +517,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1000,22 +536,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1035,22 +555,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1070,22 +574,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1105,22 +593,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1140,22 +612,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1176,22 +632,6 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1211,22 +651,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1247,22 +671,6 @@ spec:
     - name: platform-cloudnative-pg
     - name: platform-network-policy
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1282,22 +690,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1317,22 +709,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1352,22 +728,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1387,22 +747,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1423,22 +767,6 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1458,22 +786,6 @@ spec:
   dependsOn:
     - name: platform-network-policy
     - name: platform-traefik-internal
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -1494,19 +806,3 @@ spec:
     - name: platform-network-policy
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
-  patches:
-    - target:
-        kind: Namespace
-      patch:
-        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolume
-      patch:
-        "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: not-used\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune:\
-        \ disabled"
-    - target:
-        kind: PersistentVolumeClaim
-      patch:
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: not-used\n  annotations:\n\
-        \    kustomize.toolkit.fluxcd.io/prune: disabled"

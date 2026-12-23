@@ -18,6 +18,8 @@ metadata:
     # The server and machine-learning containers run as root with every capability dropped:
     # `restricted` requires runAsNonRoot, so this is `baseline`.
     pod-security.kubernetes.io/enforce: baseline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: apps/v1
 kind: Deployment

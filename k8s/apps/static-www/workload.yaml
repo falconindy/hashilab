@@ -20,6 +20,8 @@ metadata:
     # Pod Security: the nginx image starts as root and drops privileges, so it needs
     # CHOWN/SETUID/etc., which `restricted` forbids; `baseline` allows that set.
     pod-security.kubernetes.io/enforce: baseline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -150,6 +152,8 @@ apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: static-www-www
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   capacity: { storage: 1Gi }
   accessModes: [ReadOnlyMany]
@@ -163,6 +167,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: www
   namespace: static-www
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes: [ReadOnlyMany]
   storageClassName: ""

@@ -34,6 +34,8 @@ metadata:
   labels:
     # Runs as 65532, drops everything, sets a seccomp profile, mounts no hostPath.
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 # Static TLS settings and the headers middleware, the file-provider counterparts of what the
 # internal Traefik defines as CRDs (platform/traefik-internal/config.yaml). The certificate is

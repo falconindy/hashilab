@@ -60,6 +60,8 @@ metadata:
     # a namespace that is privileged on purpose.
     pod-security.kubernetes.io/warn: privileged
     pod-security.kubernetes.io/audit: privileged
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: apps/v1
 kind: DaemonSet

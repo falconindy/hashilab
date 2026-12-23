@@ -4,7 +4,11 @@
 # 1000:1000, the user the pod runs as (see workload.yaml).
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: zwave-js-store }
+metadata:
+  {
+    name: zwave-js-store,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce]
@@ -15,7 +19,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: zwave-js-store, namespace: zwave-js }
+metadata:
+  {
+    name: zwave-js-store,
+    namespace: zwave-js,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

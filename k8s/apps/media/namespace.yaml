@@ -18,3 +18,5 @@ metadata:
   name: media
   labels:
     pod-security.kubernetes.io/enforce: baseline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

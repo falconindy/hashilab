@@ -21,10 +21,9 @@
 #   exists before an app's pods do. Cilium and k3s's own helm controller are installed outside
 #   Flux, so their kinds need no dependency. A dependency cycle is an error.
 #
-#   What is never pruned. A Namespace, PersistentVolume or PersistentVolumeClaim removed from git
-#   would otherwise be deleted along with everything in it (a namespace takes its secrets and
-#   claims with it). They carry `kustomize.toolkit.fluxcd.io/prune: disabled`, so removing one
-#   from git leaves it for a person to delete on purpose.
+#   What is never pruned is not decided here: a Namespace, PersistentVolume or PersistentVolumeClaim
+#   carries `kustomize.toolkit.fluxcd.io/prune: disabled` in its own manifest, and bin/k8s-lint
+#   fails on one that does not.
 
 import subprocess
 import sys
@@ -149,20 +148,6 @@ def render() -> str:
                 "wait": True,
                 "sourceRef": {"kind": "GitRepository", "name": "homelab"},
                 **({"dependsOn": [{"name": name(x)} for x in d]} if d else {}),
-                "patches": [
-                    {
-                        "target": {"kind": kind},
-                        "patch": (
-                            f"apiVersion: {api}\nkind: {kind}\nmetadata:\n  name: not-used\n"
-                            "  annotations:\n    kustomize.toolkit.fluxcd.io/prune: disabled"
-                        ),
-                    }
-                    for kind, api in (
-                        ("Namespace", "v1"),
-                        ("PersistentVolume", "v1"),
-                        ("PersistentVolumeClaim", "v1"),
-                    )
-                ],
             },
         }
         parts.append(

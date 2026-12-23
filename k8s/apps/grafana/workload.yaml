@@ -32,11 +32,15 @@ metadata:
   labels:
     # Pod Security: every container runs non-root, drops everything and sets a seccomp profile.
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: grafana-data
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   capacity: { storage: 5Gi }
   accessModes: [ReadWriteOnce]
@@ -50,6 +54,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: grafana-data
   namespace: grafana
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

@@ -16,6 +16,8 @@ metadata:
     # Pod Security: it runs as 1000, drops everything and sets a seccomp profile, so it
     # meets the strictest level. The PVC below is why there is no hostPath here.
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -87,6 +89,8 @@ apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: thelounge-data
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   capacity: { storage: 1Gi }
   accessModes: [ReadWriteOnce]
@@ -100,6 +104,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: thelounge-data
   namespace: thelounge
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

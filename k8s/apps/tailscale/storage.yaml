@@ -4,7 +4,11 @@
 # mode 700.
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: tailscale-state }
+metadata:
+  {
+    name: tailscale-state,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce]
@@ -15,7 +19,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: tailscale-state, namespace: tailscale }
+metadata:
+  {
+    name: tailscale-state,
+    namespace: tailscale,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

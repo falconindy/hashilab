@@ -9,6 +9,8 @@ kind: Namespace
 metadata:
   name: observability
   labels: { lab.home/network-policy: exempt }
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: v1
 kind: ServiceAccount

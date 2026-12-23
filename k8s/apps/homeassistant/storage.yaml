@@ -4,7 +4,11 @@
 # Root-owned, as the image runs as root. The database is the shared CloudNativePG cluster.
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: homeassistant-config }
+metadata:
+  {
+    name: homeassistant-config,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 2Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce]
@@ -15,7 +19,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: homeassistant-config, namespace: homeassistant }
+metadata:
+  {
+    name: homeassistant-config,
+    namespace: homeassistant,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

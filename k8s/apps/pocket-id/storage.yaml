@@ -4,7 +4,11 @@
 # Postgres (the shared cluster), so this is a few MB of files, not state that can diverge.
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: pocket-id-data }
+metadata:
+  {
+    name: pocket-id-data,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 1Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce]
@@ -15,7 +19,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: pocket-id-data, namespace: pocket-id }
+metadata:
+  {
+    name: pocket-id-data,
+    namespace: pocket-id,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

@@ -20,6 +20,8 @@ metadata:
     # Pod Security: runs as root with every capability dropped, which `baseline` allows
     # and `restricted` does not.
     pod-security.kubernetes.io/enforce: baseline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 # The only thing it needs: OpenBao's API on the nodes (it runs on the hosts, so the
 # destination is a node address, i.e. host or remote-node). DNS comes from the
@@ -160,6 +162,8 @@ apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: openbao-snapshots
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   capacity: { storage: 1Gi }
   accessModes: [ReadWriteOnce]
@@ -173,6 +177,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: openbao-snapshots
   namespace: openbao-snapshot
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""

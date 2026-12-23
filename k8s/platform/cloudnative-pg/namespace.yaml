@@ -6,3 +6,5 @@ metadata:
     # Both the operator and the Barman Cloud plugin run non-root with a read-only root
     # filesystem and every capability dropped, so the strictest level fits.
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

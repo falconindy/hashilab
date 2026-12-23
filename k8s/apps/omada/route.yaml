@@ -14,6 +14,8 @@ metadata:
   name: omada
   labels:
     pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 ---
 apiVersion: v1
 kind: Service

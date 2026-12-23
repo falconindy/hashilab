@@ -3,7 +3,11 @@
 # cluster on a local volume (database.yaml).
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: immich-library }
+metadata:
+  {
+    name: immich-library,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 100Gi } # not enforced for a hostPath; a label for humans
   accessModes: [ReadWriteOnce]
@@ -14,7 +18,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: immich-library, namespace: immich }
+metadata:
+  {
+    name: immich-library,
+    namespace: immich,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""
@@ -23,7 +32,11 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolume
-metadata: { name: immich-model-cache }
+metadata:
+  {
+    name: immich-model-cache,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   capacity: { storage: 10Gi }
   accessModes: [ReadWriteOnce]
@@ -34,7 +47,12 @@ spec:
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: { name: immich-model-cache, namespace: immich }
+metadata:
+  {
+    name: immich-model-cache,
+    namespace: immich,
+    annotations: { kustomize.toolkit.fluxcd.io/prune: disabled },
+  }
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: ""
