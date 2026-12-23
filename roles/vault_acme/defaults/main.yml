@@ -34,10 +34,10 @@ vault_acme_email: ""
 vault_acme_server: https://acme-v02.api.letsencrypt.org/directory
 
 # The Cloudflare API token for the DNS-01 challenge: Zone:DNS:Edit and Zone:Zone:Read on
-# falconindy.com, and nothing else. It lives in Vault KV for Ansible to read at deploy time, and as
-# a root-only file on the issuer afterwards, so renewal never needs Vault (which is what is being
-# renewed). Create it once:
-#   printf %s "$TOKEN" | vault kv put kv/vault/acme-cloudflare token=-
+# falconindy.com, and nothing else. It lives in OpenBao KV for Ansible to read at deploy time, and as
+# a root-only file on the issuer afterwards, so renewal never needs OpenBao (which serves the
+# certificate being renewed). Create it once:
+#   printf %s "$TOKEN" | bao kv put kv/vault/acme-cloudflare token=-
 vault_acme_cloudflare_kv_path: vault/acme-cloudflare
 
 # lego checks that the challenge record is visible before asking Let's Encrypt, and asks the

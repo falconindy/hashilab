@@ -51,11 +51,11 @@
 
 # Controller-side lookup (the "Deploy All" play is become: true, which scrubs VAULT_TOKEN from a
 # delegated task; a lookup runs in the ansible-playbook process, where the login token is).
-- name: Read the Cloudflare token from Vault
+- name: Read the Cloudflare token from OpenBao
   ansible.builtin.set_fact:
     vault_acme_cloudflare_token: >-
       {{ lookup('community.hashi_vault.vault_kv2_get', vault_acme_cloudflare_kv_path,
-                engine_mount_point='kv', url=vault_addr).secret.token }}
+                engine_mount_point='kv', url=openbao_addr).secret.token }}
   no_log: true
 
 # lego's own state: the account key and the certificate's private key. Root only.

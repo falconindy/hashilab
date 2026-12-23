@@ -155,10 +155,10 @@ only ConfigMap and Secret volumes, is the first); `bin/k8s-lint` rejects the com
 A PersistentVolume on a `hostPath` ties the pod to nodes that mount the share, which is all three servers
 and not the bastion (it is not in the cluster).
 
-## Secrets from Vault
+## Secrets from OpenBao
 
-The Vault Secrets Operator delivers secrets from Vault as Kubernetes Secrets. The Vault
-side is `tofu/modules/vault/k8s-wi`:
+The Vault Secrets Operator delivers secrets from OpenBao (API-compatible with Vault) as
+Kubernetes Secrets. The OpenBao side is `tofu/modules/vault/k8s-wi`:
 a pod's service-account token (audience `vault`) logs in to the `jwt-k8s` method
 and gets a token that can read **`kv/default/<its own namespace>/*`** and nothing
 else. The first path segment is `default`, the namespace the secrets were created under, so
@@ -177,7 +177,7 @@ apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultAuth
 metadata: { name: default, namespace: <app> }
 spec:
-  vaultConnectionRef: vault-secrets-operator-system/default
+  vaultConnectionRef: vault-secrets-operator-system/openbao
   method: jwt
   mount: jwt-k8s
   jwt: { role: k8s-workloads, serviceAccount: <app>, audiences: [vault] }

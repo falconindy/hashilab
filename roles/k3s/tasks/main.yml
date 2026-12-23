@@ -77,16 +77,16 @@
   ignore_errors: "{{ ansible_check_mode }}"
 
 # The embedded-etcd join token, shared by every server. Generate it once with
-#   vault kv put kv/k3s/token token="$(openssl rand -hex 32)"
+#   bao kv put kv/k3s/token token="$(openssl rand -hex 32)"
 # Read via a controller-side lookup, NOT a delegate_to:localhost vault_read: the
 # "Deploy All" play is become:true, which sudo-scrubs VAULT_TOKEN from delegated
 # tasks; lookups evaluate in the ansible-playbook process, where the OIDC login
-# token (~/.vault-token) is still available.
-- name: Read the k3s join token from Vault
+# token (~/.vault-token, which `bao login` writes too) is still available.
+- name: Read the k3s join token from OpenBao
   ansible.builtin.set_fact:
     k3s_token: >-
       {{ lookup('community.hashi_vault.vault_kv2_get', 'k3s/token',
-                engine_mount_point='kv', url=vault_addr).secret.token }}
+                engine_mount_point='kv', url=openbao_addr).secret.token }}
   no_log: true
 
 - name: Create k3s config directory
