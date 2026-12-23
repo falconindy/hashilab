@@ -74,7 +74,7 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
           resources:
-            requests: { cpu: 50m, memory: 128Mi }
+            requests: { cpu: 10m, memory: 128Mi }
             limits: { memory: 256Mi }
           volumeMounts:
             - { name: conf, mountPath: /opt/adguardhome/conf }

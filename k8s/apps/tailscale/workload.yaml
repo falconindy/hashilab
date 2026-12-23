@@ -84,7 +84,7 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 6
           resources:
-            requests: { cpu: 50m, memory: 64Mi }
+            requests: { cpu: 10m, memory: 64Mi }
             limits: { memory: 256Mi }
           volumeMounts:
             - { name: state, mountPath: /var/lib/tailscale }
