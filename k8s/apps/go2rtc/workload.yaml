@@ -82,10 +82,10 @@ spec:
             failureThreshold: 6
           resources:
             requests:
-              cpu: 500m
-              memory: 256Mi
+              cpu: 100m
+              memory: 96Mi
             limits:
-              memory: 256Mi
+              memory: 192Mi
               gpu.intel.com/i915: 1
           securityContext:
             # Root with nothing but its own files (every capability dropped, no privilege

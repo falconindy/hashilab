@@ -100,8 +100,8 @@ spec:
             # CPU requests are a scheduling reservation and a share under contention, not a cap
             # (no CPU limit: uploads burst this container to several cores, which is wanted).
             # Revisit the request from a measured p90 during a large upload.
-            requests: { cpu: 500m, memory: 2Gi }
-            limits: { memory: 3Gi }
+            requests: { cpu: 50m, memory: 768Mi }
+            limits: { memory: 2Gi }
           volumeMounts:
             - { name: library, mountPath: /data }
             # v4's cache directory (reverse-geocoding data first): re-downloadable, so it is
@@ -121,9 +121,9 @@ spec:
             - { name: MACHINE_LEARNING_WORKERS, value: "1" }
             - { name: MACHINE_LEARNING_MODEL_TTL, value: "300" }
           resources:
-            requests: { cpu: 500m, memory: 2Gi }
+            requests: { cpu: 50m, memory: 1Gi }
             limits:
-              memory: 3Gi
+              memory: 2Gi
               gpu.intel.com/i915: 1
           volumeMounts:
             - { name: model-cache, mountPath: /cache }

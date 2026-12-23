@@ -90,8 +90,8 @@ spec:
           # Compiling firmware is the heavy part, which is why the limit is far above the request.
           resources:
             requests:
-              cpu: 250m
-              memory: 512Mi
+              cpu: 50m
+              memory: 256Mi
             limits:
               memory: 4Gi
           startupProbe:
