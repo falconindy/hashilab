@@ -22,6 +22,12 @@ spec:
   targetNamespace: traefik
   createNamespace: true
   valuesContent: |-
+    # Pinned by digest (bin/helm-image-check fails on any image a chart renders without one, even when
+    # the chart's own default is this same version). Renovate bumps it with the chart: one PR
+    # (renovate.json, "traefik-internal").
+    image:
+      # renovate: datasource=docker depName=docker.io/traefik
+      tag: "v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09"
     # Redundancy: two instances, always on different nodes (a required anti-affinity), rolled one
     # at a time with a 10s health gate. A bad rollout stalls, and `kubectl rollout undo` is the
     # manual revert. Everything else runs one replica, so don't add replicas elsewhere "just
