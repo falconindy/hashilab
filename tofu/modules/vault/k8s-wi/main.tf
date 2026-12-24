@@ -30,10 +30,9 @@ resource "vault_jwt_auth_backend" "k8s_workloads" {
 # ── The templated per-namespace policy ───────────────────────────────────────
 # Scopes every default workload to its own KV subtree via Vault ACL templating, keyed on the pod's
 # NAMESPACE (the Kubernetes isolation boundary, which needs cluster-level rights to create) and not
-# on a service-account name. The first path segment is fixed at "default" on purpose: every existing
-# secret lives under kv/default/<app>, so a namespace named after the app reads its own path and no
-# secret has to move. The policy body must embed THIS mount's accessor, so it is rendered here
-# rather than kept as a static file. chomp() matches how Vault stores policies.
+# on a service-account name. A workload's secrets live under kv/apps/<namespace>, so a namespace named
+# after its app reads its own path. The policy body must embed THIS mount's accessor, so it is
+# rendered here rather than kept as a static file. chomp() matches how Vault stores policies.
 resource "vault_policy" "k8s_workloads" {
   name = "k8s-workloads"
   policy = chomp(templatefile("${path.module}/templates/k8s-workloads.hcl.tftpl", {

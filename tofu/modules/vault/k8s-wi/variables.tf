@@ -34,7 +34,7 @@ variable "roles" {
     those policies exist) and an optional include_templated_policy: set it true to
     prepend the module's per-namespace KV policy (the default role, k8s-workloads,
     wants this). The default role stays unbound on purpose: it is the catch-all, and
-    its templated policy scopes each token to kv/default/<its own namespace>/*.
+    its templated policy scopes each token to kv/apps/<its own namespace>/*.
     Optional bound_claims / bound_claims_type gate WHICH workloads may assume a role:
     without them any service account in the cluster can name it. Pin a privileged
     role to one account, e.g. { sub = "system:serviceaccount:cert-manager:cert-manager" }.
