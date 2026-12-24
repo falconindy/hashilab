@@ -1,0 +1,211 @@
+# Network policy for the monitoring stack's own pods (Prometheus, VictoriaLogs and both
+# kube-state-metrics). The namespace is under the default-deny baseline (platform/network-policy),
+# so everything not allowed here is denied. The node agents are in their own namespace
+# (platform/observability-agents).
+#
+# Prometheus scrapes most of the cluster, so its egress is the longest list here. It was written
+# from what the pod connects to (Hubble flows from the pod over several scrape cycles), then checked
+# against the scrape config in prometheus.yaml; a new scrape job needs its target added here.
+#
+#   - The node addresses (`host`, `remote-node`), for the host-network processes, which is why they are
+#     matched by entity (it covers every node, on only these ports):
+#       2381        etcd's metrics listener (os/etc/rancher/k3s/config.yaml.j2)
+#       6443        the API server
+#       8200        OpenBao (the `openbao` job and the certificate probe)
+#       9100        node-exporter
+#       9120        MetalLB's speaker (the chart's default metrics port)
+#       9962-9965   Cilium's agent (9962), operator (9963), Envoy (9964) and Hubble (9965): its
+#                   default metrics block, set by the chart and not pinned anywhere in this repo
+#       10250       the kubelet and cAdvisor
+#     The host firewall (os/etc/nftables.conf.j2) lists the same ports by hand for the same scrapes;
+#     a port that changes breaks the scrape (`TargetDown`), and has to be changed there, here and in
+#     prometheus.yaml.
+#   - Pods, by namespace and port: kube-state-metrics (8080), geofence (8080), the CNPG operator
+#     (8080), the CNPG instances (9187, any namespace), CoreDNS (9153), cert-manager (9402), MetalLB's
+#     controller (9120), Traefik and the public edge (9100, and 8443 for the public-edge probe),
+#     the Vault Secrets Operator (8443), the Omada exporter (9202), VictoriaLogs (9428) and Vector
+#     (9598).
+#   - The two hosts that are not k3s nodes: the bastion and the NAS (node-exporter, 9100).
+#   - DNS, for the OpenBao servers' name; the rule repeats the baseline's, so the policy is complete
+#     on its own (a policy that selects a pod takes effect even while a namespace is still exempt).
+#
+# In: the internal Traefik (the prometheus.i.falconindy.com route, which Grafana's dashboards and
+# the homelab dashboard's browser fetch use) and Grafana, on 9090.
+#
+# The API server is `toEntities: [kube-apiserver]`, limited to a port: the entity is the nodes' own
+# addresses on EVERY port unless limited.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: prometheus
+  namespace: observability
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": grafana
+            "k8s:app": grafana
+      toPorts:
+        - ports:
+            - { port: "9090", protocol: TCP }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+    - toEntities: [kube-apiserver, host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "2381", protocol: TCP }
+            - { port: "6443", protocol: TCP }
+            - { port: "8200", protocol: TCP }
+            - { port: "9100", protocol: TCP }
+            - { port: "9120", protocol: TCP }
+            # Cilium's metrics block: agent, operator, Envoy, Hubble.
+            - { port: "9962", endPort: 9965, protocol: TCP }
+            - { port: "10250", protocol: TCP }
+    - toCIDR: ["10.0.1.99/32", "10.0.100.50/32"]
+      toPorts:
+        - ports:
+            - { port: "9100", protocol: TCP }
+    # Same namespace: VictoriaLogs and both kube-state-metrics.
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: victorialogs
+      toPorts:
+        - ports:
+            - { port: "9428", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: kube-state-metrics
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability-agents
+            "k8s:app": vector
+      toPorts:
+        - ports:
+            - { port: "9598", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": geofence
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": cnpg-system
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
+    - toEndpoints:
+        - matchExpressions:
+            - { key: cnpg.io/cluster, operator: Exists }
+            # Without this, the selector would be limited to this policy's own namespace.
+            - { key: "k8s:io.kubernetes.pod.namespace", operator: Exists }
+      toPorts:
+        - ports:
+            - { port: "9187", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "9153", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": cert-manager
+      toPorts:
+        - ports:
+            - { port: "9402", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": metallb-system
+      toPorts:
+        - ports:
+            - { port: "9120", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": ingress-public
+      toPorts:
+        - ports:
+            - { port: "9100", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": ingress-public
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": vault-secrets-operator-system
+      toPorts:
+        - ports:
+            - { port: "8443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": omada-exporter
+      toPorts:
+        - ports:
+            - { port: "9202", protocol: TCP }
+---
+# VictoriaLogs takes logs from Vector and is read by Grafana (its VictoriaLogs data source) and the
+# internal Traefik (victorialogs.i.falconindy.com), and scraped by Prometheus, all on 9428. It
+# makes no connections of its own.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: victorialogs
+  namespace: observability
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: victorialogs
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability-agents
+            "k8s:app": vector
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": grafana
+            "k8s:app": grafana
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": traefik
+            "k8s:app.kubernetes.io/name": traefik
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9428", protocol: TCP }
+---
+# Both kube-state-metrics (the cluster's, and Flux's custom-resource one, the same chart) read the
+# API server (6443) and are scraped by Prometheus on 8080.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kube-state-metrics
+  namespace: observability
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: kube-state-metrics
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
