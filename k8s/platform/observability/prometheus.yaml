@@ -26,8 +26,9 @@
 # CORS middleware because the homelab dashboard fetches cross-origin, and Traefik here does not
 # allow cross-namespace references.
 #
-# observability enforces Pod Security `restricted` and is exempt from the network baseline
-# (platform/observability/access.yaml).
+# observability enforces Pod Security `restricted` (platform/observability/access.yaml) and is under
+# the default-deny network baseline; what Prometheus may reach and be reached by is in policy.yaml,
+# and a new scrape job needs its target added there.
 ---
 apiVersion: v1
 kind: PersistentVolume

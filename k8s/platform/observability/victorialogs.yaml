@@ -10,8 +10,8 @@
 #   - Prometheus: pod discovery (the `victorialogs` job), as for kube-state-metrics.
 # Its dashboard tile is the route's `lab.home/dashboard` annotation (k8s/README.md).
 #
-# observability enforces Pod Security `restricted` (platform/observability/access.yaml) and is
-# exempt from the network baseline, like the rest of monitoring; this pod meets both levels.
+# observability enforces Pod Security `restricted` (platform/observability/access.yaml) and is under
+# the default-deny network baseline; the allows are in policy.yaml.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
