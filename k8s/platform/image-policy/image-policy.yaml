@@ -1,0 +1,52 @@
+# Every image a pod runs is pinned by sha256 digest (`name:tag@sha256:...`), whoever put it there:
+# our manifests (bin/k8s-lint), a Helm chart's values (bin/helm-image-check), or something an
+# operator starts on its own, which no render of ours ever sees. This is the cluster-side backstop
+# for the first two and the only check on the third.
+#
+# AUDIT MODE: the binding warns (the API client sees it: `kubectl apply`, `kubectl run`, and
+# Flux's reconcile result) and records an audit annotation, but admits the pod. To enforce, change
+# the binding's `validationActions` to `[Deny, Audit]` once nothing in the cluster trips it.
+# Find what would be refused now:
+#   kubectl get pods -A -o json | jq -r '.items[] | .metadata as $m | (.spec.initContainers // [] ) + .spec.containers | .[] | select(.image | test("@sha256:[0-9a-f]{64}$") | not) | "\($m.namespace)/\($m.name): \(.image)"'
+#
+# Exempt namespaces: kube-system (k3s's own components, installed by tag) and flux-system (Flux's
+# generated install, platform/flux/gotk-components.yaml). Only pod creation is checked, so a pod
+# that already runs is not flagged until it is recreated.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: images-pinned-by-digest
+spec:
+  # A broken policy must never stop pods being created.
+  failurePolicy: Ignore
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image) +
+        (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
+  validations:
+    - expression: variables.images.all(i, i.matches('@sha256:[0-9a-f]{64}$'))
+      messageExpression: >-
+        'image not pinned by digest: ' +
+        variables.images.filter(i, !i.matches('@sha256:[0-9a-f]{64}$')).join(', ')
+      reason: Invalid
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: images-pinned-by-digest
+spec:
+  policyName: images-pinned-by-digest
+  validationActions: [Warn, Audit]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, flux-system]
