@@ -1,0 +1,15 @@
+# homeassistant as a kustomize unit: what Flux applies for it (`kubectl kustomize k8s/apps/homeassistant`
+# renders it).
+#
+# Every file in this directory is listed, because Flux applies only what a kustomization lists
+# (bin/k8s-lint fails on one that is missing).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - policy.yaml
+  - route.yaml
+  - storage.yaml
+  - vault.yaml
+  - workload.yaml
+components:
+  - ../../components/vault-auth

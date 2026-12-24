@@ -1,0 +1,40 @@
+# Home Assistant's secrets.yaml, rendered from OpenBao (k8s/README.md, "Secrets from OpenBao").
+# The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>, so
+# the secret is kv/apps/homeassistant.
+#
+# ONE KEY (name only here; the value is OpenBao's): `postgres_db_url`, the recorder's whole
+# SQLAlchemy URL including the password (configuration.yaml: `recorder: db_url: !secret
+# postgres_db_url`). Stored whole, so nothing here needs to know the role or database names or to
+# URL-encode a password. Change it with `bao kv patch kv/apps/homeassistant postgres_db_url=...`.
+#
+# The Secret holds one file, `secrets.yaml`, and the Deployment mounts it over /config/secrets.yaml
+# (a single-file mount on top of the config directory, which is the NAS share): the plaintext file
+# on the share is hidden from Home Assistant, which reads this one. `toJson` makes the value a
+# quoted YAML scalar whatever characters the password has. A file mounted this way is not updated in
+# a running pod, so the operator restarts the Deployment when the Secret changes.
+#
+# The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
+# (k8s/components/vault-auth), which kustomization.yaml includes.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: homeassistant
+  namespace: homeassistant
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: apps/homeassistant
+  refreshAfter: 60s
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: homeassistant
+  destination:
+    create: true
+    name: homeassistant
+    transformation:
+      excludeRaw: true
+      templates:
+        secrets.yaml:
+          text: |
+            postgres_db_url: {{ get .Secrets "postgres_db_url" | toJson }}

@@ -8,8 +8,9 @@
 # rule on every node.
 #
 # THE HUBS. Postgres (the recorder) is the CloudNativePG cluster,
-# `postgres-rw.postgres.svc.cluster.local`, in the `recorder: db_url` (the `postgres_db_url` secret
-# on the share). MQTT: the entry's broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy
+# `postgres-rw.postgres.svc.cluster.local`, in the `recorder: db_url`
+# (`!secret postgres_db_url`, from OpenBao: vault.yaml renders it into a Secret, mounted over
+# /config/secrets.yaml below, so the secrets.yaml on the share is not read). MQTT: the entry's broker is `mosquitto.mosquitto.svc:1883` and go2rtc's web-proxy
 # URL is `go2rtc.go2rtc.svc` (all set in the UI, since config entries live on the share). The
 # Z-Wave entry dials `ws://zwave-js.zwave-js.svc:3000` and NUT's `nut.nut.svc:3493` directly.
 #
@@ -97,9 +98,18 @@ spec:
                 ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"]
           volumeMounts:
             - { name: config, mountPath: /config }
+            # Over the share's own secrets.yaml (vault.yaml), which it hides.
+            - {
+                name: secrets,
+                mountPath: /config/secrets.yaml,
+                subPath: secrets.yaml,
+                readOnly: true,
+              }
       volumes:
         - name: config
           persistentVolumeClaim: { claimName: homeassistant-config }
+        - name: secrets
+          secret: { secretName: homeassistant, defaultMode: 0400 }
 ---
 apiVersion: v1
 kind: Service
