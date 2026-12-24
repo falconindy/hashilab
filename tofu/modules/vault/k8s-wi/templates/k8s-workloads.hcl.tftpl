@@ -1,8 +1,19 @@
+# TRANSITION: `kv/apps/<ns>` is the new home and `kv/default/<ns>` the old; both are readable while the
+# secrets move. The `default` stanzas go once every VaultStaticSecret reads from `apps`.
+
 path "kv/data/default/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}/*" {
   capabilities = ["read"]
 }
 
+path "kv/data/apps/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}/*" {
+  capabilities = ["read"]
+}
+
 path "kv/data/default/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}" {
+  capabilities = ["read"]
+}
+
+path "kv/data/apps/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}" {
   capabilities = ["read"]
 }
 
@@ -13,6 +24,14 @@ path "kv/metadata/default/{{identity.entity.aliases.${accessor}.metadata.service
   capabilities = ["list"]
 }
 
+path "kv/metadata/apps/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}/*" {
+  capabilities = ["list"]
+}
+
 path "kv/metadata/default/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}" {
+  capabilities = ["list"]
+}
+
+path "kv/metadata/apps/{{identity.entity.aliases.${accessor}.metadata.service_account_namespace}}" {
   capabilities = ["list"]
 }
