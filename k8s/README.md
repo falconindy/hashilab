@@ -254,8 +254,8 @@ label is denied, not allowed, so a new app needs **no label at all**.
    labels in a third throwaway namespace, and proves what it may and may not reach; run it
    after any edit to that file (`--no-edge` skips it).
 
-The exempt namespaces (`network-policy/exempt-namespaces.yaml`: `kube-system`, `traefik`,
-`metallb-system`) are cluster plumbing with many flows, where a mistake takes the cluster
+The exempt namespaces (`network-policy/exempt-namespaces.yaml`: `kube-system`, `traefik`)
+are cluster plumbing with many flows, where a mistake takes the cluster
 down. **Apply that file before the baseline**, and take a namespace off the list, one at a
 time, once it has its own policy. The cluster is IPv4 only, and every `except` list below
 is IPv4; add the IPv6 twin if that ever changes.
