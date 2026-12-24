@@ -415,6 +415,26 @@ flux diff kustomization apps-teslamate --path k8s/apps/teslamate   # what a push
   holds this repository's charts; name the group when it matters.
 - **A Flux upgrade** is regenerating `gotk-components.yaml` (the command is at the top of
   `k8s/platform/flux/kustomization.yaml`) and a normal commit; the root unit applies it.
+  Regenerating drops the digest pins Renovate put on Flux's images, so the new controllers run by
+  tag until Renovate's next "Pin dependencies" PR. That is allowed: `flux-system` is exempt from
+  the image policy (below), so Flux can always start.
+
+### Pods refused for an unpinned image
+
+The `images-pinned-by-digest` policy (`k8s/platform/image-policy`) refuses to create a pod, in any
+namespace but `kube-system` and `flux-system`, whose image is not `name:tag@sha256:<digest>`. The
+error names the images: `image not pinned by digest: nginx:1.31`. Running pods are never touched,
+but a pod that is evicted, rescheduled or rolled is created again and must pass.
+
+- **The usual cause** is an image that bypassed the checks: a `kubectl run` or `kubectl debug` with
+  a tag (pin it: `docker buildx imagetools inspect <image>` prints the digest), or a chart release
+  that added an image (`bin/helm-image-check` names it; pin its tag in the chart's values under a
+  `# renovate:` comment).
+- **To let pods through now** (a pod that must run and cannot wait for a fix): delete the binding,
+  `kubectl delete validatingadmissionpolicybinding images-pinned-by-digest`, and keep Flux from
+  restoring it while you fix the image, `flux suspend kustomization platform-image-policy`.
+  `flux resume` it afterwards.
+- **To go back to audit only**, set the binding's `validationActions` to `[Warn, Audit]` in git.
 
 ### Converting a HelmChart to a HelmRelease
 

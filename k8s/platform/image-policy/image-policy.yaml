@@ -3,15 +3,27 @@
 # operator starts on its own, which no render of ours ever sees. This is the cluster-side backstop
 # for the first two and the only check on the third.
 #
-# AUDIT MODE: the binding warns (the API client sees it: `kubectl apply`, `kubectl run`, and
-# Flux's reconcile result) and records an audit annotation, but admits the pod. To enforce, change
-# the binding's `validationActions` to `[Deny, Audit]` once nothing in the cluster trips it.
-# Find what would be refused now:
+# ENFORCING: the binding denies a pod created with an image that is not pinned (and records an audit
+# annotation). Only pod CREATION is checked, so pods already running keep running, but one that is
+# evicted, rescheduled or rolled is created again and must pass. Renovate pins every image it
+# bumps (`docker:pinDigests`), and bin/k8s-lint and bin/helm-image-check fail a commit that adds an
+# unpinned one, so a refusal means something bypassed those: `kubectl run` with a tag, a chart
+# that grew a new image.
+#
+# BREAK-GLASS: if this ever stops pods being created that must run, remove the binding; the policy
+# alone enforces nothing:
+#   kubectl delete validatingadmissionpolicybinding images-pinned-by-digest
+# Flux puts it back at the next reconcile, so suspend the unit to keep it off while you fix the
+# image: `flux suspend kustomization platform-image-policy`.
+# To go back to audit only, set `validationActions: [Warn, Audit]`.
+# List what is unpinned now:
 #   kubectl get pods -A -o json | jq -r '.items[] | .metadata as $m | (.spec.initContainers // [] ) + .spec.containers | .[] | select(.image | test("@sha256:[0-9a-f]{64}$") | not) | "\($m.namespace)/\($m.name): \(.image)"'
 #
-# Exempt namespaces: kube-system (k3s's own components, installed by tag) and flux-system (Flux's
-# generated install, platform/flux/gotk-components.yaml). Only pod creation is checked, so a pod
-# that already runs is not flagged until it is recreated.
+# Exempt namespaces, deliberately, even though Renovate pins both today: kube-system (k3s's own
+# components, installed by tag) and flux-system (Flux's generated install,
+# platform/flux/gotk-components.yaml). Regenerating that file (`flux install`) drops its pins until
+# Renovate re-pins them, and Flux is what applies every fix, so it must always be able to start; a
+# policy that refused its pods would leave GitOps unable to repair itself.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -43,7 +55,7 @@ metadata:
   name: images-pinned-by-digest
 spec:
   policyName: images-pinned-by-digest
-  validationActions: [Warn, Audit]
+  validationActions: [Deny, Audit]
   matchResources:
     namespaceSelector:
       matchExpressions:
