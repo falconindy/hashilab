@@ -65,9 +65,9 @@ secret); it cannot mint the secret — Pocket-ID issues it and shows it once, an
    the new value.
 2. Store it: `bao kv patch kv/pocket-id/vault oidc_client_secret=...`.
 3. Raise `local.oidc_client_version` in `main.tf` by one. The write-only attributes cannot be
-   compared, so that number is the only thing that tells tofu the credential moved. `bin/tofu-state
-   plan` then shows the OIDC backend changing; apply it and the new secret is written into the
-   OpenBao OIDC config, so both sides match again.
+   compared, so that number is the only thing that tells tofu the credential moved. The next
+   `bin/tofu-state plan` then shows the OIDC backend changing; apply it and the new secret is
+   written into the OpenBao OIDC config, so both sides match again.
 4. Verify the login still works (`bao login -method=oidc`).
 
 OpenBao does not return the client secret on read, and tofu never keeps it, so nothing but that
