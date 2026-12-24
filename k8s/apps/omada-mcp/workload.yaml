@@ -52,7 +52,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: jmtvms/tplink-omada-mcp:v1.0.0@sha256:ac226883305c56a4111f50d5c808d19252f9c8075acc8e5d22363504ab8369f5
+          image: jmtvms/tplink-omada-mcp:v1.1.0@sha256:8e46d4d54a6dfb6246382346f0a61b51417efbea6fa98163e68c69253710a9f1
           ports:
             - name: http
               containerPort: 3000
