@@ -175,22 +175,22 @@ an app's secret lives at `kv/default/<app>` and the namespace is named after the
 
 Each app namespace carries its own ServiceAccount and VaultAuth, because the
 namespace in the token must be the app's, so one shared auth object would scope
-every workload to the operator's own namespace:
+every workload to the operator's own namespace. They are the `vault-auth` component
+(`components/vault-auth`), which names both after the app's Namespace (the ServiceAccount
+`<app>`, the VaultAuth `default`); an app includes it from its `kustomization.yaml`, which
+must list every file in the directory (`bin/k8s-lint` checks both):
 
 ```yaml
-apiVersion: v1
-kind: ServiceAccount
-metadata: { name: <app>, namespace: <app> }
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultAuth
-metadata: { name: default, namespace: <app> }
-spec:
-  vaultConnectionRef: vault-secrets-operator-system/openbao
-  method: jwt
-  mount: jwt-k8s
-  jwt: { role: k8s-workloads, serviceAccount: <app>, audiences: [vault] }
----
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [workload.yaml, vault.yaml]
+components:
+  - ../../components/vault-auth
+```
+
+and its `vault.yaml` is only the secret:
+
+```yaml
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata: { name: <name>, namespace: <app> }

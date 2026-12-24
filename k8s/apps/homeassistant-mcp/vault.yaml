@@ -3,26 +3,8 @@
 # kv/default/homeassistant-mcp (ha_token, mcp_secret_path). MCP_SECRET_PATH is the actual
 # authentication of the server (a URL path only its clients know), so this Secret is as sensitive
 # as the Home Assistant token beside it.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: homeassistant-mcp
-  namespace: homeassistant-mcp
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultAuth
-metadata:
-  name: default
-  namespace: homeassistant-mcp
-spec:
-  vaultConnectionRef: vault-secrets-operator-system/openbao
-  method: jwt
-  mount: jwt-k8s
-  jwt:
-    role: k8s-workloads
-    serviceAccount: homeassistant-mcp
-    audiences: [vault]
----
+# The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
+# (k8s/components/vault-auth), which kustomization.yaml includes.
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata:

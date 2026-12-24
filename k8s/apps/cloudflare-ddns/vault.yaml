@@ -1,25 +1,7 @@
 # cloudflare-ddns's token, from OpenBao (k8s/README.md, "Secrets from OpenBao"): the pod's
 # ServiceAccount logs in to `jwt-k8s` and may read kv/default/cloudflare-ddns.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: cloudflare-ddns
-  namespace: cloudflare-ddns
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultAuth
-metadata:
-  name: default
-  namespace: cloudflare-ddns
-spec:
-  vaultConnectionRef: vault-secrets-operator-system/openbao
-  method: jwt
-  mount: jwt-k8s
-  jwt:
-    role: k8s-workloads
-    serviceAccount: cloudflare-ddns
-    audiences: [vault]
----
+# The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
+# (k8s/components/vault-auth), which kustomization.yaml includes.
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata:

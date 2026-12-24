@@ -8,27 +8,8 @@
 # `mosquitto.mosquitto.svc` (which the other consumers' resolvers expand) is NXDOMAIN to it and
 # every connect fails at startup.
 # (The password must have no comma, space, quote or hash, which would break this option syntax.)
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: rtl433
-  namespace: rtl433
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultAuth
-metadata:
-  name: default
-  namespace: rtl433
-spec:
-  # OpenBao, not Vault: the first app moved (platform/vault-secrets-operator/openbao-connection.yaml).
-  vaultConnectionRef: vault-secrets-operator-system/openbao
-  method: jwt
-  mount: jwt-k8s
-  jwt:
-    role: k8s-workloads
-    serviceAccount: rtl433
-    audiences: [vault]
----
+# The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
+# (k8s/components/vault-auth), which kustomization.yaml includes.
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata:

@@ -8,3 +8,5 @@ resources:
   - vault.yaml
   - database.yaml
   - policy.yaml
+components:
+  - ../../components/vault-auth

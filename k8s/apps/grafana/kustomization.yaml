@@ -28,3 +28,5 @@ configMapGenerator:
       - dashboards/log-explorer.json
       - dashboards/node-overview.json
       - dashboards/public-edge.json
+components:
+  - ../../components/vault-auth

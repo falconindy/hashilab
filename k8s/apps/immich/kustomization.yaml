@@ -10,3 +10,5 @@ resources:
   - database.yaml
   - policy.yaml
   - route.yaml
+components:
+  - ../../components/vault-auth

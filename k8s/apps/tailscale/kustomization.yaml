@@ -6,3 +6,5 @@ resources:
   - storage.yaml
   - vault.yaml
   - policy.yaml
+components:
+  - ../../components/vault-auth

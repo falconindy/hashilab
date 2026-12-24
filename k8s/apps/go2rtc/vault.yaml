@@ -6,26 +6,8 @@
 # URLs. The WebRTC candidate is the pod's own node on the NodePort of the `go2rtc-webrtc` Service
 # (workload.yaml). `${HOST_IP}` is go2rtc's own expansion of an environment variable (the downward
 # API sets it), not this operator's, which passes it through untouched.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: go2rtc
-  namespace: go2rtc
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultAuth
-metadata:
-  name: default
-  namespace: go2rtc
-spec:
-  vaultConnectionRef: vault-secrets-operator-system/openbao
-  method: jwt
-  mount: jwt-k8s
-  jwt:
-    role: k8s-workloads
-    serviceAccount: go2rtc
-    audiences: [vault]
----
+# The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
+# (k8s/components/vault-auth), which kustomization.yaml includes.
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata:

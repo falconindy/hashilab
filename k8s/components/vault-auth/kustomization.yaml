@@ -1,0 +1,25 @@
+# The ServiceAccount and VaultAuth every app namespace needs to read its secrets from OpenBao
+# (k8s/README.md, "Secrets from OpenBao"), once, instead of in each app's vault.yaml. An app
+# includes it from its own kustomization.yaml:
+#
+#   components:
+#     - ../../components/vault-auth
+#
+# It names both objects after the app's Namespace (the one Namespace in that kustomization), and
+# puts them in it: the ServiceAccount `<app>` and the VaultAuth `default`, which a
+# VaultStaticSecret then names as `vaultAuthRef: default`. The ServiceAccount's name is part of
+# the token's `sub` claim, which OpenBao uses as the login's identity, so it must stay `<app>`.
+# The rendered objects are the ones each app used to declare by hand.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - vault-auth.yaml
+replacements:
+  - source: { kind: Namespace, fieldPath: metadata.name }
+    targets:
+      - select: { kind: ServiceAccount, name: vault-auth }
+        fieldPaths: [metadata.name, metadata.namespace]
+        options: { create: true }
+      - select: { kind: VaultAuth, name: default }
+        fieldPaths: [metadata.namespace, spec.jwt.serviceAccount]
+        options: { create: true }

@@ -26,6 +26,10 @@
 #       the node addresses for a host-network pod. A backend whose Service is not in the tree
 #       (a Helm chart's) is checked by namespace only. The other way too: a rule there that no
 #       route needs is a hole to close. Without this, a new route is a 504 found in the browser.
+#   --  A VaultStaticSecret's `vaultAuthRef` must exist in its namespace: declared there (cert-manager
+#       has its own), or the `default` one that the `vault-auth` component
+#       (k8s/components/vault-auth) provides, which the app's kustomization.yaml must include.
+#       Forgetting it is a Secret that never appears, found by the pod failing to start.
 #   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
 #       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
@@ -60,6 +64,7 @@ POD_KINDS = {
     "Job": lambda spec: spec["template"]["spec"],
     "CronJob": lambda spec: spec["jobTemplate"]["spec"]["template"]["spec"],
 }
+VAULT_AUTH_COMPONENT = "vault-auth"
 PSA_ENFORCE = "pod-security.kubernetes.io/enforce"
 PRIVILEGED_REASON = "lab.home/privileged-reason"
 # Kinds that have no namespace, so the same name in two units is the same object.
@@ -96,6 +101,20 @@ def kustomize_namespace(path: Path):
         except yaml.YAMLError:
             return None
     return None
+
+
+def kustomize_components(path: Path) -> list[str]:
+    """The components listed by the kustomization.yaml beside a manifest."""
+    k = path.parent / "kustomization.yaml"
+    if k.exists():
+        try:
+            return [
+                str(c).rstrip("/").split("components/")[-1]
+                for c in (yaml.safe_load(k.read_text()) or {}).get("components") or []
+            ]
+        except yaml.YAMLError:
+            return []
+    return []
 
 
 def ns_of(path: Path, meta: dict) -> str:
@@ -341,6 +360,10 @@ def main() -> int:
     services: dict[tuple[str, str], dict] = {}
     endpoints: dict[tuple[str, str], list[str]] = {}  # an external Service's addresses
     traefik_policy = None
+    vault_auths: set[tuple[str, str]] = set()  # (namespace, name) declared in the tree
+    vault_secrets: list[
+        tuple[Path, str, str, str]
+    ] = []  # (file, name, namespace, authRef)
     declared: dict[tuple, list[str]] = {}
     for path, doc in load(directory):
         kind, meta = doc["kind"], doc["metadata"]
@@ -393,6 +416,12 @@ def main() -> int:
             for subset in doc.get("subsets") or []:
                 for a in subset.get("addresses") or []:
                     endpoints.setdefault((ns_of(path, meta), name), []).append(a["ip"])
+        elif kind == "VaultAuth":
+            vault_auths.add((ns_of(path, meta), name))
+        elif kind == "VaultStaticSecret":
+            vault_secrets.append(
+                (path, name, ns_of(path, meta), doc["spec"].get("vaultAuthRef", ""))
+            )
         elif kind == "CiliumNetworkPolicy" and name == "traefik-internal":
             traefik_policy = (path, doc)
         elif kind == "IngressRoute":
@@ -491,6 +520,22 @@ def main() -> int:
             )
 
     check_traefik_backends(routes, services, endpoints, pods, traefik_policy, fail)
+
+    for path, name, ns, ref in vault_secrets:
+        if (ns, ref) in vault_auths:
+            continue
+        if ref == "default" and VAULT_AUTH_COMPONENT in kustomize_components(path):
+            continue
+        fix = (
+            "add `components: [../../components/vault-auth]` to its kustomization.yaml"
+            if ref == "default"
+            else "declare it, or use `default` from the vault-auth component"
+        )
+        fail(
+            path,
+            f"VaultStaticSecret/{name}",
+            f"vaultAuthRef {ref!r} is not a VaultAuth in namespace {ns!r}: {fix}",
+        )
 
     for (_group, kind, ns, name), units in sorted(declared.items()):
         if len(units) > 1:

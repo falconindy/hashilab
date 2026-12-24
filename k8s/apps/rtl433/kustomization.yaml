@@ -10,3 +10,5 @@ resources:
   - workload.yaml
   - vault.yaml
   - policy.yaml
+components:
+  - ../../components/vault-auth

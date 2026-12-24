@@ -6,26 +6,8 @@
 # Each value is passed through UNCHANGED (no `trim`): the database is encrypted with
 # ENCRYPTION_KEY, so the pod must receive the key byte for byte. (None of the three may have
 # whitespace or quotes.)
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: teslamate
-  namespace: teslamate
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultAuth
-metadata:
-  name: default
-  namespace: teslamate
-spec:
-  vaultConnectionRef: vault-secrets-operator-system/openbao
-  method: jwt
-  mount: jwt-k8s
-  jwt:
-    role: k8s-workloads
-    serviceAccount: teslamate
-    audiences: [vault]
----
+# The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
+# (k8s/components/vault-auth), which kustomization.yaml includes.
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata:
