@@ -8,7 +8,12 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: observability
-  labels: { lab.home/network-policy: exempt }
+  labels:
+    lab.home/network-policy: exempt
+    # Prometheus, VictoriaLogs and kube-state-metrics run as non-root with every capability
+    # dropped and mount no hostPath, so the namespace meets the strictest level. The node agents
+    # that need the host (node-exporter, Vector) are in observability-agents.
+    pod-security.kubernetes.io/enforce: restricted
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 ---

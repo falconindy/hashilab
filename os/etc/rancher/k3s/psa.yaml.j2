@@ -7,7 +7,7 @@
 # `restricted` produces a warning on create and an audit event. App namespaces label
 # themselves (`enforce: restricted`, or `baseline` with the reason beside the label);
 # only the namespaces below are exempt, because they run what the levels forbid
-# (Cilium's privileged agents, MetalLB's host-network speaker, the log shipper's hostPath).
+# (Cilium's privileged agents, MetalLB's host-network speaker).
 # Keep that list in k3s_psa_exempt_namespaces; bin/k8s-lint reads it too.
 #
 # Enforcement happens when a pod is created, so tightening the default never evicts a

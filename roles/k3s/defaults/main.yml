@@ -38,14 +38,14 @@ k3s_cilium_routing_mode: tunnel
 # on every namespace by default and warns/audits against `restricted`; app namespaces
 # raise or state their own level with a pod-security.kubernetes.io/enforce label. Only
 # platform plumbing that genuinely needs more is exempt (and bin/k8s-lint reads this same
-# list): Cilium and the kubelet-adjacent pieces in kube-system, MetalLB's host-network
-# speaker, and the log shipper's hostPath. Before raising the level, evaluate it first with
+# list): Cilium and the kubelet-adjacent pieces in kube-system and MetalLB's host-network
+# speaker. (The monitoring node agents, which need host access, are not exempt: their own namespace,
+# observability-agents, is labelled `privileged`.) Before raising the level, evaluate it first with
 # `kubectl label --dry-run=server --overwrite ns --all pod-security.kubernetes.io/enforce=<level>`.
 k3s_psa_enforce: baseline
 k3s_psa_exempt_namespaces:
   - kube-system
   - metallb-system
-  - observability
 
 # How long a pod stays on a node that is NotReady or unreachable before it is evicted (item H2).
 # Kubernetes' own default is 300 s; this is 30 s. A node must be unresponsive for ~40 s before it

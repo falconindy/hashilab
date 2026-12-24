@@ -151,7 +151,8 @@ app namespace states its own level in its `Namespace` manifest: `restricted` whe
 container runs as non-root with every capability dropped (thelounge), `baseline` when it
 must start as root and add a few capabilities back (the linuxserver images, stirling,
 nginx), with the reason beside the label. Namespaces the levels would break (`kube-system`,
-`metallb-system`, `observability`) are exempt in `k3s_psa_exempt_namespaces`. A privileged
+`metallb-system`) are exempt in `k3s_psa_exempt_namespaces`, and one that needs host access
+states `privileged` and why (`observability-agents`). A privileged
 pod is never the answer; devices go through a device plugin.
 
 **User namespaces** (`hostUsers: false`) are a cheap container-escape mitigation and work

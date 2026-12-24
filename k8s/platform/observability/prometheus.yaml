@@ -26,7 +26,7 @@
 # CORS middleware because the homelab dashboard fetches cross-origin, and Traefik here does not
 # allow cross-namespace references.
 #
-# observability is exempt from Pod Security and the network baseline like the rest of monitoring
+# observability enforces Pod Security `restricted` and is exempt from the network baseline
 # (platform/observability/access.yaml).
 ---
 apiVersion: v1
