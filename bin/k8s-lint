@@ -19,6 +19,13 @@
 #       pass-through route in platform/front-door still names it: the commit that adds the
 #       host to the app's route must delete the pass-through. Only routes that match on a
 #       host alone are compared; a route with a path or other condition can share one.
+#   --  Every backend an IngressRoute names is reachable from the internal Traefik, which is under
+#       the default-deny network baseline: platform/traefik-internal/policy.yaml must allow the
+#       backend's namespace and the pod's port (the Service's `targetPort`, resolved through the
+#       workload's named container ports), or the address of an external Service's endpoints, or
+#       the node addresses for a host-network pod. A backend whose Service is not in the tree
+#       (a Helm chart's) is checked by namespace only. The other way too: a rule there that no
+#       route needs is a hole to close. Without this, a new route is a 504 found in the browser.
 #   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
 #       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
@@ -80,6 +87,229 @@ def exempt_namespaces() -> set[str]:
     return set(defaults["k3s_psa_exempt_namespaces"])
 
 
+def kustomize_namespace(path: Path):
+    """The `namespace:` of the kustomization.yaml beside a manifest, which Flux applies to it."""
+    k = path.parent / "kustomization.yaml"
+    if k.exists():
+        try:
+            return (yaml.safe_load(k.read_text()) or {}).get("namespace")
+        except yaml.YAMLError:
+            return None
+    return None
+
+
+def ns_of(path: Path, meta: dict) -> str:
+    return meta.get("namespace") or kustomize_namespace(path) or "default"
+
+
+def pod_template(doc: dict) -> tuple[dict, dict]:
+    """(labels, pod spec) of a pod-bearing object."""
+    spec = POD_KINDS[doc["kind"]](doc["spec"])
+    if doc["kind"] == "Pod":
+        return doc["metadata"].get("labels") or {}, spec
+    template = (
+        doc["spec"]["jobTemplate"]["spec"]["template"]
+        if doc["kind"] == "CronJob"
+        else doc["spec"]["template"]
+    )
+    return (template.get("metadata") or {}).get("labels") or {}, spec
+
+
+def check_traefik_backends(routes, services, endpoints, pods, policy, fail) -> None:
+    """Every IngressRoute backend must be allowed by the internal Traefik's egress policy, and
+    every allow must have a backend (see the header)."""
+    if not routes:
+        return
+    if policy is None:
+        path, doc = routes[0]
+        fail(
+            path,
+            doc["metadata"]["name"],
+            "IngressRoutes exist but there is no CiliumNetworkPolicy `traefik-internal` "
+            "(platform/traefik-internal/policy.yaml) to let Traefik reach their backends",
+        )
+        return
+    policy_path, policy_doc = policy
+    where = (
+        policy_path.relative_to(ROOT)
+        if policy_path.is_relative_to(ROOT)
+        else policy_path
+    )
+
+    # What the policy allows, by kind of destination.
+    ns_ports: dict[str, set[str]] = {}
+    cidr_ports: dict[str, set[str]] = {}
+    host_ports: set[str] = set()
+    for rule in policy_doc["spec"].get("egress") or []:
+        ports = {
+            str(p["port"])
+            for tp in rule.get("toPorts") or []
+            for p in tp.get("ports") or []
+        }
+        for ep in rule.get("toEndpoints") or []:
+            ns = (ep.get("matchLabels") or {}).get("k8s:io.kubernetes.pod.namespace")
+            if ns:
+                ns_ports.setdefault(ns, set()).update(ports)
+        for cidr in rule.get("toCIDR") or []:
+            cidr_ports.setdefault(cidr.split("/")[0], set()).update(ports)
+        if {"host", "remote-node"} & set(rule.get("toEntities") or []):
+            host_ports |= ports
+
+    workloads = []  # (namespace, labels, {container port name: number}, host network)
+    for path, doc in pods:
+        labels, spec = pod_template(doc)
+        named = {
+            p["name"]: p["containerPort"]
+            for c in spec.get("containers") or []
+            for p in c.get("ports") or []
+            if "name" in p
+        }
+        workloads.append(
+            (
+                ns_of(path, doc["metadata"]),
+                labels,
+                named,
+                bool(spec.get("hostNetwork")),
+            )
+        )
+
+    used_ns_ports: dict[str, set[str]] = {}
+    unresolved_ns: set[str] = (
+        set()
+    )  # a namespace with a backend whose pod port is unknown
+    used_cidr: dict[str, set[str]] = {}
+    used_host: set[str] = set()
+    backend_ns: set[str] = set()
+
+    for path, doc in routes:
+        meta = doc["metadata"]
+        ns = ns_of(path, meta)
+        who = f"{ns}/{meta['name']}"
+        for route in doc["spec"].get("routes") or []:
+            for svc in route.get("services") or []:
+                if svc.get("kind", "Service") != "Service":
+                    continue  # api@internal and other Traefik services have no pod behind them
+                name, ref = svc["name"], svc.get("port")
+                sv_ns = svc.get("namespace", ns)
+                backend_ns.add(sv_ns)
+                sv = services.get((sv_ns, name))
+                if sv is None:
+                    unresolved_ns.add(sv_ns)  # a Helm chart's Service: namespace only
+                    if sv_ns not in ns_ports:
+                        fail(
+                            path,
+                            who,
+                            f"backend {sv_ns}/{name} is not allowed from Traefik: add namespace {sv_ns} to {where}",
+                        )
+                    continue
+                sport = next(
+                    (
+                        p
+                        for p in sv["spec"].get("ports") or []
+                        if p["port"] == ref or p.get("name") == ref
+                    ),
+                    None,
+                )
+                if sport is None:
+                    fail(path, who, f"Service {sv_ns}/{name} has no port {ref!r}")
+                    continue
+                target = sport.get("targetPort", sport["port"])
+                selector = sv["spec"].get("selector")
+
+                if not selector:  # an external Service: its endpoints are the addresses
+                    addrs = endpoints.get((sv_ns, name), [])
+                    if not addrs:
+                        fail(
+                            path,
+                            who,
+                            f"Service {sv_ns}/{name} has no selector and no EndpointSlice or Endpoints in the tree",
+                        )
+                    for ip in addrs:
+                        used_cidr.setdefault(ip, set()).add(str(target))
+                        if str(target) not in cidr_ports.get(ip, set()):
+                            fail(
+                                path,
+                                who,
+                                f"backend {ip}:{target} (Service {sv_ns}/{name}) is not allowed from Traefik: add `toCIDR: [{ip}/32]` port {target} to {where}",
+                            )
+                    continue
+
+                matches = [
+                    w
+                    for w in workloads
+                    if w[0] == sv_ns and selector.items() <= w[1].items()
+                ]
+                if not matches:  # the pods are not in the tree (a Helm chart's)
+                    unresolved_ns.add(sv_ns)
+                    if sv_ns not in ns_ports:
+                        fail(
+                            path,
+                            who,
+                            f"backend {sv_ns}/{name} is not allowed from Traefik: add namespace {sv_ns} to {where}",
+                        )
+                    continue
+                for _, _, named, host_net in matches:
+                    port = named.get(target) if isinstance(target, str) else target
+                    if port is None:
+                        fail(
+                            path,
+                            who,
+                            f"Service {sv_ns}/{name} targets port {target!r}, which no container of its pods names",
+                        )
+                        continue
+                    if host_net:
+                        used_host.add(str(port))
+                        if str(port) not in host_ports:
+                            fail(
+                                path,
+                                who,
+                                f"backend {sv_ns}/{name} is a host-network pod: allow `toEntities: [host, remote-node]` port {port} in {where}",
+                            )
+                        continue
+                    used_ns_ports.setdefault(sv_ns, set()).add(str(port))
+                    if str(port) not in ns_ports.get(sv_ns, set()):
+                        fix = (
+                            f"add it to the {sv_ns} rule"
+                            if sv_ns in ns_ports
+                            else f"add a rule for namespace {sv_ns}"
+                        )
+                        fail(
+                            path,
+                            who,
+                            f"backend {sv_ns}/{name} port {port} is not allowed from Traefik: {fix} in {where}",
+                        )
+
+    # The other way: an allow that no route uses.
+    pname = policy_doc["metadata"]["name"]
+    for ns, ports in sorted(ns_ports.items()):
+        if ns not in backend_ns:
+            fail(
+                policy_path,
+                pname,
+                f"allows namespace {ns}, which no IngressRoute backs onto: drop the rule",
+            )
+        elif ns not in unresolved_ns:
+            for port in sorted(ports - used_ns_ports.get(ns, set()), key=int):
+                fail(
+                    policy_path,
+                    pname,
+                    f"allows {ns} port {port}, which no IngressRoute backend uses: drop it",
+                )
+    for ip, ports in sorted(cidr_ports.items()):
+        for port in sorted(ports - used_cidr.get(ip, set()), key=int):
+            fail(
+                policy_path,
+                pname,
+                f"allows {ip} port {port}, which no external Service backend uses: drop it",
+            )
+    for port in sorted(host_ports - used_host, key=int):
+        fail(
+            policy_path,
+            pname,
+            f"allows the node addresses on port {port}, which no host-network backend uses: drop it",
+        )
+
+
 def load(directory: Path):
     for path in sorted(directory.rglob("*.yaml")):
         try:
@@ -107,6 +337,10 @@ def main() -> int:
     pvs: dict[str, dict] = {}
     pods = []
     claims: dict[tuple[str, str], list[str]] = {}
+    routes: list[tuple[Path, dict]] = []
+    services: dict[tuple[str, str], dict] = {}
+    endpoints: dict[tuple[str, str], list[str]] = {}  # an external Service's addresses
+    traefik_policy = None
     declared: dict[tuple, list[str]] = {}
     for path, doc in load(directory):
         kind, meta = doc["kind"], doc["metadata"]
@@ -147,7 +381,22 @@ def main() -> int:
             pvs[name] = doc
         elif kind in POD_KINDS:
             pods.append((path, doc))
+        elif kind == "Service":
+            services[(ns_of(path, meta), name)] = doc
+        elif kind == "EndpointSlice":
+            svc = (meta.get("labels") or {}).get("kubernetes.io/service-name")
+            for ep in doc.get("endpoints") or []:
+                endpoints.setdefault((ns_of(path, meta), svc), []).extend(
+                    ep.get("addresses") or []
+                )
+        elif kind == "Endpoints":
+            for subset in doc.get("subsets") or []:
+                for a in subset.get("addresses") or []:
+                    endpoints.setdefault((ns_of(path, meta), name), []).append(a["ip"])
+        elif kind == "CiliumNetworkPolicy" and name == "traefik-internal":
+            traefik_policy = (path, doc)
         elif kind == "IngressRoute":
+            routes.append((path, doc))
             who = f"{meta.get('namespace', 'default')}/{name}"
             for route in doc["spec"].get("routes") or []:
                 match = route.get("match", "")
@@ -240,6 +489,8 @@ def main() -> int:
                 f"an app namespace needs {PSA_ENFORCE}: baseline or restricted "
                 f"(or privileged, with a {PRIVILEGED_REASON} annotation)",
             )
+
+    check_traefik_backends(routes, services, endpoints, pods, traefik_policy, fail)
 
     for (_group, kind, ns, name), units in sorted(declared.items()):
         if len(units) > 1:

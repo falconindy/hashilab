@@ -60,7 +60,7 @@ The **internal Traefik** runs on k3s (`k8s/platform/traefik-internal`, two repli
 
 The **public edge** (Home Assistant, immich, pocket-id on `*.falconindy.com`) is a separate Traefik on k3s, `k8s/platform/ingress-public`, reached at MetalLB `10.0.100.201:8443` by the router's port-forward; every public route goes straight to the app's pod Service.
 
-To expose a new service, add an `IngressRoute` for `<name>.i.falconindy.com` next to its workload (see `k8s/apps/grafana/route.yaml`), and let Traefik reach it: add the workload's namespace and pod port to `k8s/platform/traefik-internal/policy.yaml` (the Traefik pods are under the default-deny baseline, so a route whose backend is not listed times out).
+To expose a new service, add an `IngressRoute` for `<name>.i.falconindy.com` next to its workload (see `k8s/apps/grafana/route.yaml`), and let Traefik reach it: add the workload's namespace and pod port to `k8s/platform/traefik-internal/policy.yaml` (the Traefik pods are under the default-deny baseline, so a route whose backend is not listed times out; `bin/k8s-lint` fails until it is).
 
 ### Host firewall
 
@@ -109,7 +109,7 @@ Prometheus runs on k3s (`k8s/platform/observability/prometheus.yaml`): the scrap
 | `bin/tofu-state`           | Run `tofu` (in `tofu/`) with its state backend reachable: opens an SSH tunnel to the bastion's Postgres socket, runs `tofu "$@"`, closes the tunnel (e.g. `bin/tofu-state plan`)                                                             |
 | `bin/deploy-www`           | Rsync `www/` to `/clusterdata/www/`                                                                                                                                                                                                          |
 | `bin/teslamate-dashboards` | Push TeslaMate's Grafana dashboards, from a git reference of its repository (default: the `teslamate` image's release), to Grafana through its API; `--dry-run` first. Token from `GRAFANA_API_TOKEN` or OpenBao `kv/cli/grafana-dashboards` |
-| `bin/k8s-lint`             | Static checks on `k8s/` for the conventions in `k8s/README.md` (Recreate on writable state, no pod hostPath, PV/PVC pairing, Pod Security labels); needs no cluster                                                                          |
+| `bin/k8s-lint`             | Static checks on `k8s/` for the conventions in `k8s/README.md` (Recreate on writable state, no pod hostPath, PV/PVC pairing, Pod Security labels, every route's backend allowed by the Traefik policy); needs no cluster                     |
 | `bin/helm-image-check`     | Render every Helm chart with its values and fail on an image without a sha256 digest or a pin the chart no longer renders; needs `helm` and network                                                                                          |
 | `bin/k8s-netpol-check`     | Live check of the network policy baseline and the allow patterns, from throwaway pods; run after changing the baseline or Cilium                                                                                                             |
 | `bin/nas-snapshot`         | Take, list and prune read-only Btrfs snapshots of the `clusterdata` share; take one before risky changes to stateful services                                                                                                                |

@@ -12,6 +12,7 @@
 # Services resolved to their pods' ports (kubectl get ingressroute -A), checked against the pod's
 # flows (Hubble). **A new route needs its backend added here**, or Traefik cannot reach it (a 504):
 # the namespace and the pod's port, which is the Service's `targetPort`, not its `port`.
+# bin/k8s-lint fails until it is, and also on a rule here that no route uses any more.
 #
 # Not pods: the NAS (10.0.100.50:5000, the `nas` route) and the Omada controller (10.0.1.99:8043,
 # the `omada` route), matched by address; and esphome, a host-network pod (no Cilium endpoint), by
