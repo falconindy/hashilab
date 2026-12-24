@@ -121,12 +121,12 @@ data:
           - target_label: __address__
             replacement: 127.0.0.1:9115
 
-      # node_exporter on the k3s nodes (k8s/platform/observability/node-exporter.yaml): a host-network
+      # node_exporter on the k3s nodes (k8s/platform/observability-agents/node-exporter.yaml): a host-network
       # DaemonSet, so the pod address is the node's. `instance` is the node name.
       - job_name: node-exporter
         kubernetes_sd_configs:
           - role: pod
-            namespaces: { names: [observability] }
+            namespaces: { names: [observability-agents] }
         relabel_configs:
           - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
             action: keep
@@ -530,7 +530,7 @@ data:
         metrics_path: /metrics
         kubernetes_sd_configs:
           - role: pod
-            namespaces: { names: [observability] }
+            namespaces: { names: [observability-agents] }
         relabel_configs:
           - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
             action: keep

@@ -1,6 +1,6 @@
 ---
 # node_exporter on a host that is not a k3s node (the bastion): the Debian package, as a plain
-# service. The k3s nodes run it as a DaemonSet instead (k8s/platform/observability/node-exporter.yaml);
+# service. The k3s nodes run it as a DaemonSet instead (k8s/platform/observability-agents/node-exporter.yaml);
 # Prometheus scrapes this one by its address (job `node-exporter-external`).
 - name: Install node_exporter
   ansible.builtin.apt:

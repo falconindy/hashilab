@@ -8,14 +8,14 @@
 #   node      = the node the pod runs on
 # plus `platform: k3s`.
 #
-# VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml) and is reached through
+# VictoriaLogs runs on k3s (platform/observability/victorialogs.yaml, another namespace) and is reached through
 # its Service, `victorialogs.observability.svc:9428`, over plain HTTP inside the cluster: no
 # Traefik hop, no TLS in the path.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: vector
-  namespace: observability
+  namespace: observability-agents
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -34,7 +34,7 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: vector
-    namespace: observability
+    namespace: observability-agents
 roleRef:
   kind: ClusterRole
   name: vector
@@ -44,7 +44,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: vector-config
-  namespace: observability
+  namespace: observability-agents
 data:
   vector.yml: |
     data_dir: /var/lib/vector
@@ -61,7 +61,7 @@ data:
       not_vector:
         type: filter
         inputs: [pods]
-        condition: '!((.kubernetes.pod_namespace == "observability") && starts_with(string(.kubernetes.pod_name) ?? "", "vector"))'
+        condition: '!((.kubernetes.pod_namespace == "observability-agents") && starts_with(string(.kubernetes.pod_name) ?? "", "vector"))'
 
       meta:
         type: remap
@@ -207,7 +207,7 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: vector
-  namespace: observability
+  namespace: observability-agents
 spec:
   selector:
     matchLabels: { app: vector }

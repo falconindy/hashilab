@@ -5,7 +5,7 @@
 # job="node-exporter").
 #
 # It has to see the host, so the pod is host-network and host-PID with the host's root mounted
-# read-only at /host (the `observability` namespace is exempt from Pod Security for this, like the
+# read-only at /host (this namespace is `privileged` for Pod Security for that, like the
 # log shipper's hostPath). Port 9100 is on the node address: the host firewall admits only the
 # scrapers (os/etc/nftables.conf.j2). The *.prom files are read from /var/lib/node_exporter/textfile_collector
 # (the `base` role creates it); writers rename a finished file into place.
@@ -13,7 +13,7 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: node-exporter
-  namespace: observability
+  namespace: observability-agents
 spec:
   selector:
     matchLabels: { app: node-exporter }

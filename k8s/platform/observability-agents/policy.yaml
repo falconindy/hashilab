@@ -1,0 +1,43 @@
+# Network policy for Vector. The namespace is under the cluster-wide default-deny baseline
+# (platform/network-policy), so everything not allowed here is denied (which leaves only DNS to the
+# cluster resolver):
+#
+#   out to the API server (6443): its kubernetes_logs source asks it which pod a log file belongs
+#       to, to label each line;
+#   out to VictoriaLogs (9428) in `observability`, where it ships the lines;
+#   in  from Prometheus on 9598, Vector's own metrics (observability/prometheus.yaml, job vector).
+#
+# node-exporter has no policy: it is a host-network pod, which is not a Cilium endpoint, so none
+# applies to it (k8s/README.md, "Devices").
+#
+# The API server is `toEntities: [kube-apiserver]`, limited to a port: the entity is the nodes' own
+# addresses on EVERY port unless limited.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: vector
+  namespace: observability-agents
+spec:
+  endpointSelector:
+    matchLabels:
+      app: vector
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9598", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": victorialogs
+      toPorts:
+        - ports:
+            - { port: "9428", protocol: TCP }
