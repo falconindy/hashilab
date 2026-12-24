@@ -1,0 +1,47 @@
+# Network policy for the MetalLB controller. The namespace is under the default-deny baseline
+# (platform/network-policy), so everything not allowed here is denied.
+#
+# Only the controller is an ordinary pod. The speakers are host-network (they answer ARP for the
+# addresses and agree on who announces what over a memberlist on 7946, between the nodes), which
+# is not a Cilium endpoint, so no network policy applies to them: their exposure is the host
+# firewall (os/etc/nftables.conf.j2) and their metrics port, 9120.
+#
+# The controller (written from its pod's flows, with the webhook exercised):
+#   out to the API server (6443): it watches Services and the pool, and writes the assigned
+#       address back;
+#   in  from the API server on 9443: its admission webhook, which checks the pool and
+#       advertisement objects. With the path closed, creating or changing a MetalLB resource
+#       fails, so the Flux apply of pool.yaml would too;
+#   in  from Prometheus on 9120 (observability/prometheus.yaml, job metallb).
+#
+# The API server is `toEntities`/`fromEntities: [kube-apiserver]`, limited to a port: the entity
+# is the nodes' own addresses on EVERY port unless limited. `remote-node` as well for the webhook:
+# the API server on another node reaches it as that node's address, which Cilium does not match
+# as `kube-apiserver`.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: controller
+  namespace: metallb-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: metallb
+      app.kubernetes.io/component: controller
+  ingress:
+    - fromEntities: [kube-apiserver, remote-node]
+      toPorts:
+        - ports:
+            - { port: "9443", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9120", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
