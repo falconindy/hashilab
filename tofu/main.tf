@@ -9,15 +9,21 @@ variable "bootstrap" {
   default     = false
 }
 
-variable "vault_oidc_client_id" {
-  description = "Pocket-ID \"Vault\" client ID. Supply in secrets.auto.tfvars (or TF_VAR_vault_oidc_client_id)."
-  type        = string
+# The Pocket-ID "Vault" client's credentials live in OpenBao itself (kv/pocket-id/vault: oidc_client_id,
+# oidc_client_secret), so they are read from there on every run: the same token tofu already runs
+# with, no file to generate and no copy to keep. The ephemeral read is never stored in the plan or
+# the state, and the auth backend takes it through its write-only attributes. Those cannot be
+# compared, so `oidc_client_version` is what makes tofu write them: the provider sends the secret on
+# every update only while that number is set, and a change to it is what makes a plan. Nothing
+# can read a secret's own version without also putting its values in the state, so after rotating
+# the secret in OpenBao (`bao kv patch kv/pocket-id/vault ...`) raise this number by one.
+ephemeral "vault_kv_secret_v2" "oidc_client" {
+  mount = "kv"
+  name  = "pocket-id/vault"
 }
 
-variable "vault_oidc_client_secret" {
-  description = "Pocket-ID \"Vault\" client secret. Supply in secrets.auto.tfvars (gitignored)."
-  type        = string
-  sensitive   = true
+locals {
+  oidc_client_version = 1
 }
 
 module "vault_ssh" {
@@ -29,10 +35,11 @@ module "vault_ssh" {
 module "vault_oidc" {
   source = "./modules/vault/oidc"
 
-  vault_address      = local.vault_address
-  oidc_discovery_url = local.oidc_discovery_url
-  oidc_client_id     = var.vault_oidc_client_id
-  oidc_client_secret = var.vault_oidc_client_secret
+  vault_address       = local.vault_address
+  oidc_discovery_url  = local.oidc_discovery_url
+  oidc_client_id      = ephemeral.vault_kv_secret_v2.oidc_client.data["oidc_client_id"]
+  oidc_client_secret  = ephemeral.vault_kv_secret_v2.oidc_client.data["oidc_client_secret"]
+  oidc_client_version = local.oidc_client_version
 }
 
 # The Kubernetes workload-identity flow INTO Vault: the jwt-k8s auth method + its

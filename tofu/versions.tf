@@ -1,15 +1,15 @@
 terraform {
-  required_version = ">= 1.7"
+  required_version = ">= 1.11" # ephemeral resources and write-only attributes
 
   required_providers {
     vault = {
       source  = "hashicorp/vault"
-      version = ">= 5.7"
+      version = ">= 5.14" # write-only OIDC attributes, ephemeral kv_secret_v2
     }
   }
 
   # Where the state lives is up to you. Local state is fine for a POC, BUT the
-  # state file contains secrets — treat it as one (the OIDC client secret lands in it). Use a secure backend and/or OpenTofu state encryption:
+  # state file can contain secrets — treat it as one (the OIDC client secret does not: it is read from OpenBao and written write-only). Use a secure backend and/or OpenTofu state encryption:
   #
   #   encryption {
   #     key_provider "pbkdf2" "k" { passphrase = "..." }   # or a KMS/Vault provider

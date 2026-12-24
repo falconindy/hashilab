@@ -17,8 +17,13 @@ resource "vault_jwt_auth_backend" "oidc" {
   path               = "oidc"
   description        = "Pocket-ID OIDC login (passkey) — issues admin tokens without carrying the root token."
   oidc_discovery_url = var.oidc_discovery_url
-  oidc_client_id     = var.oidc_client_id
-  oidc_client_secret = var.oidc_client_secret
+
+  # Write-only: the values go to OpenBao and never into the plan or the state. The version numbers
+  # are what you raise when the credential changes.
+  oidc_client_id_wo             = var.oidc_client_id
+  oidc_client_id_wo_version     = var.oidc_client_version
+  oidc_client_secret_wo         = var.oidc_client_secret
+  oidc_client_secret_wo_version = var.oidc_client_version
 
   # Lets `vault login -method=oidc` work without naming a role.
   default_role = "admin"

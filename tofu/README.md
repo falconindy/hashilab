@@ -49,38 +49,35 @@ export BAO_ADDR=https://vault.i.falconindy.com:8200
 bao login -method=oidc            # passkey -> admin token, written to ~/.vault-token
 ```
 
-The OIDC module needs the Pocket-ID "Vault" client's credentials. Rather than
-retyping them, put them in a gitignored `secrets.auto.tfvars` — tofu auto-loads
-it every run:
-
-```bash
-cp secrets.auto.tfvars.example secrets.auto.tfvars
-chmod 600 secrets.auto.tfvars
-$EDITOR secrets.auto.tfvars        # fill in the two values
-```
-
-Keep the canonical copy in your password manager — Pocket-ID shows a client
-secret only once. The values also live in tofu state, so this file is no new
-exposure; it's just a convenience + backup-of-record. See **OIDC credentials**
+The OIDC module needs the Pocket-ID "Vault" client's credentials, and reads them from OpenBao
+itself (`kv/pocket-id/vault`: `oidc_client_id`, `oidc_client_secret`) with the token above. There is
+no file to generate. They are read as an ephemeral resource and written through the auth backend's
+write-only attributes, so neither the plan nor the state ever holds them. See **OIDC credentials**
 below for seeding/rotation.
 
 ## OIDC credentials (seed once, rotate in Pocket-ID)
 
-tofu configures the _consumer_ side of OIDC (Vault reading the client
-secret); it cannot mint the secret — Pocket-ID issues it and shows it once. So
-if the current secret is lost, seeding the tofu-managed config means rotating in
-Pocket-ID. The flow, for the "Vault" client:
+tofu configures the _consumer_ side of OIDC (OpenBao reading the client
+secret); it cannot mint the secret — Pocket-ID issues it and shows it once, and
+`kv/pocket-id/vault` in OpenBao is where it is kept. The flow, for the "Vault" client:
 
 1. In the Pocket-ID admin UI, open the client and **regenerate its secret**. Copy
    the new value.
-2. Put it in `secrets.auto.tfvars` (and your password manager).
-3. `tofu apply` — writes the new secret into the Vault OIDC config, so both
-   sides match again.
-4. Verify the login still works (`vault login -method=oidc`).
+2. Store it: `bao kv patch kv/pocket-id/vault oidc_client_secret=...`.
+3. Raise `local.oidc_client_version` in `main.tf` by one. The write-only attributes cannot be
+   compared, so that number is the only thing that tells tofu the credential moved. `bin/tofu-state
+   plan` then shows the OIDC backend changing; apply it and the new secret is written into the
+   OpenBao OIDC config, so both sides match again.
+4. Verify the login still works (`bao login -method=oidc`).
 
-Vault does not return the client secret on read, so after an import the
-first plan always shows the OIDC config wanting to (re)write the secret from your
-tfvars — that's expected; it's how the value gets asserted.
+OpenBao does not return the client secret on read, and tofu never keeps it, so nothing but that
+number is compared. (Do not leave it unset or 0: the provider then sends no secret at all and
+OpenBao refuses the write.) After an import the first plan shows the backend wanting to write the
+credential once; that is expected, it is how the value is asserted.
+
+A caveat: this reads the credential with your token, so a broken OIDC login can be repaired only
+with a token you already hold (or the root token, RUNBOOK.md) — the same as before, when the file
+came from the same place.
 
 ## Workspace
 
