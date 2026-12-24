@@ -2,15 +2,14 @@
 # Omada controller on the bastion (which stays there). One replica, user 1000:1000, every
 # capability dropped and no privilege escalation, and a read-only tool set.
 #
-#   MCP_HTTP_BIND_ADDR is 0.0.0.0, not 127.0.0.1: Traefik connects to the pod address, and a
-#   loopback-only listener would refuse it. The pod is still not exposed: policy.yaml admits the
-#   Traefik pods only, on this one port.
+# The container image always serves HTTP on 0.0.0.0:3000 (Traefik connects to the pod address). The
+# pod is still not exposed: policy.yaml admits the Traefik pods only, on this one port.
 #
-# NO AUTH. The server has no authentication of its own (no bearer or API-key support
-# upstream as of v0.15.0), and it exposes network and client data. The gates are, in order:
-# the internal Traefik's entrypoint `internal-only` allow-list (the home LAN subnets, applied
-# to every route), the network policy that lets only Traefik reach the pod, and
-# the read-only tool set below. Do not add a write category without adding real auth first.
+# AUTH. v1 requires a bearer token on /mcp (MCP_HTTP_AUTH_TOKEN, the `http_auth_token` key of
+# kv/default/omada-mcp; vault.yaml). The gates are, in order: that token, the internal Traefik's
+# entrypoint `internal-only` allow-list (the home LAN subnets, applied to every route), and the
+# network policy that lets only Traefik reach the pod. v1's tools are all read-only (it has no
+# write tools yet); keep it that way unless a write tool is added deliberately.
 #
 # TRUST. It reaches the controller through the internal Traefik, at omada.i.falconindy.com
 # (k8s/apps/omada), whose Let's Encrypt wildcard Node's own roots verify. The controller's
@@ -65,16 +64,6 @@ spec:
               drop: ["ALL"]
           env:
             - { name: OMADA_BASE_URL, value: "https://omada.i.falconindy.com" }
-            # Read-only by default across dashboard/client-insights/clients/devices. No
-            # write categories are enabled; the only write tools this server ships today
-            # (setClientRateLimit, setClientRateLimitProfile, disableClientRateLimit) live
-            # under clients:w. Add it deliberately, and only with auth in front (see NO AUTH).
-            - {
-                name: OMADA_TOOL_CATEGORIES,
-                value: "dashboard:r,client-insights:r,clients:r,devices-all:r",
-              }
-            - { name: MCP_SERVER_USE_HTTP, value: "true" }
-            - { name: MCP_HTTP_BIND_ADDR, value: "0.0.0.0" }
             - { name: MCP_HTTP_PORT, value: "3000" }
             - { name: MCP_SERVER_LOG_LEVEL, value: info }
           # OMADA_CLIENT_ID, OMADA_CLIENT_SECRET, OMADA_OMADAC_ID and OMADA_SITE_ID,

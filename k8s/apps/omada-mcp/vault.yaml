@@ -51,3 +51,5 @@ spec:
           text: '{{ get .Secrets "omadac_id" }}'
         OMADA_SITE_ID:
           text: '{{ get .Secrets "site_id" }}'
+        MCP_HTTP_AUTH_TOKEN:
+          text: '{{ get .Secrets "http_auth_token" }}'
