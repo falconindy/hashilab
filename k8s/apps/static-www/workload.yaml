@@ -1,4 +1,4 @@
-# static-www on Kubernetes: nginx serving the homelab dashboard from the NFS share at
+# static-www on Kubernetes: nginx serving the homelab dashboard (homelabdash/, a ConfigMap) at
 # https://i.falconindy.com (see route.yaml).
 #
 # A READ-ONLY KUBERNETES API PROXY rides in this pod: the dashboard builds its tiles from the
@@ -79,7 +79,7 @@ spec:
               subPath: default.conf
               readOnly: true
             - name: www
-              mountPath: /srv/www
+              mountPath: /srv/www/homelabdash
               readOnly: true
         # The read-only API proxy: loopback only, one list path, nothing else (see the header).
         - name: k8s-proxy
@@ -129,9 +129,11 @@ spec:
         - name: nginx-conf
           configMap:
             name: nginx-conf
-        # The dashboard files, read-only, from the NAS share through the `www` claim (below).
+        # The dashboard files (kustomization.yaml generates the ConfigMap from homelabdash/).
         - name: www
-          persistentVolumeClaim: { claimName: www, readOnly: true }
+          configMap:
+            name: homelabdash
+            defaultMode: 0444
 ---
 apiVersion: v1
 kind: Service
@@ -145,32 +147,3 @@ spec:
     - name: http
       port: 8080
       targetPort: http
----
-# /clusterdata/www on the NAS share, declared by an administrator and bound to this one claim, so
-# no pod needs a hostPath (Pod Security forbids them). See k8s/README.md, "Storage".
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: static-www-www
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
-spec:
-  capacity: { storage: 1Gi }
-  accessModes: [ReadOnlyMany]
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: ""
-  claimRef: { namespace: static-www, name: www }
-  hostPath: { path: /clusterdata/www, type: Directory }
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: www
-  namespace: static-www
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
-spec:
-  accessModes: [ReadOnlyMany]
-  storageClassName: ""
-  volumeName: static-www-www
-  resources: { requests: { storage: 1Gi } }

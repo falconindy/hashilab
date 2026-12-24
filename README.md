@@ -113,7 +113,7 @@ path, and the NAS snapshots it (`bin/nas-snapshot`). OpenBao and etcd are snapsh
 schedule, and `bin/k3s-restore-rehearsal` proves a snapshot restores without touching the
 live cluster.
 
-**A dashboard that follows along.** [`www/homelabdash/`](www/homelabdash/) is a static SPA
+**A dashboard that follows along.** [`k8s/apps/static-www/homelabdash/`](k8s/apps/static-www/homelabdash/) is a static SPA
 that lists the cluster's annotated `IngressRoute`s as tiles and polls Prometheus for their
 health, certificate expiry and server uptime.
 
@@ -173,7 +173,6 @@ site.yml          top-level playbook; inventory/ has hosts + group_vars
 os/               files and templates the roles install on the hosts
 tofu/             OpenTofu config for OpenBao (modules/vault/<engine>, through the Vault provider)
 bin/              operator tooling — see below
-www/              homelabdash static SPA
 grafana/          provisioned dashboards
 geofence/         the public edge's geo filter (Go)
 homeassistant/    Home Assistant packages
@@ -192,7 +191,6 @@ CLAUDE.md         detailed architecture notes
 | `nas-snapshot`           | Take, list and prune the Btrfs snapshots of `clusterdata` on the NAS                       |
 | `k3s-restore-rehearsal`  | Restore an etcd snapshot into a throwaway cluster to prove it works                        |
 | `cfctl`                  | Manage `#managed` Cloudflare CNAMEs from OpenBao-stored credentials                        |
-| `deploy-www`             | Rsync the SPA to `clusterdata`                                                             |
 | `teslamate-dashboards`   | Push TeslaMate's Grafana dashboards, from a git reference of its repository                |
 | `registryctl`            | Manage the private container registry                                                      |
 

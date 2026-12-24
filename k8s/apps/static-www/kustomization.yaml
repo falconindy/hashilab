@@ -14,3 +14,18 @@ configMapGenerator:
     namespace: static-www
     files:
       - default.conf
+  # The dashboard itself (homelabdash/), mounted at /srv/www/homelabdash. No name hash, on purpose:
+  # nginx reads the files on every request, so an edit reaches the pod through the kubelet's volume
+  # sync (about a minute) with no restart, and a hash would roll the Deployment for a page edit.
+  # One ConfigMap holds the lot and must stay under 1 MiB (falconindustries.svg is most of it).
+  - name: homelabdash
+    namespace: static-www
+    options:
+      disableNameSuffixHash: true
+    files:
+      - homelabdash/dashboard.js
+      - homelabdash/falconindustries.svg
+      - homelabdash/favicon.svg
+      - homelabdash/helm.svg
+      - homelabdash/index.html
+      - homelabdash/openbao.svg
