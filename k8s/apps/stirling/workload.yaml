@@ -37,7 +37,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: server
-          image: stirlingtools/stirling-pdf:3.6.2-ultra-lite@sha256:bbd448b485387534afe34c33089c618472c1730f14dcc84cb991fe7d3ef3f873
+          image: stirlingtools/stirling-pdf:3.6.3-ultra-lite@sha256:3b91c2c53af77467fd563786c3a3fb7532bd2a9b0aae3c516c711233d737372a
           ports:
             - name: http
               containerPort: 8080
