@@ -40,3 +40,22 @@ spec:
       toPorts:
         - ports:
             - { port: "8200", protocol: TCP }
+---
+# The chart's pre-upgrade hook Job (`upgrade-crds`, which applies the CRDs the chart ships) runs on
+# every `helm upgrade`, i.e. on every chart or values change, and needs only the API server. Its pod
+# carries just the Job's labels, so the operator's policy above never selects it and the baseline
+# would hold it at the API server until the upgrade times out.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: vault-secrets-operator-upgrade-crds
+  namespace: vault-secrets-operator-system
+spec:
+  endpointSelector:
+    matchLabels:
+      job-name: upgrade-crds-vault-secrets-operator
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
