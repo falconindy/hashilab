@@ -1,0 +1,175 @@
+# Network policy for the internal Traefik (k8s/platform/traefik-internal). The namespace is under
+# the default-deny baseline (platform/network-policy), so everything not allowed here is denied.
+#
+# IN: anyone, on the two entrypoints only (8000 redirects to 8443, which serves). That is every
+# LAN client (the source address is kept, `externalTrafficPolicy: Local`) and every pod that
+# reaches an app through its `<app>.i.falconindy.com` name; who may actually get through is the
+# `internal-only` middleware's address allow-list (config.yaml), not the network. Prometheus scrapes
+# the metrics entrypoint (9100). The kubelet's probes (8080) are the host's own and need no rule.
+#
+# OUT: only the backends the IngressRoutes name, and the API server (the Kubernetes CRD provider,
+# and the certificate Secret). One rule per backend namespace and port, written from the routes'
+# Services resolved to their pods' ports (kubectl get ingressroute -A), checked against the pod's
+# flows (Hubble). **A new route needs its backend added here**, or Traefik cannot reach it (a 504):
+# the namespace and the pod's port, which is the Service's `targetPort`, not its `port`.
+#
+# Not pods: the NAS (10.0.100.50:5000, the `nas` route) and the Omada controller (10.0.1.99:8043,
+# the `omada` route), matched by address; and esphome, a host-network pod (no Cilium endpoint), by
+# the node addresses, on its one port.
+#
+# The API server is `toEntities: [kube-apiserver]`, limited to a port: the entity is the nodes' own
+# addresses on EVERY port unless limited.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: traefik-internal
+  namespace: traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: traefik
+  ingress:
+    - fromEntities: [all]
+      toPorts:
+        - ports:
+            - { port: "8000", protocol: TCP }
+            - { port: "8443", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "9100", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    # AdGuard Home's web UI
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": adguard
+      toPorts:
+        - ports:
+            - { port: "80", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": go2rtc
+      toPorts:
+        - ports:
+            - { port: "1984", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": grafana
+      toPorts:
+        - ports:
+            - { port: "3000", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": headlamp
+      toPorts:
+        - ports:
+            - { port: "4466", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant
+      toPorts:
+        - ports:
+            - { port: "8123", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": homeassistant-mcp
+      toPorts:
+        - ports:
+            - { port: "8086", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": immich
+      toPorts:
+        - ports:
+            - { port: "2283", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": maramon
+      toPorts:
+        - ports:
+            - { port: "8484", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": media
+      toPorts:
+        - ports:
+            - { port: "7878", protocol: TCP } # radarr
+            - { port: "8096", protocol: TCP } # jellyfin
+            - { port: "8112", protocol: TCP } # deluge
+            - { port: "8989", protocol: TCP } # sonarr
+            - { port: "9117", protocol: TCP } # jackett
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": mqtt-explorer
+      toPorts:
+        - ports:
+            - { port: "4000", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+      toPorts:
+        - ports:
+            - { port: "9090", protocol: TCP } # Prometheus
+            - { port: "9428", protocol: TCP } # VictoriaLogs
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": omada-mcp
+      toPorts:
+        - ports:
+            - { port: "3000", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": registry
+      toPorts:
+        - ports:
+            - { port: "5000", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": static-www
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": stirling
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": teslamate
+      toPorts:
+        - ports:
+            - { port: "8080", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": thelounge
+      toPorts:
+        - ports:
+            - { port: "9000", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": zwave-js
+      toPorts:
+        - ports:
+            - { port: "8091", protocol: TCP }
+    # esphome runs on the host network.
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "6052", protocol: TCP }
+    - toCIDR: ["10.0.100.50/32"]
+      toPorts:
+        - ports:
+            - { port: "5000", protocol: TCP }
+    - toCIDR: ["10.0.1.99/32"]
+      toPorts:
+        - ports:
+            - { port: "8043", protocol: TCP }

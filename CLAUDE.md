@@ -60,7 +60,7 @@ The **internal Traefik** runs on k3s (`k8s/platform/traefik-internal`, two repli
 
 The **public edge** (Home Assistant, immich, pocket-id on `*.falconindy.com`) is a separate Traefik on k3s, `k8s/platform/ingress-public`, reached at MetalLB `10.0.100.201:8443` by the router's port-forward; every public route goes straight to the app's pod Service.
 
-To expose a new service, add an `IngressRoute` for `<name>.i.falconindy.com` next to its workload (see `k8s/apps/grafana/route.yaml`).
+To expose a new service, add an `IngressRoute` for `<name>.i.falconindy.com` next to its workload (see `k8s/apps/grafana/route.yaml`), and let Traefik reach it: add the workload's namespace and pod port to `k8s/platform/traefik-internal/policy.yaml` (the Traefik pods are under the default-deny baseline, so a route whose backend is not listed times out).
 
 ### Host firewall
 
