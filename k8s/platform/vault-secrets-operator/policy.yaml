@@ -1,0 +1,42 @@
+# Network policy for the Vault Secrets Operator. The namespace is under the cluster-wide default-deny
+# baseline (platform/network-policy), so everything not allowed here is denied (which leaves only
+# DNS to the cluster resolver, which also answers vault.i.falconindy.com: platform/coredns-custom):
+#
+#   out to the API server (6443): it watches every VaultAuth and VaultStaticSecret, mints the
+#       ServiceAccount tokens it logs in with, and writes the Secrets it delivers;
+#   out to OpenBao (8200) on the nodes. OpenBao runs on the hosts, so the destination is a node
+#       address: `host` on the pod's own node and `remote-node` on the others (the same rule as
+#       platform/openbao-snapshot). The servers are reached by the name in openbao-connection.yaml;
+#   in  from Prometheus on 8443, the operator's metrics (observability/prometheus.yaml, job
+#       vault-secrets-operator). Nothing else calls the operator: it has no webhook and no Service
+#       that anything but the scrape uses. The kubelet's health probes need no rule.
+#
+# The API server is `toEntities: [kube-apiserver]`, limited to a port: the entity is the nodes' own
+# addresses on EVERY port unless limited. `host`/`remote-node` are limited to OpenBao's port for the
+# same reason.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: vault-secrets-operator
+  namespace: vault-secrets-operator-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: vault-secrets-operator
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": observability
+            "k8s:app.kubernetes.io/name": prometheus
+      toPorts:
+        - ports:
+            - { port: "8443", protocol: TCP }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "6443", protocol: TCP }
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "8200", protocol: TCP }
