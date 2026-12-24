@@ -53,7 +53,8 @@ and unseals itself. Without that key a rebuilt cluster cannot read a snapshot.
 
 k3s runs on the `k3s_servers` hosts (embedded etcd, Cilium as the CNI). The `k3s` role installs and
 configures it and **enables but never starts** it: the first server has to come up before the others
-can join, and a running server is only restarted by hand, one at a time, so etcd keeps quorum.
+can join, and a running server is only restarted by hand, one at a time, so etcd keeps quorum
+(`bin/k3s-restart` does that for the servers already running; a new one is started by hand, below).
 
 ```bash
 # 1. Once: the shared join token. Every server reads it from here.

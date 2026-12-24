@@ -102,7 +102,7 @@
           run the health-aware rolling restart by hand:
           {% for p in pending %}
           {% if p.key == 'k3s' %}
-            systemctl restart k3s   # one server at a time, wait for Ready between; (re)start on: {{ p.value | join(', ') }}
+            bin/k3s-restart {{ p.value | join(' ') }}   # one server at a time, waiting for each to be healthy; --dry-run first
           {% else %}
             systemctl restart {{ p.key }}   # one server at a time, wait for it to rejoin (unseal is automatic) between; on: {{ p.value | join(', ') }}
           {% endif %}

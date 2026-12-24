@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""k3s-restart — roll a restart of k3s across the servers, one at a time, keeping etcd's quorum.
+
+The k3s role never restarts a running server (a bounced server in place can cost the embedded
+etcd its quorum), so after a new k3s version or a config change (the Pod Security config, the
+API certificate's names, flags) the restart is yours to do. This is that procedure:
+
+  1. Preflight. Every server must be healthy before anything is touched: k3s active, its API
+     ready, etcd reporting a leader, every node Ready. A cluster that is already degraded is
+     not one to restart into, and the script stops there.
+  2. Order. The etcd leader goes last, so leadership moves once (to a server that is already
+     up) instead of repeatedly; the others go in inventory order.
+  3. Per server: `systemctl restart k3s`, then wait until its unit is active, its API is ready,
+     its node is Ready (asked of a different server), and every server reports an etcd leader
+     again; settle a moment and check once more. Only then does the next server go.
+  4. At the first failure it stops, and the servers after it are left alone.
+
+Pods keep running through a restart (k3s's KillMode=process leaves the containers), so apps are
+not interrupted; the API, scheduling and Flux are unavailable on that server for the few seconds
+it is down, and the other two carry on.
+
+It runs commands as root over SSH, so load a certificate first (bin/vault-ssh-agent). It reads
+the servers from the `k3s_servers` group of inventory/hosts.yml.
+
+Usage: bin/k3s-restart [--dry-run] [--yes] [--settle SECONDS] [--timeout SECONDS] [host ...]
+  --dry-run   run the preflight and print the order and versions; restart nothing
+  --yes       do not ask for confirmation
+  host ...    restart only these (default: every k3s server); the same rules apply
+
+Env: K3S_RESTART_SSH  the ssh command (default: ssh -o BatchMode=yes -o ConnectTimeout=10)
+Exit status: 0 when every server was restarted and is healthy (or --dry-run found it healthy),
+             1 when a check failed (nothing after it was restarted), 2 on a usage error.
+"""
+
+import argparse
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+ETCD_METRICS_PORT = (
+    2381  # etcd's own metrics listener (os/etc/rancher/k3s/config.yaml.j2)
+)
+
+
+def say(msg: str = "") -> None:
+    print(msg, flush=True)
+
+
+def stamp(msg: str) -> None:
+    say(f"{time.strftime('%H:%M:%S')}  {msg}")
+
+
+def short(host: str) -> str:
+    return host.split(".")[0]
+
+
+def inventory_servers() -> list[str]:
+    """The hosts of the `k3s_servers` group, in inventory order."""
+    data = yaml.safe_load((ROOT / "inventory/hosts.yml").read_text())
+
+    def find(node):
+        if isinstance(node, dict):
+            if "k3s_servers" in node:
+                return node["k3s_servers"]
+            for v in node.values():
+                found = find(v)
+                if found is not None:
+                    return found
+        return None
+
+    group = find(data)
+    if not group or not group.get("hosts"):
+        sys.exit("k3s-restart: no k3s_servers hosts in inventory/hosts.yml")
+    return list(group["hosts"])
+
+
+class Cluster:
+    def __init__(self) -> None:
+        self.ssh_cmd = shlex.split(
+            os.environ.get(
+                "K3S_RESTART_SSH", "ssh -o BatchMode=yes -o ConnectTimeout=10"
+            )
+        )
+
+    def run(
+        self, host: str, command: str, timeout: int = 60
+    ) -> subprocess.CompletedProcess:
+        try:
+            return subprocess.run(
+                [*self.ssh_cmd, f"root@{host}", command],
+                capture_output=True,
+                check=False,  # a non-zero exit is an answer (unhealthy), not an error
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(command, 124, "", "timed out")
+
+    def unit_active(self, host: str) -> bool:
+        r = self.run(host, "systemctl is-active k3s")
+        return r.returncode == 0 and r.stdout.strip() == "active"
+
+    def api_ready(self, host: str) -> bool:
+        r = self.run(host, "k3s kubectl get --raw=/readyz")
+        return r.returncode == 0 and r.stdout.strip() == "ok"
+
+    def etcd(self, host: str) -> dict[str, int] | None:
+        """etcd_server_has_leader / etcd_server_is_leader from the server's own metrics."""
+        r = self.run(
+            host, f"curl -fsS --max-time 5 http://{host}:{ETCD_METRICS_PORT}/metrics"
+        )
+        if r.returncode != 0:
+            return None
+        out = {}
+        for key in ("etcd_server_has_leader", "etcd_server_is_leader"):
+            m = re.search(rf"^{key}\s+(\d+)", r.stdout, re.MULTILINE)
+            if not m:
+                return None
+            out[key] = int(m.group(1))
+        return out
+
+    def nodes(self, host: str) -> dict[str, tuple[bool, str]] | None:
+        """node name -> (Ready, kubelet version), as seen by this server's API."""
+        r = self.run(host, "k3s kubectl get nodes -o json")
+        if r.returncode != 0:
+            return None
+        try:
+            items = json.loads(r.stdout)["items"]
+        except (ValueError, KeyError):
+            return None
+        out = {}
+        for n in items:
+            ready = any(
+                c["type"] == "Ready" and c["status"] == "True"
+                for c in n["status"].get("conditions", [])
+            )
+            out[n["metadata"]["name"]] = (
+                ready,
+                n["status"]["nodeInfo"]["kubeletVersion"],
+            )
+        return out
+
+    def binary_version(self, host: str) -> str:
+        r = self.run(host, "/usr/local/bin/k3s --version")
+        m = re.search(r"k3s version (\S+)", r.stdout)
+        return m.group(1) if m else "?"
+
+    def restart(self, host: str) -> bool:
+        return self.run(host, "systemctl restart k3s", timeout=180).returncode == 0
+
+
+def health(c: Cluster, hosts: list[str], also: list[str] | None = None) -> list[str]:
+    """What is wrong with the cluster right now (an empty list is healthy)."""
+    problems = []
+    states = {}
+    for h in hosts:
+        if not c.unit_active(h):
+            problems.append(f"{short(h)}: the k3s unit is not active")
+        if not c.api_ready(h):
+            problems.append(f"{short(h)}: the API is not ready")
+        e = c.etcd(h)
+        states[h] = e
+        if e is None:
+            problems.append(f"{short(h)}: etcd metrics are not readable")
+        elif not e["etcd_server_has_leader"]:
+            problems.append(f"{short(h)}: etcd has no leader")
+    seen = None
+    for h in hosts:  # the node list, from the first server whose API answers
+        seen = c.nodes(h)
+        if seen is not None:
+            break
+    if seen is None:
+        problems.append("no server's API listed the nodes")
+    else:
+        for name, (ready, _) in sorted(seen.items()):
+            if not ready:
+                problems.append(f"node {name} is not Ready")
+        for h in also or hosts:
+            if short(h) not in seen:
+                problems.append(f"node {short(h)} is not in the cluster")
+    return problems
+
+
+def leader_of(c: Cluster, hosts: list[str]) -> str | None:
+    for h in hosts:
+        e = c.etcd(h)
+        if e and e["etcd_server_is_leader"]:
+            return h
+    return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="Roll a restart of k3s across the servers, one at a time.",
+        usage="bin/k3s-restart [--dry-run] [--yes] [--settle SECONDS] [--timeout SECONDS] [host ...]",
+    )
+    ap.add_argument("hosts", nargs="*")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--yes", action="store_true")
+    ap.add_argument("--settle", type=float, default=20.0)
+    ap.add_argument("--timeout", type=float, default=300.0)
+    ap.add_argument("--poll", type=float, default=5.0, help=argparse.SUPPRESS)
+    args = ap.parse_args()
+
+    servers = inventory_servers()
+    targets = args.hosts or servers
+    for h in targets:
+        if h not in servers:
+            known = ", ".join(servers)
+            print(
+                f"k3s-restart: {h} is not a k3s server (known: {known})",
+                file=sys.stderr,
+            )
+            return 2
+
+    c = Cluster()
+
+    for h in servers:
+        if c.run(h, "true", timeout=20).returncode != 0:
+            print(
+                f"k3s-restart: cannot ssh to root@{h}; load a certificate first: bin/vault-ssh-agent",
+                file=sys.stderr,
+            )
+            return 1
+
+    say("Preflight")
+    problems = health(c, servers)
+    if problems:
+        for p in problems:
+            say(f"  FAIL  {p}")
+        say("The cluster is not healthy, so nothing was restarted.")
+        return 1
+    say(
+        f"  ok    {len(servers)} servers: unit active, API ready, etcd has a leader, nodes Ready"
+    )
+
+    leader = leader_of(c, servers)
+    order = [h for h in targets if h != leader] + (
+        [leader] if leader in targets else []
+    )
+    running = c.nodes(servers[0]) or {}
+    say("")
+    say("Order (the etcd leader is last)")
+    for h in order:
+        disk = c.binary_version(h)
+        up = running.get(short(h), (None, "?"))[1]
+        note = "" if disk == up else f"   <- installed {disk}, running {up}"
+        mark = "  (etcd leader)" if h == leader else ""
+        say(f"  {short(h)}  running {up}{mark}{note}")
+
+    if args.dry_run:
+        say("")
+        say("Dry run: nothing was restarted.")
+        return 0
+
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("k3s-restart: not a terminal; pass --yes to proceed", file=sys.stderr)
+            return 1
+        if input("\nRestart in this order? [y/N] ").strip().lower() not in ("y", "yes"):
+            say("Aborted; nothing was restarted.")
+            return 1
+
+    done: list[str] = []
+    for h in order:
+        say("")
+        stamp(f"restarting k3s on {short(h)}")
+        if not c.restart(h):
+            stamp(f"FAIL  systemctl restart k3s on {short(h)} failed")
+            return stop(done, order, h)
+        deadline = time.monotonic() + args.timeout
+        last = None
+        while True:
+            time.sleep(args.poll)
+            problems = health(c, servers)
+            if not problems:
+                break
+            status = "; ".join(problems)
+            if status != last:
+                stamp(f"waiting: {status}")
+                last = status
+            if time.monotonic() > deadline:
+                stamp(f"FAIL  {short(h)} did not come back within {args.timeout:.0f}s")
+                return stop(done, order, h)
+        stamp(f"{short(h)} is back; settling {args.settle:.0f}s")
+        time.sleep(args.settle)
+        problems = health(c, servers)
+        if problems:
+            for p in problems:
+                stamp(f"FAIL  {p}")
+            return stop(done, order, h)
+        done.append(h)
+        stamp(f"ok    {short(h)} restarted and healthy")
+
+    say("")
+    after = c.nodes(servers[0]) or {}
+    say("Done: every server restarted, one at a time.")
+    for h in order:
+        say(f"  {short(h)}  now running {after.get(short(h), (None, '?'))[1]}")
+    return 0
+
+
+def stop(done: list[str], order: list[str], failed: str) -> int:
+    rest = [short(h) for h in order if h not in done and h != failed]
+    say("")
+    say(
+        f"Stopped at {short(failed)}. Restarted and healthy: {', '.join(map(short, done)) or 'none'}."
+    )
+    say(f"Not touched: {', '.join(rest) or 'none'}.")
+    say(f"Look at it with: ssh root@{failed} journalctl -u k3s -n 100 --no-pager")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
