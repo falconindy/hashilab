@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Check that every image a Helm chart deploys is pinned by sha256 digest.
+
+Renovate bumps the `tag:` lines we put in a chart's values, but it can't know which images a chart
+deploys: when a chart release adds an image (a new sidecar, say), nothing pins it, and when it
+drops one, our pin is left dead. So this renders each chart with the values it is installed with
+and fails when
+
+  - an image the chart renders carries no `@sha256:` digest. Both container `image:` fields and
+    image references passed some other way (a flag such as cert-manager's
+    `--acme-http01-solver-image`, an env var such as the CloudNativePG operator's
+    OPERATOR_IMAGE_NAME) count; or
+  - a `# renovate: datasource=docker depName=X` pin in the chart's values matches no image in the
+    render, which is a pin the chart no longer needs (and a values schema may reject).
+
+The charts are the k3s `HelmChart` objects (helm.cattle.io) and Flux `HelmRelease`s under k8s/.
+Cilium's HelmChart is a Jinja template under os/ and is not rendered here: its chart ships every
+image pinned by digest (`useDigest`), and so does TopoLVM's, which this check confirms.
+
+It needs `helm` and network access to the chart repositories (the repo index and chart are cached
+by helm), unlike bin/k8s-lint, which reads manifests only.
+
+Usage: bin/helm-image-check [dir]       (default: the k8s/ next to this script)
+Exit status: 0 when clean, 1 when any check fails.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+# An image reference with a registry host (`quay.io/x/y:tag`, with or without a digest) inside a
+# string, such as a flag value. Not preceded by `/`, `:` or a word character, which rules out URLs
+# (`https://host/path:80`) and the middle of a longer path.
+EMBEDDED_IMAGE = re.compile(
+    r"(?<![\w/:.@-])((?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?/[\w./-]+:[\w.-]+(?:@sha256:[0-9a-f]{64})?)"
+)
+PIN = re.compile(
+    r"#\s*renovate:\s*datasource=docker\s+depName=(?P<dep>\S+)\s*\n\s*tag:\s*\"(?P<tag>[^\"]*)\""
+)
+
+
+def charts(directory: Path):
+    """Yield (file, name, repo, chart, version, namespace, values) for each chart under directory."""
+    repos = {}  # HelmRepository name -> URL, for HelmReleases
+    docs = []
+    for f in sorted(directory.rglob("*.y*ml")):
+        if "gotk-components" in f.name:
+            continue
+        try:
+            for d in yaml.safe_load_all(f.read_text()):
+                if isinstance(d, dict):
+                    docs.append((f, d))
+        except yaml.YAMLError:
+            continue
+    for _, d in docs:
+        if d.get("kind") == "HelmRepository":
+            repos[d["metadata"]["name"]] = d["spec"]["url"]
+    for f, d in docs:
+        kind, spec = d.get("kind"), d.get("spec") or {}
+        if kind == "HelmChart" and d.get("apiVersion", "").startswith("helm.cattle.io"):
+            yield (
+                f,
+                d["metadata"]["name"],
+                spec["repo"],
+                spec["chart"],
+                spec["version"],
+                spec.get("targetNamespace", "default"),
+                yaml.safe_load(spec.get("valuesContent") or "") or {},
+            )
+        elif kind == "HelmRelease":
+            c = spec["chart"]["spec"]
+            yield (
+                f,
+                d["metadata"]["name"],
+                repos[c["sourceRef"]["name"]],
+                c["chart"],
+                c["version"],
+                spec.get("targetNamespace", "default"),
+                spec.get("values") or {},
+            )
+
+
+def walk(node, key=None):
+    """Every (key, string) in a rendered document, skipping prose (descriptions)."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k in ("description", "helm.sh/chart"):
+                continue
+            yield from walk(v, k)
+    elif isinstance(node, list):
+        for v in node:
+            yield from walk(v, key)
+    elif isinstance(node, str):
+        yield key, node
+
+
+def render(chart):
+    f, name, repo, ch, version, ns, values = chart
+    with tempfile.TemporaryDirectory() as tmp:
+        vf = Path(tmp) / "values.yaml"
+        vf.write_text(yaml.safe_dump(values))
+        # Run from the scratch directory: a chart name that matches a directory here would be a
+        # local path to helm.
+        r = subprocess.run(
+            ["helm", "template", name, ch, "--repo", repo, "--version", version]
+            + ["-n", ns, "-f", str(vf), "--include-crds"],
+            capture_output=True,
+            text=True,
+            cwd=tmp,
+        )
+    return chart, r
+
+
+def normalise(ref: str) -> str:
+    """repo path without a tag, digest or the docker.io/library prefixes, to compare names."""
+    ref = ref.split("@")[0]
+    ref = re.sub(r":[^/:]+$", "", ref)
+    return re.sub(r"^(docker\.io/)?(library/)?", "", ref)
+
+
+def main() -> int:
+    directory = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "k8s"
+    problems: list[str] = []
+    found = sorted(charts(directory), key=lambda c: (str(c[0]), c[1]))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(render, found))
+
+    seen_by_file: dict[Path, set[str]] = {}
+    for chart, r in results:
+        f, name, _, ch, version, _, _ = chart
+        rel = f.relative_to(ROOT) if f.is_relative_to(ROOT) else f
+        if r.returncode:
+            problems.append(
+                f"{rel}: could not render chart {ch} {version}: {r.stderr.strip()[:300]}"
+            )
+            continue
+        images: set[str] = set()
+        for doc in yaml.safe_load_all(r.stdout):
+            # A CRD's schema carries example and default text, not images the chart runs.
+            if (
+                not isinstance(doc, dict)
+                or doc.get("kind") == "CustomResourceDefinition"
+            ):
+                continue
+            # A `helm test` hook pod (vault-secrets-operator ships one with a hardcoded image)
+            # runs only when someone invokes `helm test`, which nothing here does.
+            meta = doc.get("metadata") or {}
+            if "test" in (meta.get("annotations") or {}).get("helm.sh/hook", ""):
+                continue
+            for key, value in walk(doc):
+                if key == "image":
+                    images.add(value)
+                else:
+                    images.update(EMBEDDED_IMAGE.findall(value))
+        seen_by_file.setdefault(f, set()).update(normalise(i) for i in images)
+        for image in sorted(images):
+            if not DIGEST.search(image):
+                problems.append(
+                    f"{rel}: chart {ch} {version} renders {image}, which is not pinned by digest;"
+                    ' set its tag in the chart\'s values as `tag: "<tag>@sha256:<digest>"`'
+                    " under a `# renovate: datasource=docker depName=<image>` comment"
+                )
+
+    # Dead pins: a pin whose image no chart in the file renders any more.
+    rendered_files = {c[0] for c, r in results if not r.returncode}
+    for f in sorted(rendered_files):
+        rel = f.relative_to(ROOT) if f.is_relative_to(ROOT) else f
+        for m in PIN.finditer(f.read_text()):
+            if normalise(m["dep"]) not in seen_by_file.get(f, set()):
+                problems.append(
+                    f"{rel}: the pin for {m['dep']} matches no image the chart renders now;"
+                    " remove it (or fix its depName)"
+                )
+
+    for p in problems:
+        print("FAIL", p)
+    print(f"{len(problems)} problem(s) in {len(found)} chart(s)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("HELM_NAMESPACE", "default")
+    sys.exit(main())

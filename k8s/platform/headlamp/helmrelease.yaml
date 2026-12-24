@@ -58,6 +58,9 @@ spec:
     remediation: { retries: 3 }
   values:
     replicaCount: 1
+    image:
+      # renovate: datasource=docker depName=ghcr.io/headlamp-k8s/headlamp
+      tag: "v0.47.0@sha256:184b32c5df4ee137cd250dc9a8a70749bc4849b772f2842a56f44480500c43da"
     config:
       oidc:
         clientID: a4e9c885-67db-4a9e-854e-2aff8236d0cd

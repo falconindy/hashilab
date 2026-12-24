@@ -28,6 +28,10 @@ spec:
         memory: 100Mi
       limits:
         memory: 256Mi
+    # Pinned by digest, kept current by renovate.json (the chart's OPERATOR_IMAGE_NAME follows it).
+    image:
+      # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/cloudnative-pg
+      tag: "1.31.0@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e"
 ---
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
@@ -47,3 +51,10 @@ spec:
         memory: 32Mi
       limits:
         memory: 128Mi
+    # Pinned by digest, kept current by renovate.json (the chart passes the sidecar's to the plugin).
+    image:
+      # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/plugin-barman-cloud
+      tag: "v0.16.0@sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882"
+    sidecarImage:
+      # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar
+      tag: "v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0"

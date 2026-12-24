@@ -43,6 +43,38 @@
       "matchPackageNames": ["linuxserver/jackett"],
       "schedule": ["* 0-3 * * 1"],
       "updateNotScheduled": false
+    },
+    {
+      "description": "A chart's images are pinned in its values (bin/helm-image-check), so a chart bump and its image bumps go in one PR: the images must move with the chart",
+      "matchFileNames": ["k8s/platform/cert-manager/helmchart.yaml"],
+      "groupName": "cert-manager"
+    },
+    {
+      "matchFileNames": ["k8s/platform/cloudnative-pg/helmchart.yaml"],
+      "groupName": "cloudnative-pg operator"
+    },
+    {
+      "matchFileNames": ["k8s/platform/metallb/helmchart.yaml"],
+      "groupName": "metallb"
+    },
+    {
+      "matchFileNames": ["k8s/platform/traefik-internal/helmchart.yaml"],
+      "groupName": "traefik-internal"
+    },
+    {
+      "matchFileNames": ["k8s/platform/vault-secrets-operator/helmchart.yaml"],
+      "groupName": "vault-secrets-operator"
+    },
+    {
+      "matchFileNames": [
+        "k8s/platform/observability/kube-state-metrics.yaml",
+        "k8s/platform/observability/flux-state-metrics.yaml"
+      ],
+      "groupName": "kube-state-metrics"
+    },
+    {
+      "matchFileNames": ["k8s/platform/headlamp/helmrelease.yaml"],
+      "groupName": "headlamp"
     }
   ],
   "customManagers": [
@@ -89,6 +121,14 @@
       "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"],
       "matchStrings": [
         "repo:\\s*(?<registryUrl>\\S+)\\s+chart:\\s*(?<depName>\\S+)\\s+(?:#[^\\n]*\\s+)*version:\\s*\"(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
+      "description": "Images pinned in a Helm chart's values, tag and digest, under a `# renovate: datasource=docker depName=<image>` comment (the chart's own image set is checked by bin/helm-image-check)",
+      "customType": "regex",
+      "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*tag:\\s*\"(?<currentValue>[^\"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\""
       ]
     }
   ]

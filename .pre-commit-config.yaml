@@ -21,6 +21,16 @@ repos:
 
   - repo: local
     hooks:
+      - id: helm-image-check
+        name: Helm chart images pinned by digest
+        entry: bin/helm-image-check
+        language: system
+        files: ^(k8s/.*\.ya?ml|bin/helm-image-check)$
+        # Renders every chart (needs helm and network); scans the whole tree.
+        pass_filenames: false
+
+  - repo: local
+    hooks:
       - id: ruff
         name: ruff
         entry: ruff
