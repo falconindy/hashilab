@@ -6,7 +6,7 @@
 # pod is still not exposed: policy.yaml admits the Traefik pods only, on this one port.
 #
 # AUTH. v1 requires a bearer token on /mcp (MCP_HTTP_AUTH_TOKEN, the `http_auth_token` key of
-# kv/default/omada-mcp; vault.yaml). The gates are, in order: that token, the internal Traefik's
+# kv/apps/omada-mcp; vault.yaml). The gates are, in order: that token, the internal Traefik's
 # entrypoint `internal-only` allow-list (the home LAN subnets, applied to every route), and the
 # network policy that lets only Traefik reach the pod. v1's tools are all read-only (it has no
 # write tools yet); keep it that way unless a write tool is added deliberately.

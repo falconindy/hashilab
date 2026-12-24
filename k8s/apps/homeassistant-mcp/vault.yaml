@@ -1,6 +1,6 @@
 # ha-mcp's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's ServiceAccount
-# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
-# kv/default/homeassistant-mcp (ha_token, mcp_secret_path). MCP_SECRET_PATH is the actual
+# logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>:
+# kv/apps/homeassistant-mcp (ha_token, mcp_secret_path). MCP_SECRET_PATH is the actual
 # authentication of the server (a URL path only its clients know), so this Secret is as sensitive
 # as the Home Assistant token beside it.
 # The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
@@ -14,7 +14,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/homeassistant-mcp
+  path: apps/homeassistant-mcp
   refreshAfter: 60s
   destination:
     create: true

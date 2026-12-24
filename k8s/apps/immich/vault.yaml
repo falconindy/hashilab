@@ -1,5 +1,5 @@
 # immich's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's ServiceAccount
-# logs in to the `jwt-k8s` method and may read kv/default/<its namespace>: kv/default/immich
+# logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>: kv/apps/immich
 # (postgres_password, s3_access_key, s3_secret_key).
 #
 # Three Secrets come out of it:
@@ -8,7 +8,7 @@
 #                  (kubernetes.io/basic-auth: username + password);
 #   immich-db-s3   the backup store's access key, for the Barman Cloud plugin.
 # The third is the RustFS access key pair that has write access to the `immich-db` bucket (RustFS's
-# own root pair is kv/default/rustfs and is not reused here). Change keys with `vault kv patch`,
+# own root pair is kv/apps/rustfs and is not reused here). Change keys with `vault kv patch`,
 # never `put`, which would drop the rest.
 # The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
 # (k8s/components/vault-auth), which kustomization.yaml includes.
@@ -21,7 +21,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/immich
+  path: apps/immich
   refreshAfter: 60s
   destination:
     create: true
@@ -42,7 +42,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/immich
+  path: apps/immich
   refreshAfter: 60s
   destination:
     create: true
@@ -66,7 +66,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/immich
+  path: apps/immich
   refreshAfter: 60s
   destination:
     create: true

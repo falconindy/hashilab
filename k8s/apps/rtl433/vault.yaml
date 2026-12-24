@@ -1,6 +1,6 @@
 # rtl433's configuration, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's
-# ServiceAccount token logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
-# kv/default/rtl433 (mqtt_password). The namespace is named for that path.
+# ServiceAccount token logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>:
+# kv/apps/rtl433 (mqtt_password). The namespace is named for that path.
 #
 # Unlike the other apps, the secret IS the config file: the MQTT password is part of the one
 # `output` line. The broker is the Service, and its name is FULLY qualified on purpose:
@@ -19,7 +19,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/rtl433
+  path: apps/rtl433
   refreshAfter: 60s
   # rtl_433 reads its config once, at start, so a changed secret (the broker's password, or its
   # host) needs a new pod: the operator restarts the Deployment when the Secret changes. The

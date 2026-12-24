@@ -1,10 +1,10 @@
 # Grafana's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao").
-# The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/default/<its
-# namespace>, so the secret is kv/default/grafana and nothing changes in tofu.
+# The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/apps/<its
+# namespace>, so the secret is kv/apps/grafana and nothing changes in tofu.
 #
 # TWO KEYS (names only here; the values are Vault's): `teslamate_readonly_password`, and
 # `oauth_client_secret` (single sign-on: the pocket-id client's secret, from its client page;
-#   vault kv patch kv/default/grafana oauth_client_secret=...
+#   vault kv patch kv/apps/grafana oauth_client_secret=...
 # `patch`, not `put`, which would replace the whole secret and drop the password).
 #
 # Passed through UNCHANGED (no `trim`), and only the one variable (not the raw response, and not the
@@ -20,7 +20,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/grafana
+  path: apps/grafana
   refreshAfter: 60s
   # Environment variables are read when a container starts, so a changed secret needs a new pod:
   # the operator restarts the Deployment when the Secret changes.

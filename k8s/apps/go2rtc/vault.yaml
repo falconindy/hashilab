@@ -1,6 +1,6 @@
 # go2rtc's configuration, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's
-# ServiceAccount logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
-# kv/default/go2rtc (nursery_connection, livingroom_connection, frontdoor_connection).
+# ServiceAccount logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>:
+# kv/apps/go2rtc (nursery_connection, livingroom_connection, frontdoor_connection).
 #
 # The secret IS the config file, as for rtl433: the cameras' credentials are inside the stream
 # URLs. The WebRTC candidate is the pod's own node on the NodePort of the `go2rtc-webrtc` Service
@@ -17,7 +17,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/go2rtc
+  path: apps/go2rtc
   refreshAfter: 60s
   # The config is read once, at start, so a changed secret needs a new pod: the operator
   # restarts the Deployment when the Secret changes.

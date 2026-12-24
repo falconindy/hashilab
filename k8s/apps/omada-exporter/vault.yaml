@@ -1,6 +1,6 @@
 # omada-exporter's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's
-# ServiceAccount token logs in to the `jwt-k8s` method and may read kv/default/<its namespace>:
-# kv/default/omada-exporter. The namespace is named for that path.
+# ServiceAccount token logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>:
+# kv/apps/omada-exporter. The namespace is named for that path.
 #
 # Each value is passed through unchanged and ONLY under its environment-variable name
 # (`excludes` drops the source keys, which the operator would otherwise copy across too).
@@ -15,7 +15,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/omada-exporter
+  path: apps/omada-exporter
   refreshAfter: 60s
   destination:
     create: true

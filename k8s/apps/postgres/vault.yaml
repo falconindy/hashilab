@@ -1,9 +1,9 @@
 # The backup store's access key, for the Barman Cloud plugin. The Vault Secrets Operator logs in
-# with this namespace's ServiceAccount and may read kv/default/postgres (s3_access_key,
+# with this namespace's ServiceAccount and may read kv/apps/postgres (s3_access_key,
 # s3_secret_key).
 #
 # They are a RustFS access key pair with write access to the `postgres` bucket, which must exist
-# (the plugin does not create it). RustFS's own root pair is kv/default/rustfs and is not reused
+# (the plugin does not create it). RustFS's own root pair is kv/apps/rustfs and is not reused
 # here. Change keys with `vault kv patch`, never `put`, which would drop the rest.
 # The ServiceAccount and the VaultAuth `default` come from the `vault-auth` component
 # (k8s/components/vault-auth), which kustomization.yaml includes.
@@ -16,7 +16,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/postgres
+  path: apps/postgres
   refreshAfter: 60s
   destination:
     create: true

@@ -169,9 +169,9 @@ and not the bastion (it is not in the cluster).
 The Vault Secrets Operator delivers secrets from OpenBao (API-compatible with Vault) as
 Kubernetes Secrets. The OpenBao side is `tofu/modules/vault/k8s-wi`:
 a pod's service-account token (audience `vault`) logs in to the `jwt-k8s` method
-and gets a token that can read **`kv/default/<its own namespace>/*`** and nothing
+and gets a token that can read **`kv/apps/<its own namespace>/*`** and nothing
 else. The first path segment is `default`, the namespace the secrets were created under, so
-an app's secret lives at `kv/default/<app>` and the namespace is named after the app.
+an app's secret lives at `kv/apps/<app>` and the namespace is named after the app.
 
 Each app namespace carries its own ServiceAccount and VaultAuth, because the
 namespace in the token must be the app's, so one shared auth object would scope
@@ -198,7 +198,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: default/<app>
+  path: apps/<app>
   refreshAfter: 60s
   destination: { name: <secret-name>, create: true }
 ```
