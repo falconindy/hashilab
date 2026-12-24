@@ -10,7 +10,7 @@
 # label into a namespace that already exists without touching anything else on it.
 #
 # ONLY namespaces that nothing else in git defines belong here. A namespace with a unit of its
-# own (front-door) carries the label in its OWN manifest, and is deliberately
+# own would carry the label in its OWN manifest, and is deliberately
 # not listed: under Flux an object has exactly one owner, and two units that both declare one
 # fight over it on every reconcile (bin/k8s-lint fails on it).
 apiVersion: v1
