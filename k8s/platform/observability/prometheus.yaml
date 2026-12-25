@@ -1143,7 +1143,7 @@ data:
           # depend on a changed one show "not Ready" for a minute or two while Flux walks
           # the dependency chain, so the wait is long.
           - alert: K3sFluxNotReady
-            expr: gotk_resource_info{customresource_kind=~"Kustomization|GitRepository", ready!="True", suspended!="true"}
+            expr: gotk_resource_info{customresource_kind=~"Kustomization|GitRepository|HelmRelease", ready!="True", suspended!="true"}
             for: 15m
             labels:
               severity: warning

@@ -439,46 +439,28 @@ but a pod that is evicted, rescheduled or rolled is created again and must pass.
 
 ### Converting a HelmChart to a HelmRelease
 
-**Deleting a k3s `HelmChart` uninstalls its release, and nothing here stops that.** Removing the
-controller's finalizer (`wrangler.cattle.io/on-helm-chart-remove`) first does not prevent it: tried on
-MetalLB (2026-12-23), whose pods, nine CRDs, `IPAddressPool` and `L2Advertisement` were gone within
-seconds, and the ingress VIPs with them. A conversion is therefore an uninstall, then a fresh
-install by Flux, and when the change is merged Flux's prune of the old `HelmChart` is what starts it.
-Always spell the group out (`helmcharts.helm.cattle.io`): plain `helmchart` may mean Flux's.
+**Deleting a managed k3s `HelmChart` uninstalls its release.** Removing the controller's finalizer
+first does not prevent it (tried on MetalLB, 2026-12-23: pods, CRDs and custom resources gone). The
+annotation `helmcharts.helm.cattle.io/unmanaged: "true"` does: the controller then ignores the
+object, deletion included, and the release stays for Flux to adopt (tried on a throwaway chart,
+2026-12-25). Always spell the group out (`helmcharts.helm.cattle.io`): plain `helmchart` may mean
+Flux's.
 
-Headlamp was converted this way (`k8s/platform/headlamp/helmrelease.yaml`) and was back within about
-a minute: the Deployment was recreated, Flux reported the release as `upgrade succeeded`, and nothing
-needed repair.
-
-**Convert a chart only if** it can be down for a minute or two, and uninstalling it removes nothing
-that Flux will not put back. **Leave it on `HelmChart`** if it:
-
-- ships its CRDs as templates (not in the chart's `crds/` directory): the uninstall deletes the CRDs and
-  every custom resource of those kinds. MetalLB does (`charts/crds/templates/`); check a chart's
-  tarball before converting it.
-- carries live traffic or the cluster's own plumbing (MetalLB, the internal Traefik, Cilium), where
-  an outage during the swap is not acceptable.
-
-If a conversion goes wrong, recreate the `HelmChart` from git (`git show <commit>:k8s/platform/<x>/helmchart.yaml
-| kubectl apply -f -`), and re-apply whatever custom resources the uninstall removed.
-
-To convert a chart that qualifies:
-
-1. **Allow its hosts first.** source-controller can reach only the hosts its policy names
-   (`k8s/platform/flux/policy.yaml`). Add the chart repository's index host (the tarball is usually a
-   GitHub release asset, already allowed), merge and push that, then
-   `flux reconcile kustomization flux-system --with-source`.
-2. **Merge and push the conversion** (the `HelmChart` file is replaced by `helmrelease.yaml`), then
-   `flux reconcile kustomization flux-system --with-source` and
-   `flux reconcile kustomization <unit>`.
-3. **Watch it:**
+1. **Allow the repository's host** in `k8s/platform/flux/policy.yaml` and **annotate the
+   `HelmChart`**. Merge and push.
+2. **Check the annotation is on the live object.** Do not go on until it is:
    ```bash
-   flux get helmrelease -n flux-system <name>
-   kubectl -n <namespace> get pods
+   kubectl get helmcharts.helm.cattle.io -n kube-system <name> -o jsonpath='{.metadata.annotations}'
    ```
-   If the first install fails while k3s's uninstall is still removing objects, the HelmRelease retries
-   (`install.remediation.retries`); `flux reconcile helmrelease -n flux-system <name>` hurries it.
-4. **To back out,** revert the commit: the `HelmChart` returns and k3s installs the chart again.
+3. **Replace the `HelmChart` with a `HelmRelease`** that has the same `releaseName`, a
+   `targetNamespace` and `storageNamespace` of the chart's namespace, and the same version and
+   values (compare `helm get values`). Leave out `install.remediation`, whose retries uninstall.
+   Merge and push.
+4. **Check the release was upgraded, not reinstalled:** `helm history -n <namespace> <name>` shows
+   the next revision, and the pods are as old as before.
+5. **Clear k3s's leftovers** in `kube-system`: `job/helm-install-<name>`,
+   `configmap/chart-content-<name>` (if any), `secret/chart-values-<name>`,
+   `serviceaccount/helm-<name>` and `clusterrolebinding/helm-kube-system-<name>`.
 
 ### Backing out
 

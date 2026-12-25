@@ -45,6 +45,7 @@ spec:
             dns:
               - matchName: github.com
               - matchName: kubernetes-sigs.github.io
+              - matchName: prometheus-community.github.io
               - matchName: release-assets.githubusercontent.com
     - toFQDNs:
         - matchName: github.com
@@ -57,6 +58,7 @@ spec:
     - toFQDNs:
         - matchName: github.com
         - matchName: kubernetes-sigs.github.io
+        - matchName: prometheus-community.github.io
         - matchName: release-assets.githubusercontent.com
       toPorts:
         - ports:
