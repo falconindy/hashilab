@@ -42,7 +42,7 @@ path "sys/mounts" {
 # use (e.g. "secret/*", "kv/*", "ssh-client-signer/*") so a
 # typo can't reach a path you didn't intend.
 path "*" {
-  capabilities = ["create", "read", "update", "delete", "list", "sudo"]
+  capabilities = ["create", "read", "update", "patch", "delete", "list", "sudo"]
 }
 
 # Cluster health.
