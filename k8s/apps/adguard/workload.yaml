@@ -43,6 +43,7 @@ spec:
       labels:
         app: adguard
     spec:
+      priorityClassName: lab-critical
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:

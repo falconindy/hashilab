@@ -37,6 +37,7 @@ spec:
       labels:
         app: maramon
     spec:
+      priorityClassName: lab-critical
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:

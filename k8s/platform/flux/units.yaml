@@ -35,6 +35,8 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
+  dependsOn:
+    - name: platform-priority-classes
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -135,6 +137,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-cert-manager
+    - name: platform-priority-classes
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -167,6 +170,8 @@ spec:
   sourceRef:
     kind: GitRepository
     name: homelab
+  dependsOn:
+    - name: platform-priority-classes
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -228,6 +233,22 @@ spec:
   retryInterval: 2m
   timeout: 5m
   path: ./k8s/platform/openbao-snapshot
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: homelab
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-priority-classes
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 2m
+  timeout: 5m
+  path: ./k8s/platform/priority-classes
   prune: true
   wait: true
   sourceRef:
@@ -319,6 +340,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-cert-manager
+    - name: platform-priority-classes
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -353,6 +375,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -410,6 +433,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
 ---
@@ -450,6 +474,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
 ---
@@ -511,6 +536,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator
 ---
@@ -531,6 +557,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -550,6 +577,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -568,6 +596,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -683,6 +712,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-vault-secrets-operator
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -703,6 +733,7 @@ spec:
   dependsOn:
     - name: platform-cloudnative-pg
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-vault-secrets-operator
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -760,6 +791,7 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -837,5 +869,6 @@ spec:
     name: homelab
   dependsOn:
     - name: platform-network-policy
+    - name: platform-priority-classes
     - name: platform-traefik-internal
     - name: platform-vault-secrets-operator

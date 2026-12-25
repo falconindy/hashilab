@@ -24,6 +24,7 @@ spec:
       enabled: false
 
     speaker:
+      priorityClassName: lab-critical
       # Likewise the speaker's built-in FRR, which is also only for BGP.
       frr:
         enabled: false
@@ -37,6 +38,7 @@ spec:
         limits:
           memory: 128Mi
     controller:
+      priorityClassName: lab-critical
       image:
         # renovate: datasource=docker depName=quay.io/metallb/controller
         tag: "v0.16.2@sha256:34a6f107f29c4fc6e9d084a7f3bdb781aae7b5ee2b534195a2775ab68c09c503"

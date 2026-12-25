@@ -43,6 +43,7 @@ spec:
       labels:
         app: mosquitto
     spec:
+      priorityClassName: lab-critical
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:

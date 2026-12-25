@@ -1,0 +1,18 @@
+# Who gets a node's room when there is not enough for everyone, after a node is lost or drained.
+# The scheduler places higher priorities first, and evicts lower ones to make room for them.
+# Everything else is 0. A workload is never lower than what depends on it: the database, broker and
+# radio hub behind Home Assistant and pocket-id are critical too. The system-* classes, far above
+# these, are the cluster's own.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: lab-critical
+value: 100000
+description: DNS, ingress, sign-in, the home's automation and what those need.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: lab-low
+value: -100
+description: Can stay Pending until there is room again.

@@ -45,6 +45,7 @@ CRD_OWNERS = {
     "barmancloud.cnpg.io": "platform/cloudnative-pg",
 }
 BASELINE_UNIT = "platform/network-policy"
+PRIORITY_UNIT = "platform/priority-classes"
 ROOT_UNIT = "platform/flux"
 
 
@@ -92,6 +93,12 @@ def depends(unit: str) -> list[str]:
         owner = CRD_OWNERS.get(group)
         if owner and owner != unit:
             needs.add(owner)
+    # A pod naming a PriorityClass that does not exist is refused. Read as text, so that a chart's
+    # values count too.
+    if unit != PRIORITY_UNIT and any(
+        "priorityClassName: lab-" in f.read_text() for f in (K8S / unit).rglob("*.yaml")
+    ):
+        needs.add(PRIORITY_UNIT)
     if unit.startswith("apps/"):
         needs.add(BASELINE_UNIT)
     return sorted(needs)

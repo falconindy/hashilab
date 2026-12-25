@@ -36,6 +36,7 @@ spec:
       labels:
         app: pocket-id
     spec:
+      priorityClassName: lab-critical
       automountServiceAccountToken: false
       # Kubernetes injects `<SERVICE>_PORT=tcp://ip:port` for every Service in the namespace; a Service
       # named `pocket-id` would inject POCKET_ID_PORT. Nothing here reads service-link variables, and

@@ -34,6 +34,7 @@ spec:
       labels:
         app: stirling
     spec:
+      priorityClassName: lab-low
       automountServiceAccountToken: false
       containers:
         - name: server

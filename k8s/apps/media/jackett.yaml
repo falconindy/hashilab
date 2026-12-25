@@ -24,6 +24,7 @@ spec:
       labels:
         app: jackett
     spec:
+      priorityClassName: lab-low
       automountServiceAccountToken: false
       containers:
         - name: server

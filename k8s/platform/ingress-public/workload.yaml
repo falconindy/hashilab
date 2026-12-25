@@ -204,6 +204,7 @@ spec:
       labels:
         app: ingress-public
     spec:
+      priorityClassName: lab-critical
       automountServiceAccountToken: false
       enableServiceLinks: false
       hostUsers: false

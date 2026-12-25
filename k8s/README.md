@@ -82,6 +82,8 @@ ssh nomad0.m.falconindy.com k3s kubectl apply -f - < k8s/<app>.yaml
   needs, and `allowPrivilegeEscalation: false`.
 - **Resources:** `requests` sized to what the service uses, and a memory `limit`.
 - **Probes** on anything that can wedge without exiting.
+- **Priority** (`platform/priority-classes`): `lab-critical` for DNS, ingress, sign-in, home
+  automation and what those depend on, `lab-low` for what can wait, nothing for the rest.
 - **Pinned images**, so Renovate (`renovate.json`) can bump them. `:latest` images
   from the private registry pull with the default `Always` policy.
 

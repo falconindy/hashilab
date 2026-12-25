@@ -35,6 +35,11 @@ spec:
     deployment:
       replicas: 2
       minReadySeconds: 10
+    priorityClassName: lab-critical
+    # A drain may take one of the two, never both.
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1
     updateStrategy:
       type: RollingUpdate
       rollingUpdate:

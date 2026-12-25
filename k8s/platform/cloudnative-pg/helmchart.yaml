@@ -21,6 +21,8 @@ spec:
   version: "0.30.0"
   targetNamespace: cnpg-system
   valuesContent: |-
+    # The operator does the failover, so it is placed as early as the databases.
+    priorityClassName: lab-critical
     replicaCount: 1
     resources:
       requests:
