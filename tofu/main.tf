@@ -82,6 +82,16 @@ module "vault_k8s_wi" {
         sub = "system:serviceaccount:cert-manager:cloudflare-token"
       }
     }
+
+    "k8s-postgres-roles" = {
+      # The database passwords of the shared PostgreSQL cluster's roles
+      # (k8s/apps/postgres/roles.yaml): kv/apps/<app>/db only, for one ServiceAccount.
+      owned_policies = ["k8s-postgres-roles.hcl"]
+      token_policies = []
+      bound_claims = {
+        sub = "system:serviceaccount:postgres:database-roles"
+      }
+    }
   }
 }
 

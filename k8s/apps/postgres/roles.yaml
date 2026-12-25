@@ -1,0 +1,163 @@
+# The login roles of the shared cluster (database.yaml), and their passwords. CloudNativePG applies
+# each one to PostgreSQL. The password is kv/apps/<app>/db (key `password`), which the app reads too,
+# so `bao kv patch` there changes the database and restarts the app. It goes into connection URLs
+# unescaped, so keep it to letters and digits. The roles' table grants and database ownership are in
+# PostgreSQL, not here.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: database-roles
+---
+# Its own login, not the namespace's `default` VaultAuth: it reads other apps' database passwords.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: database-roles
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/openbao
+  method: jwt
+  mount: jwt-k8s
+  jwt:
+    role: k8s-postgres-roles
+    serviceAccount: database-roles
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: homeassistant-role
+spec:
+  vaultAuthRef: database-roles
+  mount: kv
+  type: kv-v2
+  path: apps/homeassistant/db
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: homeassistant-role
+    type: kubernetes.io/basic-auth
+    # CloudNativePG applies a changed password at once only from a Secret with this label.
+    labels: { cnpg.io/reload: "true" }
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        username:
+          text: homeassistant
+        password:
+          text: '{{ get .Secrets "password" }}'
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: homeassistant
+spec:
+  cluster: { name: postgres }
+  name: homeassistant
+  login: true
+  password: { mode: secret, secret: homeassistant-role }
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: teslamate-role
+spec:
+  vaultAuthRef: database-roles
+  mount: kv
+  type: kv-v2
+  path: apps/teslamate/db
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: teslamate-role
+    type: kubernetes.io/basic-auth
+    # CloudNativePG applies a changed password at once only from a Secret with this label.
+    labels: { cnpg.io/reload: "true" }
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        username:
+          text: teslamate
+        password:
+          text: '{{ get .Secrets "password" }}'
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: teslamate
+spec:
+  cluster: { name: postgres }
+  name: teslamate
+  login: true
+  password: { mode: secret, secret: teslamate-role }
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: teslamate-readonly-role
+spec:
+  vaultAuthRef: database-roles
+  mount: kv
+  type: kv-v2
+  path: apps/grafana/db
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: teslamate-readonly-role
+    type: kubernetes.io/basic-auth
+    # CloudNativePG applies a changed password at once only from a Secret with this label.
+    labels: { cnpg.io/reload: "true" }
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        username:
+          text: teslamate-readonly
+        password:
+          text: '{{ get .Secrets "password" }}'
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: teslamate-readonly
+spec:
+  cluster: { name: postgres }
+  name: teslamate-readonly
+  login: true
+  password: { mode: secret, secret: teslamate-readonly-role }
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: pocketid-role
+spec:
+  vaultAuthRef: database-roles
+  mount: kv
+  type: kv-v2
+  path: apps/pocket-id/db
+  refreshAfter: 60s
+  destination:
+    create: true
+    name: pocketid-role
+    type: kubernetes.io/basic-auth
+    # CloudNativePG applies a changed password at once only from a Secret with this label.
+    labels: { cnpg.io/reload: "true" }
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        username:
+          text: pocketid
+        password:
+          text: '{{ get .Secrets "password" }}'
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: pocketid
+spec:
+  cluster: { name: postgres }
+  name: pocketid
+  login: true
+  password: { mode: secret, secret: pocketid-role }

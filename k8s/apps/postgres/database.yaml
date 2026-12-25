@@ -19,8 +19,8 @@
 # at its defaults (locale `C`): each application database was created by `pg_restore -C` with its
 # own locale (en_US.utf8).
 #
-# Roles are not `managed` here: they hold their password hashes from the restored globals, so
-# every app keeps its secret. The `app` database the bootstrap creates is unused.
+# The apps' roles and their passwords are declared in roles.yaml. The `app` database the bootstrap
+# creates is unused.
 # `enableSuperuserAccess` is off: administration runs as the superuser over the pod's own socket
 # (`kubectl exec`), which needs no password.
 #
