@@ -156,6 +156,7 @@ spec:
           # panels broken, or sign-in by the stored settings), not down.
           envFrom:
             - secretRef: { name: grafana, optional: true }
+            - secretRef: { name: grafana-db, optional: true }
           startupProbe:
             httpGet: { path: /api/health, port: http }
             periodSeconds: 5

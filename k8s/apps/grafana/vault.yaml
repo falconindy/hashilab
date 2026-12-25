@@ -1,11 +1,10 @@
 # Grafana's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao").
 # The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/apps/<its
-# namespace>, so the secret is kv/apps/grafana and nothing changes in tofu.
+# namespace>: kv/apps/grafana, and kv/apps/grafana/db (password, of the role teslamate-readonly).
 #
-# TWO KEYS (names only here; the values are Vault's): `teslamate_readonly_password`, and
-# `oauth_client_secret` (single sign-on: the pocket-id client's secret, from its client page;
+# In kv/apps/grafana (names only here; the values are Vault's): `oauth_client_secret` (single
+# sign-on: the pocket-id client's secret, from its client page):
 #   vault kv patch kv/apps/grafana oauth_client_secret=...
-# `patch`, not `put`, which would replace the whole secret and drop the password).
 #
 # Passed through UNCHANGED (no `trim`), and only the one variable (not the raw response, and not the
 # source key under its lowercase name).
@@ -34,9 +33,32 @@ spec:
       excludeRaw: true
       excludes: [".*"]
       templates:
-        TESLAMATE_RO_PASSWORD:
-          text: '{{ get .Secrets "teslamate_readonly_password" }}'
         # Single sign-on's client secret (workload.yaml). `with index` renders EMPTY while the key is not
-        # in Vault yet, instead of failing the whole Secret and taking the password above with it.
+        # in Vault yet, instead of failing the whole Secret.
         GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
           text: '{{ with index .Secrets "oauth_client_secret" }}{{ . }}{{ end }}'
+---
+# The database password, shared with the role's declaration (apps/postgres/roles.yaml).
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: grafana-db
+  namespace: grafana
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: apps/grafana/db
+  refreshAfter: 60s
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: grafana
+  destination:
+    create: true
+    name: grafana-db
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        TESLAMATE_RO_PASSWORD:
+          text: '{{ get .Secrets "password" }}'

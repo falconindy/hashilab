@@ -1,9 +1,9 @@
 # pocket-id's secrets, from OpenBao (k8s/README.md, "Secrets from OpenBao"). The pod's ServiceAccount
 # logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>: kv/apps/pocket-id
-# (encryption_key, postgres_password, maxmind_license_key).
+# (encryption_key, maxmind_license_key), and kv/apps/pocket-id/db (password).
 #
-# One Secret comes out of it, three environment variables. DB_CONNECTION_STRING must be the
-# `postgres://` URL form (pocket-id infers the provider from the scheme; a libpq key=value string
+# Two Secrets come out of them: `pocket-id` (two variables) and `pocket-id-db`.
+# DB_CONNECTION_STRING must be the `postgres://` URL form (pocket-id infers the provider from the scheme; a libpq key=value string
 # is read as a SQLite file path), and it reaches the database at the CloudNativePG cluster's
 # read-write Service; `sslmode=require` encrypts the connection (the server's certificate is the
 # cluster's own, which is not verified). The password goes in unescaped.
@@ -27,7 +27,7 @@ spec:
     create: true
     name: pocket-id
     transformation:
-      # Only the three environment variables below: not the raw Vault response, and not the source
+      # Only the two environment variables below: not the raw Vault response, and not the source
       # keys either (the operator copies those across by default).
       excludeRaw: true
       excludes: [".*"]
@@ -36,5 +36,28 @@ spec:
           text: '{{ get .Secrets "encryption_key" }}'
         MAXMIND_LICENSE_KEY:
           text: '{{ get .Secrets "maxmind_license_key" }}'
+---
+# The database password, shared with the role's declaration (apps/postgres/roles.yaml).
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: pocket-id-db
+  namespace: pocket-id
+spec:
+  vaultAuthRef: default
+  mount: kv
+  type: kv-v2
+  path: apps/pocket-id/db
+  refreshAfter: 60s
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: pocket-id
+  destination:
+    create: true
+    name: pocket-id-db
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
         DB_CONNECTION_STRING:
-          text: 'postgres://pocketid:{{ get .Secrets "postgres_password" }}@postgres-rw.postgres.svc.cluster.local:5432/pocketid?sslmode=require'
+          text: 'postgres://pocketid:{{ get .Secrets "password" }}@postgres-rw.postgres.svc.cluster.local:5432/pocketid?sslmode=require'

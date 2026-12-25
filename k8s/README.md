@@ -212,6 +212,11 @@ held elsewhere (a database or broker password), change it there at the same time
 Pods reach `vault.i.falconindy.com` and the machines (`<host>.m.falconindy.com`) because
 `platform/coredns-custom/coredns-custom.yaml` answers them like the LAN resolvers do.
 
+**Database passwords of the shared cluster** live at `kv/apps/<app>/db` (key `password`, letters
+and digits only), read by both the app and the role's declaration in `apps/postgres/roles.yaml`,
+which CloudNativePG applies to PostgreSQL. So `bao kv patch` there changes the database and
+restarts the app. A new app's role is a `VaultStaticSecret` and a `DatabaseRole` in that file.
+
 ## Showing a k3s service on the dashboard
 
 The homelab dashboard builds its tiles from the cluster's **IngressRoutes**: an

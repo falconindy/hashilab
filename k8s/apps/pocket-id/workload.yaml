@@ -75,6 +75,7 @@ spec:
           # Secrets Operator (vault.yaml).
           envFrom:
             - secretRef: { name: pocket-id }
+            - secretRef: { name: pocket-id-db }
           volumeMounts:
             - { name: data, mountPath: /app/data }
             - { name: cache, mountPath: /cache }

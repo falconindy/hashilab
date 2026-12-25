@@ -2,10 +2,10 @@
 # The pod's ServiceAccount logs in to the `jwt-k8s` method and may read kv/apps/<its namespace>, so
 # the secret is kv/apps/homeassistant.
 #
-# ONE KEY (name only here; the value is OpenBao's): `postgres_db_url`, the recorder's whole
-# SQLAlchemy URL including the password (configuration.yaml: `recorder: db_url: !secret
-# postgres_db_url`). Stored whole, so nothing here needs to know the role or database names or to
-# URL-encode a password. Change it with `bao kv patch kv/apps/homeassistant postgres_db_url=...`.
+# ONE KEY (name only here; the value is OpenBao's): `password` in kv/apps/homeassistant/db, the
+# recorder's database password, shared with the role's declaration (apps/postgres/roles.yaml). The
+# recorder's SQLAlchemy URL is built from it here (configuration.yaml: `recorder: db_url: !secret
+# postgres_db_url`). It goes into the URL unescaped, so keep it to letters and digits.
 #
 # The Secret holds one file, `secrets.yaml`, and the Deployment mounts it over /config/secrets.yaml
 # (a single-file mount on top of the config directory, which is the NAS share): the plaintext file
@@ -24,7 +24,7 @@ spec:
   vaultAuthRef: default
   mount: kv
   type: kv-v2
-  path: apps/homeassistant
+  path: apps/homeassistant/db
   refreshAfter: 60s
   rolloutRestartTargets:
     - kind: Deployment
@@ -34,9 +34,9 @@ spec:
     name: homeassistant
     transformation:
       excludeRaw: true
-      # Not the source key either (`postgres_db_url` would otherwise sit in the Secret as well).
+      # Not the source key either (`password` would otherwise sit in the Secret as well).
       excludes: [".*"]
       templates:
         secrets.yaml:
           text: |
-            postgres_db_url: {{ get .Secrets "postgres_db_url" | toJson }}
+            postgres_db_url: {{ printf "postgresql://homeassistant:%s@postgres-rw.postgres.svc.cluster.local:5432/homeassistant?sslmode=require" (get .Secrets "password") | toJson }}

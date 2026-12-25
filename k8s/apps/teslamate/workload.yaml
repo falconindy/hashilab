@@ -81,6 +81,7 @@ spec:
           # Operator (vault.yaml).
           envFrom:
             - secretRef: { name: teslamate }
+            - secretRef: { name: teslamate-db }
           # Elixir boots slowly and runs migrations first, so give it room before the
           # liveness probe starts to count.
           startupProbe:
