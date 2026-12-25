@@ -6,7 +6,7 @@
   },
   "flux": {
     "description": "HelmRelease and HelmRepository files only: gotk-components.yaml is bumped by the kubernetes manager through its images",
-    "managerFilePatterns": ["/^k8s/.+/helmrelease\\.ya?ml$/"]
+    "managerFilePatterns": ["/^k8s/.+/(helmrelease|kube-state-metrics)\\.ya?ml$/"]
   },
   "commitMessagePrefix": ":arrow_up:",
   "branchTopic": "{{{depNameSanitized}}}-{{{newVersion}}}{{#if isLockfileUpdate}}-lockfile{{/if}}",
