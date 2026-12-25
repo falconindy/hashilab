@@ -51,6 +51,8 @@ spec:
     create: true
     name: immich-db-app
     type: kubernetes.io/basic-auth
+    # CloudNativePG applies a changed password at once only from a Secret with this label.
+    labels: { cnpg.io/reload: "true" }
     transformation:
       excludeRaw: true
       excludes: [".*"]
