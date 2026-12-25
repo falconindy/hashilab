@@ -200,8 +200,14 @@ spec:
   type: kv-v2
   path: apps/<app>
   refreshAfter: 60s
+  rolloutRestartTargets: [{ kind: Deployment, name: <app> }]
   destination: { name: <secret-name>, create: true }
 ```
+
+A running pod does not pick up a rotated value by itself, so every Deployment, StatefulSet or
+DaemonSet that reads the Secret is listed in `rolloutRestartTargets` (`bin/k8s-lint` checks it).
+The restart follows within `refreshAfter` of the change in OpenBao, so where the value is also
+held elsewhere (a database or broker password), change it there at the same time.
 
 Pods reach `vault.i.falconindy.com` and the machines (`<host>.m.falconindy.com`) because
 `platform/coredns-custom/coredns-custom.yaml` answers them like the LAN resolvers do.

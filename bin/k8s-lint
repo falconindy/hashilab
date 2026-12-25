@@ -30,6 +30,10 @@
 #       has its own), or the `default` one that the `vault-auth` component
 #       (k8s/components/vault-auth) provides, which the app's kustomization.yaml must include.
 #       Forgetting it is a Secret that never appears, found by the pod failing to start.
+#   --  A Deployment, StatefulSet or DaemonSet that reads a VaultStaticSecret's Secret (env,
+#       envFrom or a volume) is named in that VaultStaticSecret's `rolloutRestartTargets`.
+#       Without it a rotated value reaches the Secret but not the running pod, which keeps the
+#       old one until something else restarts it.
 #   H5  A pod with `hostUsers: false` (a user namespace) must not mount a PVC, hostPath or
 #       nfs volume: the NAS share cannot be ID-mapped, and the pod fails to start with
 #       "failed to set MOUNT_ATTR_IDMAP ... invalid argument" (tried 2026-12-10).
@@ -329,6 +333,48 @@ def check_traefik_backends(routes, services, endpoints, pods, policy, fail) -> N
         )
 
 
+def secrets_read(spec: dict) -> set[str]:
+    """The names of the Secrets a pod spec reads, through its environment or its volumes."""
+    names = set()
+    for c in (spec.get("initContainers") or []) + (spec.get("containers") or []):
+        for source in c.get("envFrom") or []:
+            names.add((source.get("secretRef") or {}).get("name"))
+        for env in c.get("env") or []:
+            names.add(((env.get("valueFrom") or {}).get("secretKeyRef") or {}).get("name"))
+    for vol in spec.get("volumes") or []:
+        names.add((vol.get("secret") or {}).get("secretName"))
+        for source in (vol.get("projected") or {}).get("sources") or []:
+            names.add((source.get("secret") or {}).get("name"))
+    return names - {None}
+
+
+def check_restart_targets(vault_secrets, pods, fail) -> None:
+    """Every long-running workload that reads a VaultStaticSecret's Secret is restarted when it
+    changes (see the header). A Job or CronJob reads it afresh on each run."""
+    consumers: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for path, doc in pods:
+        if doc["kind"] not in ("Deployment", "StatefulSet", "DaemonSet"):
+            continue
+        ns = ns_of(path, doc["metadata"])
+        for secret in secrets_read(pod_template(doc)[1]):
+            consumers.setdefault((ns, secret), set()).add(
+                (doc["kind"], doc["metadata"]["name"])
+            )
+    for path, name, ns, spec in vault_secrets:
+        secret = (spec.get("destination") or {}).get("name")
+        targets = {
+            (t.get("kind"), t.get("name"))
+            for t in spec.get("rolloutRestartTargets") or []
+        }
+        for kind, workload in sorted(consumers.get((ns, secret), set()) - targets):
+            fail(
+                path,
+                f"VaultStaticSecret/{name}",
+                f"{kind}/{workload} reads Secret {secret!r} but would keep the old value "
+                f"after a rotation: add it to `rolloutRestartTargets`",
+            )
+
+
 def load(directory: Path):
     for path in sorted(directory.rglob("*.yaml")):
         try:
@@ -362,8 +408,8 @@ def main() -> int:
     traefik_policy = None
     vault_auths: set[tuple[str, str]] = set()  # (namespace, name) declared in the tree
     vault_secrets: list[
-        tuple[Path, str, str, str]
-    ] = []  # (file, name, namespace, authRef)
+        tuple[Path, str, str, dict]
+    ] = []  # (file, name, namespace, spec)
     declared: dict[tuple, list[str]] = {}
     for path, doc in load(directory):
         kind, meta = doc["kind"], doc["metadata"]
@@ -419,9 +465,7 @@ def main() -> int:
         elif kind == "VaultAuth":
             vault_auths.add((ns_of(path, meta), name))
         elif kind == "VaultStaticSecret":
-            vault_secrets.append(
-                (path, name, ns_of(path, meta), doc["spec"].get("vaultAuthRef", ""))
-            )
+            vault_secrets.append((path, name, ns_of(path, meta), doc["spec"]))
         elif kind == "CiliumNetworkPolicy" and name == "traefik-internal":
             traefik_policy = (path, doc)
         elif kind == "IngressRoute":
@@ -521,7 +565,10 @@ def main() -> int:
 
     check_traefik_backends(routes, services, endpoints, pods, traefik_policy, fail)
 
-    for path, name, ns, ref in vault_secrets:
+    check_restart_targets(vault_secrets, pods, fail)
+
+    for path, name, ns, spec in vault_secrets:
+        ref = spec.get("vaultAuthRef", "")
         if (ns, ref) in vault_auths:
             continue
         if ref == "default" and VAULT_AUTH_COMPONENT in kustomize_components(path):

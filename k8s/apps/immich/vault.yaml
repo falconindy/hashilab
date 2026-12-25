@@ -23,6 +23,9 @@ spec:
   type: kv-v2
   path: apps/immich
   refreshAfter: 60s
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: immich
   destination:
     create: true
     name: immich

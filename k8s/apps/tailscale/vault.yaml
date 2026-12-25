@@ -14,6 +14,9 @@ spec:
   type: kv-v2
   path: apps/tailscale
   refreshAfter: 60s
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: tailscale
   destination:
     create: true
     name: tailscale

@@ -14,6 +14,9 @@ spec:
   type: kv-v2
   path: apps/zwave-js
   refreshAfter: 60s
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: zwave-js
   destination:
     create: true
     name: zwave-js
