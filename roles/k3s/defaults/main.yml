@@ -53,6 +53,15 @@ k3s_psa_exempt_namespaces:
 # evicting pods. A workload that must not move overrides it with its own tolerations.
 k3s_node_loss_toleration_seconds: 30
 
+# Leader election for the controller manager, the scheduler and the cloud controller, which run
+# inside the k3s process: losing a lease exits k3s, API server, etcd and kubelet with it. The
+# servers' SSDs can stall a flush for seconds, which stalls etcd (10 s seen, 2026-12-25), and the
+# Kubernetes defaults (15 s lease, 10 s renew deadline, 2 s retry) do not survive that. The price:
+# when the leading server dies, another takes over up to 30 s later instead of 15 s.
+k3s_leader_elect_lease_duration: 30s
+k3s_leader_elect_renew_deadline: 20s
+k3s_leader_elect_retry_period: 5s
+
 # Registries whose images the nodes share with each other (the embedded registry, see
 # config.yaml and registries.yaml). Names only: with no endpoint listed, containerd tries a peer
 # first and then upstream. registry.i.falconindy.com is left out on purpose: it runs on this

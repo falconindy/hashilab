@@ -41,6 +41,14 @@ write-kubeconfig-mode: "0640"
 # which the etcd alerts in k8s/platform/observability/prometheus.yaml are written against. Off by default.
 etcd-expose-metrics: true
 
+# Longer leader election, so a slow disk does not exit k3s (roles/k3s defaults).
+{% for component in ['kube-controller-manager', 'kube-scheduler', 'kube-cloud-controller-manager'] %}
+{{ component }}-arg:
+  - "leader-elect-lease-duration={{ k3s_leader_elect_lease_duration }}"
+  - "leader-elect-renew-deadline={{ k3s_leader_elect_renew_deadline }}"
+  - "leader-elect-retry-period={{ k3s_leader_elect_retry_period }}"
+{% endfor %}
+
 # API server arguments. Every entry is quoted: some values end in a colon, which unquoted
 # YAML reads as a mapping key, not as part of the string.
 kube-apiserver-arg:
